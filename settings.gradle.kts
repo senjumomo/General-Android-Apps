@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Lumen"
 include(":app")
+include(":bestiary")
