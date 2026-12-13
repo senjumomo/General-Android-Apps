@@ -14,7 +14,8 @@ import com.bestiary.model.Entity
 import com.bestiary.model.Look
 
 /** Whether this device can draw the GPU portraits (AGSL arrived in Android 13). */
-val gpuPortraits: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+val gpuPortraits: Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && System.getProperty("bestiary.cpuPortraits") == null
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private object Shaders {

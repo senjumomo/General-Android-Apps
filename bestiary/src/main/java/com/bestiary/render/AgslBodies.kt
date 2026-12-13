@@ -102,10 +102,10 @@ float4 body(float2 p, float2 P) {
         float2 Ne = float2(N.x * 0.78, N.y * 1.02);
         float re = length(Ne) + 0.18 * (fbm2(N * 2.5 + 1.0) - 0.5);
         float env = 1.0 - smoothstep(0.62, 1.0, re);
-        c += float3(0.42, 0.58, 1.0) * (exp(-re * 3.2) * 0.55 + exp(-re * 1.4) * 0.14) * env;
-        float f = ridge2(N * 4.2 + float2(time * 0.003, 0.0));
-        float fil = pow(f, 5.0) * smoothstep(0.12, 0.65, re) * env;
-        c += float3(1.0, 0.32, 0.16) * fil * 1.5 + float3(1.0, 0.78, 0.45) * pow(f, 12.0) * env * 1.6;
+        c += float3(0.42, 0.58, 1.0) * (exp(-re * 2.4) * 0.6 + exp(-re * 1.2) * 0.16) * env * (0.7 + 0.6 * fbm2(N * 5.0 - 2.0));
+        float f = ridge2(N * 6.5 + float2(time * 0.003, 0.0));
+        float fil = pow(f, 9.0) * smoothstep(0.2, 0.8, re) * env;
+        c += mix(float3(1.0, 0.3, 0.18), float3(1.0, 0.75, 0.45), pow(f, 6.0)) * fil * 2.6;
         // The pulsar's wind: a tilted ring and a jet along the spin axis.
         float2 S = rot2(P, -tilt);
         float2 T = float2(S.x, S.y / 0.36);
@@ -121,10 +121,10 @@ float4 body(float2 p, float2 P) {
     float along = dot(P, ax);
     float perp = length(P - ax * along);
     float aal = abs(along);
-    float bw = 0.12 + 0.2 * max(aal - 1.0, 0.0);
+    float bw = 0.08 + 0.1 * max(aal - 1.0, 0.0);
     float beam = exp(-pow(perp / bw, 2.0)) * exp(-aal / (1.5 + 5.0 * ml)) * smoothstep(0.95, 1.5, aal);
     float flash = pow(abs(m.z), 10.0);
-    c += float3(0.72, 0.86, 1.0) * beam * (0.6 + 0.4 * ml) * 1.3;
+    c += float3(0.72, 0.86, 1.0) * beam * (0.6 + 0.4 * ml) * 0.8;
     c += float3(0.8, 0.9, 1.0) * flash * exp(-rr * 0.9) * 0.8;
     c += float3(0.45, 0.7, 1.0) * fieldLines(P, ax, 1.55, 0.05) * exp(-rr / 2.6) * 0.55;
     c += float3(0.55, 0.75, 1.0) * exp(-max(rr - 1.0, 0.0) * 2.6) * 0.75 * step(1.0, rr);
@@ -214,14 +214,15 @@ float4 body(float2 p, float2 P) {
     float z = sqrt(max(1.0 - rs * rs, 0.0));
     float3 n = rotY(float3(P.x / edge, P.y / edge, z), time * 0.01);
     // Convection cells the size of planetary orbits, and two giant hot spots.
-    float cells = 1.0 - smoothstep(0.0, 0.75, voronoi3(n * 2.4));
-    float fine = fbm3(n * 7.0 + time * 0.02);
+    float3 warpN = n * 1.8 + 0.35 * float3(fbm3(n * 3.0), fbm3(n * 3.0 + 7.0), fbm3(n * 3.0 + 13.0));
+    float cells = 1.0 - smoothstep(0.0, 0.9, voronoi3(warpN));
+    float fine = fbm3(n * 6.0 + time * 0.02);
     float spot = exp(-pow(length(n - normalize(float3(0.35, 0.3, 0.9))) / 0.38, 2.0))
                + 0.7 * exp(-pow(length(n - normalize(float3(-0.5, -0.4, 0.75))) / 0.3, 2.0));
-    float T = clamp(0.07 + 0.55 * cells + 0.3 * fine + 0.35 * spot, 0.0, 1.2);
+    float T = clamp(-0.05 + 0.6 * cells + 0.4 * fine + 0.35 * spot, 0.0, 1.2);
     float3 hotc = T < 0.5 ? mix(float3(0.28, 0.03, 0.01), float3(1.0, 0.3, 0.06), T / 0.5)
                           : mix(float3(1.0, 0.3, 0.06), float3(1.0, 0.78, 0.45), (T - 0.5) / 0.7);
-    float3 surf = hotc * (0.3 + 0.7 * pow(z, 0.55)) * 1.5;
+    float3 surf = hotc * (0.22 + 0.78 * pow(z, 0.8)) * 1.6;
     c = c * (1.0 - s) + surf * s;
     return float4(c, max(s, clamp(maxc(c), 0.0, 1.0)));
 }
@@ -236,8 +237,8 @@ float4 body(float2 p, float2 P) {
     // Strange matter: a pearly, shifting sheen.
     float ph = 1.6 * s.z + 0.9 * fbm3(n * 2.6 + time * 0.08) + time * 0.04;
     float3 iri = 0.55 + 0.45 * cos(6.2831 * (ph + float3(0.0, 0.33, 0.67)));
-    float3 surf = mix(iri, accent, 0.35) * (0.55 + 0.6 * pow(s.z, 0.5));
-    surf += float3(1.0) * pow(noise3(n * 34.0 + float3(0.0, 0.0, time * 3.0)), 14.0) * 6.0;
+    float3 surf = mix(mix(iri, float3(1.0), 0.45), accent, 0.3) * (0.5 + 0.6 * pow(s.z, 0.5));
+    surf += float3(1.0) * pow(noise3(n * 34.0 + float3(0.0, 0.0, time * 3.0)), 18.0) * 3.0;
     surf += float3(1.0) * pow(1.0 - s.z, 3.0) * 0.5;
     float out1 = step(1.0, rr);
     float3 c = accent * exp(-max(rr - 1.0, 0.0) * 3.5) * 0.8 * out1;
@@ -252,13 +253,13 @@ float4 body(float2 p, float2 P) {
     float rr = length(P);
     float th = sqrt(max(1.0 - rr * rr, 0.0));
     // A single quantum wave, the size of a star: standing shells of probability.
-    float wave = cos(rr * 17.0 - time * 1.4);
+    float wave = cos(rr * 9.0 - time * 1.1);
     float ang = atan(P.y, P.x);
     float lobes = 0.75 + 0.25 * cos(ang * 4.0 + time * 0.3 + rr * 3.0);
-    float I = th * (0.18 + 0.82 * wave * wave * lobes);
+    float I = th * (0.45 + 0.55 * wave * wave * lobes) * (0.8 + 0.4 * fbm2(P * 3.0 + time * 0.05));
     float halo = exp(-max(rr - 1.0, 0.0) * 5.0) * 0.3;
     float3 c = mix(accent, float3(0.85, 1.0, 1.0), 0.25) * (I * 1.3 + halo * 0.6);
-    c += float3(1.0) * pow(I, 6.0) * 0.8;
+    c += float3(1.0) * pow(I, 4.0) * 0.5;
     // Starlight passing through is bent towards the middle.
     float2 q = origin + (p - origin) * (1.0 - 0.3 * th);
     c += bgAt(q) - bgAt(p);
@@ -292,19 +293,20 @@ float4 body(float2 p, float2 P) {
     float aa = 1.5 / radius;
     float rr = length(P);
     float4 s = sphere(P, aa);
-    float3 n = rotY(s.xyz, time * 0.05);
+    float3 nt = rotX(s.xyz, -0.55);
+    float3 n = rotY(nt, time * 0.05);
     // No sun: just the faint heat of its own interior, and starlight on its rim.
-    float band = 0.5 + 0.5 * sin(n.y * 13.0 + 3.0 * fbm3(n * 2.5 + time * 0.01));
+    float band = 0.5 + 0.5 * sin(n.y * 9.0 + 2.0 * fbm3(n * 2.5 + time * 0.01));
     float3 surf = float3(0.012, 0.016, 0.026);
     surf += float3(0.42, 0.1, 0.05) * band * 0.08 * (0.4 + 0.6 * s.z);
     surf += float3(0.35, 0.5, 0.8) * pow(1.0 - s.z, 3.0) * 0.22;
     // Aurorae, powered by its own magnetic field.
     float lon = atan(n.z, n.x);
-    float curtain = 0.5 + 0.5 * sin(lon * 9.0 + time * 0.7 + 4.0 * fbm2(float2(lon * 2.0, time * 0.1)));
-    float oval = exp(-pow((abs(s.y) - 0.86) / 0.045, 2.0));
-    surf += float3(0.25, 1.0, 0.6) * oval * curtain * 0.7;
+    float curtain = 0.5 + 0.5 * sin(lon * 5.0 + time * 0.7 + 4.0 * fbm2(float2(lon * 2.0, time * 0.1)));
+    float oval = exp(-pow((abs(nt.y) - 0.9) / 0.05, 2.0));
+    surf += mix(float3(0.25, 1.0, 0.6), float3(0.9, 0.35, 0.8), smoothstep(0.9, 0.97, abs(nt.y))) * oval * (0.6 + 0.4 * curtain) * 0.5;
     float out1 = step(1.0, rr);
-    float3 c = float3(0.25, 1.0, 0.6) * exp(-max(rr - 1.0, 0.0) * 22.0) * smoothstep(0.7, 0.95, abs(P.y) / max(rr, 0.001)) * 0.45 * out1;
+    float3 c = float3(0.25, 1.0, 0.6) * exp(-max(rr - 1.0, 0.0) * 30.0) * smoothstep(0.75, 0.98, P.y / max(rr, 0.001)) * 0.35 * out1;
     c += float3(0.3, 0.45, 0.7) * exp(-max(rr - 1.0, 0.0) * 30.0) * 0.12 * out1;
     c = c * (1.0 - s.w) + surf * s.w;
     return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
@@ -363,12 +365,12 @@ float4 body(float2 p, float2 P) {
         float t = (-B - sqrt(disc)) / (2.0 * A);
         float3 hit = o + d * t;
         float3 n = rotZ(rotX(normalize(hit / (abc * abc)), -a2), -a1);
-        float3 L = normalize(float3(-0.6, 0.5, 0.65));
+        float3 L = normalize(float3(-0.45, 0.5, -0.74));
         float lam = max(dot(n, L), 0.0);
         float rough = fbm3(hit * float3(5.0, 14.0, 14.0));
         float3 rock = mix(float3(0.35, 0.18, 0.11), float3(0.7, 0.45, 0.3), rough);
-        float spec = pow(max(dot(reflect(-L, n), float3(0.0, 0.0, 1.0)), 0.0), 12.0);
-        float3 surf = rock * (lam * 1.3 + 0.03) + float3(0.9, 0.6, 0.4) * spec * 0.15;
+        float spec = pow(max(dot(reflect(-L, n), float3(0.0, 0.0, -1.0)), 0.0), 12.0);
+        float3 surf = rock * (lam * 1.6 + 0.07) + float3(0.9, 0.6, 0.4) * spec * 0.2;
         c = c * (1.0 - cov) + surf * cov;
     }
     return float4(c, max(cov, clamp(maxc(c), 0.0, 1.0)));
@@ -382,10 +384,10 @@ float4 body(float2 p, float2 P) {
     // Invisible mass, betrayed by how it bends the light behind it.
     float2 q = origin + (p - origin) * (1.0 + 0.12 / (rr * rr + 0.12));
     c += bgAt(q) - bgAt(p);
-    float dens = 1.0 / (1.0 + pow(rr / 0.32, 2.0)) * (1.0 - smoothstep(0.7, 1.5, rr));
+    float dens = 1.0 / (1.0 + pow(rr / 0.5, 2.0)) * (1.0 - smoothstep(0.8, 1.6, rr));
     float clump = fbm2(P * 3.2 + float2(time * 0.01, 0.0));
     float sub = pow(fbm2(P * 7.0 - 3.0), 4.0) * 2.0;
-    c += accent * dens * (0.12 + 0.35 * clump + sub * 0.3) * 0.9;
+    c += accent * dens * (0.15 + 0.4 * clump + sub * 0.4) * 1.6;
     // The galaxy it holds.
     float2 G = rot2(P, 0.45) / 0.22;
     G.y /= 0.42;
@@ -401,19 +403,26 @@ float4 body(float2 p, float2 P) {
 
 private const val PRIMORDIAL = """
 float4 body(float2 p, float2 P) {
+    // A horizon the size of an atom, magnified here; its lensing reaches far wider.
+    float R = 0.42;
+    float E = 0.95;
     float aa = 1.5 / radius;
     float rr = length(P);
     float2 dir = P / max(rr, 0.0001);
-    float out1 = step(1.0, rr);
-    float2 q = origin + (p - origin) * (1.0 + out1 * 2.2 / (rr * rr));
-    float3 c = (bgAt(q) - bgAt(p)) * out1;
+    float out1 = step(R, rr);
+    // Point-lens mapping: each pixel sees the sky at rr - E^2 / rr, so a ring of
+    // stars piles up at the Einstein radius and the sky inside it turns over.
+    float k = 1.0 - E * E / max(rr * rr, 0.0001);
+    float2 q = origin + (p - origin) * k;
+    float mag = 1.0 / max(abs(1.0 - pow(E / max(rr, 0.0001), 4.0)), 0.25);
+    float3 c = (bgAt(q) * min(mag, 3.0) - bgAt(p)) * out1;
+    c += float3(0.75, 0.85, 1.0) * exp(-abs(rr - E) * 14.0) * 0.08 * out1;
     // Hawking radiation: a flickering glow at the horizon.
     float tick = floor(time * 18.0);
     float flick = hash12(float2(tick, 3.0));
     float spark = pow(noise2(dir * 3.0 + float2(tick * 1.7, tick * 0.37)), 10.0) * 8.0;
-    c += float3(0.7, 0.85, 1.0) * exp(-max(rr - 1.0, 0.0) * 6.0) * out1 * (0.35 + 0.5 * flick + spark);
-    c += float3(0.6, 0.8, 1.0) * 0.06 / (rr * rr) * out1;
-    float s = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
+    c += float3(0.7, 0.85, 1.0) * exp(-max(rr - R, 0.0) * 14.0) * out1 * (0.35 + 0.5 * flick + spark);
+    float s = 1.0 - smoothstep(R - aa, R + aa, rr);
     c *= 1.0 - s;
     return float4(c, max(s, clamp(maxc(c), 0.0, 1.0)));
 }
@@ -426,8 +435,8 @@ float4 body(float2 p, float2 P) {
     float2 dir = P / max(rr, 0.0001);
     float lr = log(max(rr, 1.0));
     // Everything pours out; nothing gets in.
-    float s1 = noise3(float3(dir * 5.0, lr * 3.0 - time * 1.3));
-    float s2 = noise3(float3(dir * 11.0 + 4.0, lr * 5.0 - time * 2.1));
+    float s1 = noise3(float3(dir * 3.5, lr * 2.5 - time * 1.3));
+    float s2 = noise3(float3(dir * 7.0 + 4.0, lr * 4.0 - time * 2.1));
     float flow = pow(s1, 3.0) * 1.6 + pow(s2, 4.0) * 1.2;
     float fall = exp(-(rr - 1.0) * 0.85);
     float out1 = step(1.0, rr);
@@ -468,17 +477,17 @@ float4 body(float2 p, float2 P) {
     float2 dirL = float2(cos(1.08), sin(1.08));
     float2 nrm = float2(-dirL.y, dirL.x);
     float along = dot(P, dirL);
-    float wob = 0.025 * sin(along * 7.0 - time * 1.8) + 0.012 * sin(along * 19.0 + time * 2.7);
+    float wob = 0.01 * sin(along * 4.0 - time * 1.2) + 0.004 * sin(along * 11.0 + time * 2.0);
     float side = dot(P, nrm) - wob;
     float delta = 0.19;
     float3 c = float3(0.0);
     // Space around the string is missing a wedge: whatever lies behind it is seen twice.
     float band = 1.0 - smoothstep(2.4 * delta, 3.4 * delta, abs(side));
     float2 twin = p - float2(nrm.x, -nrm.y) * radius * 2.0 * delta * sign(side);
-    c += bgAt(twin) * band * 0.9;
+    c += starfield(twin, dp) * bgOn * band * 0.9;
     float2 g0 = dirL * 0.55;
-    c += smallGalaxy(rot2(P - g0 - nrm * delta * 1.1, 0.6) / 0.13);
-    c += smallGalaxy(rot2(P - g0 + nrm * delta * 1.1, 0.6) / 0.13);
+    c += smallGalaxy(rot2(P - g0 - nrm * delta * 1.05, 0.6) / 0.3);
+    c += smallGalaxy(rot2(P - g0 + nrm * delta * 1.05, 0.6) / 0.3);
     float dist = abs(side);
     c += float3(0.88, 0.82, 1.0) * (exp(-pow(dist / 0.008, 2.0)) * 1.4 + exp(-dist * 30.0) * 0.18);
     return float4(c, clamp(maxc(c), 0.0, 1.0));
@@ -487,10 +496,10 @@ float4 body(float2 p, float2 P) {
 
 private const val DYSON = """
 // Which panel of the swarm a direction falls on: (coverage, per-panel random).
-float2 panel(float3 n) {
+float2 panel(float3 n, float keep) {
     float lat = asin(clamp(n.y, -1.0, 1.0));
     float lon = atan(n.z, n.x);
-    float bands = 16.0;
+    float bands = 38.0;
     float bi = floor((lat / PI + 0.5) * bands);
     float latc = ((bi + 0.5) / bands - 0.5) * PI;
     float cnt = max(1.0, floor(bands * 2.0 * cos(latc)));
@@ -500,7 +509,7 @@ float2 panel(float3 n) {
     float fv = fract((lat / PI + 0.5) * bands);
     float h = hash12(float2(bi, li));
     float m = smoothstep(0.08, 0.16, fu) * (1.0 - smoothstep(0.84, 0.92, fu)) * smoothstep(0.1, 0.18, fv) * (1.0 - smoothstep(0.82, 0.9, fv));
-    return float2(m * step(0.12, h), h);
+    return float2(m * step(keep, h), h);
 }
 
 float4 body(float2 p, float2 P) {
@@ -510,8 +519,8 @@ float4 body(float2 p, float2 P) {
     float ra = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
     float z = sqrt(max(1.0 - rr * rr, 0.0));
     float spinA = time * 0.06;
-    float2 pb = panel(rotX(rotY(float3(P.x, P.y, -z), spinA), 0.35));
-    float2 pf = panel(rotX(rotY(float3(P.x, P.y, z), spinA), 0.35));
+    float2 pb = panel(rotX(rotY(float3(P.x, P.y, -z), spinA), 0.35), 0.3);
+    float2 pf = panel(rotX(rotY(float3(P.x, P.y, z), spinA), 0.35), 0.62);
     // Far side of the swarm: we see the panels' sunlit faces.
     float ab = pb.x * ra;
     c += mix(float3(1.0, 0.72, 0.32), float3(1.0, 0.9, 0.65), pb.y) * (0.45 + 0.5 * z) * ab * 0.9;
@@ -522,11 +531,11 @@ float4 body(float2 p, float2 P) {
     float sz = sqrt(max(1.0 - srr * srr, 0.0));
     float gran = fbm3(rotY(float3(P / sr, sz), time * 0.05) * 6.0);
     float3 star = float3(1.0, 0.85, 0.55) * (0.6 + 0.4 * pow(sz, 0.5)) * (0.85 + 0.3 * gran) * 3.2;
-    float3 glow = float3(1.0, 0.7, 0.35) * exp(-max(srr - 1.0, 0.0) * 1.3) * 0.9 * step(1.0, srr);
+    float3 glow = float3(1.0, 0.7, 0.35) * exp(-max(srr - 1.0, 0.0) * 1.0) * 1.2 * step(1.0, srr);
     c = c * (1.0 - sc) + star * sc + glow * (1.0 - ab);
     // Near side: the panels' shaded backs, rims lit by the star behind them.
-    float af = pf.x * ra;
-    float3 dark = float3(0.02, 0.018, 0.02) + float3(1.0, 0.75, 0.4) * (0.25 * pow(1.0 - z, 2.0) + 0.15 * exp(-rr * 3.0));
+    float af = pf.x * ra * 0.92;
+    float3 dark = float3(0.05, 0.04, 0.045) + float3(1.0, 0.75, 0.4) * (0.35 * pow(1.0 - z, 2.0) + 0.2 * exp(-rr * 3.0));
     c = c * (1.0 - af) + dark * af;
     float a = max(max(ab, af), max(sc, clamp(maxc(c), 0.0, 1.0)));
     return float4(c, a);
@@ -564,7 +573,7 @@ float4 body(float2 p, float2 P) {
     float pulse = 0.5 + 0.5 * sin(net * 30.0 - time * 3.0);
     float3 c = mix(accent, float3(1.0, 0.85, 0.95), 0.25) * fil * env * (0.8 + 1.2 * pulse) * 1.3;
     c += accent * env * env * 0.12 * (0.6 + warp);
-    c += float3(1.0) * pow(noise2(P * 22.0 + floor(time * 6.0) * 3.1), 18.0) * env * 6.0;
+    c += starLayer(p, 7.0 * dp, 11.0 + floor(time * 4.0), 0.7 * dp, 0.88) * env * 2.0;
     return float4(c, clamp(maxc(c), 0.0, 1.0));
 }
 """

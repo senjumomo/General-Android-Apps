@@ -62,7 +62,7 @@ float4 discSample(float r, float ph, float cosA, float sinA) {
     float towards = -sI * p0;
     float gam = 1.0 / sqrt(1.0 - beta * beta);
     float g = sqrt(max(1.0 - 3.0 / r, 0.0)) / (gam * (1.0 - beta * towards));
-    float boost = pow(g, 3.6);
+    float boost = pow(g, 3.0);
     // Keplerian shear: inner gas laps outer gas. Two staggered phases keep it from winding up forever.
     float om = spin * pow(r, -1.5);
     float P = 10.0;
@@ -73,10 +73,10 @@ float4 discSample(float r, float ph, float cosA, float sinA) {
              + gas(r, psi - om * (f2 - 0.5) * P - time * 0.05, 7.3) * (1.0 - w1);
     float rin = disk.x;
     float rout = disk.y;
-    float em = pow(rin / r, 2.2) * smoothstep(rin * 0.97, rin * 1.2, r) * (1.0 - smoothstep(rout * 0.45, rout, r));
-    float v = em * gs * boost;
-    float3 col = palette(v * 1.3) * v * 2.8;
-    float a = clamp(v * 3.0, 0.0, 0.97);
+    float em = pow(rin / r, 1.7) * smoothstep(rin * 0.97, rin * 1.2, r) * (1.0 - smoothstep(rout * 0.5, rout, r));
+    float v = em * gs * boost * 2.4;
+    float3 col = palette(v * 0.9) * v * 2.6;
+    float a = clamp(v * 2.5, 0.0, 0.97);
     return float4(col, a);
 }
 

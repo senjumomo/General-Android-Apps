@@ -133,7 +133,7 @@ float3 nebula(float2 p, float d) {
     float2 q = p / (240.0 * d);
     float n = fbm2(q + 3.1);
     float m = fbm2(q * 1.7 - 1.3);
-    return float3(0.12, 0.06, 0.2) * n * n * n * 1.6 + float3(0.02, 0.07, 0.14) * m * m * m * 1.6;
+    return float3(0.12, 0.06, 0.2) * n * n * n * 0.9 + float3(0.02, 0.07, 0.14) * m * m * m * 0.9;
 }
 
 float3 backdrop(float2 p, float d) {

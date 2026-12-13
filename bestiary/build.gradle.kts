@@ -41,8 +41,9 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
-                // Development previews (see PreviewTest); absent on other machines, so the test skips.
-                it.systemProperty("bestiary.preview", layout.buildDirectory.file("preview/ids.txt").get().asFile.path)
+                // Robolectric runs AGSL shaders far too slowly for whole screens, so the
+                // screenshot tests use the CPU portraits; ShaderCompileTest covers the shaders.
+                it.systemProperty("bestiary.cpuPortraits", "true")
             }
         }
     }
