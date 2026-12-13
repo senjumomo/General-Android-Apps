@@ -61,6 +61,31 @@ fun blackHoleStyle(e: Entity): BlackHoleStyle? = when (e.id) {
 @Composable
 fun Specimen(entity: Entity, time: () -> Float, modifier: Modifier = Modifier, resolution: Int = 360) {
     val style = blackHoleStyle(entity)
+    if (gpuPortraits) {
+        // Drawn per pixel on the GPU, at full screen resolution, every frame.
+        Box(modifier) {
+            Canvas(Modifier.fillMaxSize()) {
+                val t = time()
+                if (style != null) {
+                    drawBlackHoleGpu(style, center, size.minDimension / 2f / style.viewHalf.toFloat(), t, jet = jetFor(entity), jetColor = entity.accent)
+                } else {
+                    drawBodyGpu(entity, center, size.minDimension * 0.24f * bodyScale(entity.look), t)
+                }
+            }
+            if (style?.hasDisk == true) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawCircle(
+                        Brush.radialGradient(
+                            0f to Color.Transparent, 0.3f to style.warm.copy(alpha = 0.1f), 0.6f to style.warm.copy(alpha = 0.03f), 1f to Color.Transparent,
+                            center = center, radius = size.minDimension * 0.62f,
+                        ),
+                        radius = size.minDimension * 0.62f, center = center, blendMode = BlendMode.Plus,
+                    )
+                }
+            }
+        }
+        return
+    }
     Box(modifier) {
         if (style != null) {
             LensedBlackHole(style, resolution, time, Modifier.fillMaxSize())

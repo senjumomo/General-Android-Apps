@@ -39,7 +39,11 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.systemProperty("robolectric.pixelCopyRenderMode", "hardware") }
+            all {
+                it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                // Development previews (see PreviewTest); absent on other machines, so the test skips.
+                it.systemProperty("bestiary.preview", layout.buildDirectory.file("preview/ids.txt").get().asFile.path)
+            }
         }
     }
 }

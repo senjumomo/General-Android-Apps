@@ -61,6 +61,10 @@ import com.bestiary.render.LensedImage
 import com.bestiary.render.LocalSyncRender
 import com.bestiary.render.blackHoleStyle
 import com.bestiary.render.bodyScale
+import com.bestiary.render.drawBlackHoleGpu
+import com.bestiary.render.drawBodyGpu
+import com.bestiary.render.gpuPortraits
+import com.bestiary.render.jetFor
 import com.bestiary.render.drawLook
 import com.bestiary.render.drawSprite
 import kotlinx.coroutines.Dispatchers
@@ -176,7 +180,7 @@ fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (
     var diving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val measurer = rememberTextMeasurer()
-    val lensed = rememberLensedPortraits()
+    val lensed = if (gpuPortraits) emptyMap() else rememberLensedPortraits()
     val zv = z.value.toDouble()
     val featured = featuredAt(zv, focus)
 
@@ -364,6 +368,24 @@ private inline fun DrawScope.faded(alpha: Float, block: DrawScope.() -> Unit) {
 
 private fun DrawScope.drawEntity(e: Entity, p: Placed, t: Float, lensed: LensedImage?) {
     val r = p.r
+    if (gpuPortraits && r >= 5 * density) {
+        val screen = Rect(Offset.Zero, size)
+        val style = blackHoleStyle(e)
+        if (style != null) {
+            // The horizon (radius 2 M) is r pixels; fade out by 14 M.
+            val rect = Rect(p.c, r * 7f).intersect(screen)
+            if (!rect.isEmpty) drawBlackHoleGpu(style, p.c, r / 2f, t, rect, background = false, fadeM = 14f, jet = jetFor(e), jetColor = e.accent)
+            return
+        }
+        val reach = when (e.look) {
+            Look.Pulsar, Look.Magnetar -> 4.5f
+            Look.WhiteDwarf, Look.WhiteHole -> 3f
+            Look.RedSupergiant, Look.QuarkStar, Look.Gravastar -> 2f
+            else -> 1.6f
+        }
+        val rect = Rect(p.c, r * reach).intersect(screen)
+        if (!rect.isEmpty && drawBodyGpu(e, p.c, r / bodyFill(e.look), t, rect, background = false, context = false)) return
+    }
     when (e.look) {
         Look.BlackHole, Look.Quasar, Look.DisklessBlackHole, Look.Wormhole -> {
             if (lensed == null) {
@@ -572,4 +594,11 @@ private fun DrawScope.drawScaleBar(z: Double, measurer: TextMeasurer) {
 private fun smooth(e0: Float, e1: Float, x: Float): Float {
     val t = ((x - e0) / (e1 - e0)).coerceIn(0f, 1f)
     return t * t * (3 - 2 * t)
+}
+
+/** In the GPU portraits, how much of its radius a look's visible body fills. */
+private fun bodyFill(look: Look): Float = when (look) {
+    Look.DarkHalo -> 1.3f
+    Look.BoltzmannBrain -> 0.9f
+    else -> 1f
 }

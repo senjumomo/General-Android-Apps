@@ -1,0 +1,596 @@
+package com.bestiary.render
+
+import com.bestiary.model.Look
+
+/*
+ * GPU portraits of everything that is not a black hole.
+ *
+ * Each look supplies `float4 body(float2 p, float2 P)`: p is the pixel, P the same point in units
+ * of the body's radius (y up). It returns light over a transparent background (rgb) and coverage (a).
+ * With `context` on (the specimen page) a body may paint its surroundings; in the scale dive it
+ * draws only itself. With `bgOn` the starfield is painted behind, and bodies that bend or double
+ * the light behind them can sample it through bgAt().
+ */
+
+private const val BODY_HEADER = """
+uniform float2 origin;
+uniform float radius;
+uniform float time;
+uniform float dp;
+uniform float bgOn;
+uniform float context;
+uniform float3 accent;
+""" + AGSL_LIB + """
+float3 bgAt(float2 p) { return bgOn > 0.5 ? backdrop(p, dp) : float3(0.0); }
+
+// Unit sphere at P: surface normal (xyz) and antialiased coverage (w).
+float4 sphere(float2 P, float aa) {
+    float rr = length(P);
+    float z = sqrt(max(1.0 - rr * rr, 0.0));
+    return float4(P.x, P.y, z, 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr));
+}
+
+// A dipole's field lines are the curves r = L sin²θ; draw a family of them.
+float fieldLines(float2 P, float2 axis, float spacing, float width) {
+    float rr = max(length(P), 0.0001);
+    float c = dot(P, axis) / rr;
+    float s2 = max(1.0 - c * c, 0.0001);
+    float L = rr / s2;
+    float x = log(L) / log(spacing);
+    float d = abs(fract(x + 0.5) - 0.5);
+    float w = width * 1.4 / rr;
+    return (1.0 - smoothstep(w * 0.35, w, d)) * smoothstep(1.02, 1.3, rr) * (1.0 - smoothstep(7.0, 10.0, L));
+}
+
+float voronoi3(float3 x) {
+    float3 i = floor(x);
+    float3 f = fract(x);
+    float d = 8.0;
+    for (int k = 0; k < 3; k++) {
+        for (int j = 0; j < 3; j++) {
+            for (int l = 0; l < 3; l++) {
+                float3 g = float3(float(l) - 1.0, float(j) - 1.0, float(k) - 1.0);
+                float3 o = hash33(i + g);
+                o = 0.5 + 0.42 * sin(time * 0.18 + 6.2831 * o);
+                float3 r = g + o - f;
+                d = min(d, dot(r, r));
+            }
+        }
+    }
+    return sqrt(d);
+}
+
+float3 smallGalaxy(float2 G) {
+    float rg = length(G);
+    float ag = atan(G.y, G.x);
+    float arm = pow(0.5 + 0.5 * cos(2.0 * (ag - 2.3 * log(rg + 0.06))), 2.0);
+    return float3(1.0, 0.86, 0.66) * exp(-rg * rg * 30.0) * 1.8
+         + float3(0.7, 0.8, 1.0) * exp(-rg * 3.0) * arm * 0.6 * (1.0 - smoothstep(0.6, 1.0, rg));
+}
+"""
+
+private const val BODY_MAIN = """
+half4 main(float2 p) {
+    float2 P = (p - origin) / radius;
+    P.y = -P.y;
+    float4 o = body(p, P);
+    float a = clamp(o.a, 0.0, 1.0);
+    float3 c = o.rgb + bgAt(p) * (1.0 - a);
+    if (bgOn > 0.5) a = 1.0;
+    c = tonemap(max(c, float3(0.0)) * 1.1);
+    c += (hash12(p + fract(time * 7.0) * 61.0) - 0.5) / 255.0;
+    return half4(c, a);
+}
+"""
+
+private const val PULSAR = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float3 c = float3(0.0);
+    float tilt = 0.4;
+    // The magnetic axis sits 50 degrees off the spin axis and sweeps round with it.
+    float th = time * 2.4;
+    float3 m = float3(sin(0.87) * cos(th), cos(0.87), sin(0.87) * sin(th));
+    float2 m2 = rot2(m.xy, tilt);
+    float ml = max(length(m2), 0.001);
+    float2 ax = m2 / ml;
+    float3 m3 = float3(m2, m.z);
+    if (context > 0.5) {
+        // The Crab Nebula: synchrotron haze inside, red filaments of shed gas outside.
+        float2 N = rot2(P, -tilt) / 7.5;
+        float2 Ne = float2(N.x * 0.78, N.y * 1.02);
+        float re = length(Ne) + 0.18 * (fbm2(N * 2.5 + 1.0) - 0.5);
+        float env = 1.0 - smoothstep(0.62, 1.0, re);
+        c += float3(0.42, 0.58, 1.0) * (exp(-re * 3.2) * 0.55 + exp(-re * 1.4) * 0.14) * env;
+        float f = ridge2(N * 4.2 + float2(time * 0.003, 0.0));
+        float fil = pow(f, 5.0) * smoothstep(0.12, 0.65, re) * env;
+        c += float3(1.0, 0.32, 0.16) * fil * 1.5 + float3(1.0, 0.78, 0.45) * pow(f, 12.0) * env * 1.6;
+        // The pulsar's wind: a tilted ring and a jet along the spin axis.
+        float2 S = rot2(P, -tilt);
+        float2 T = float2(S.x, S.y / 0.36);
+        float tr = length(T);
+        float ta = atan(T.y, T.x);
+        float tor = exp(-pow((tr - 2.7) / 0.45, 2.0)) * (0.55 + 0.45 * sin(ta * 3.0 + time * 0.8)) * (0.6 + 0.4 * fbm2(T * 1.5 - time * 0.1));
+        c += float3(0.7, 0.85, 1.0) * tor * 0.9;
+        float jw = 0.22 + 0.07 * abs(S.y);
+        float jt = exp(-pow(S.x / jw, 2.0)) * exp(-abs(S.y) / 3.2) * smoothstep(1.0, 1.7, abs(S.y));
+        c += float3(0.6, 0.8, 1.0) * jt * (0.4 + 0.8 * fbm2(float2(S.y * 1.4 - time * 1.5, S.x * 2.0)));
+    }
+    // Lighthouse beams.
+    float along = dot(P, ax);
+    float perp = length(P - ax * along);
+    float aal = abs(along);
+    float bw = 0.12 + 0.2 * max(aal - 1.0, 0.0);
+    float beam = exp(-pow(perp / bw, 2.0)) * exp(-aal / (1.5 + 5.0 * ml)) * smoothstep(0.95, 1.5, aal);
+    float flash = pow(abs(m.z), 10.0);
+    c += float3(0.72, 0.86, 1.0) * beam * (0.6 + 0.4 * ml) * 1.3;
+    c += float3(0.8, 0.9, 1.0) * flash * exp(-rr * 0.9) * 0.8;
+    c += float3(0.45, 0.7, 1.0) * fieldLines(P, ax, 1.55, 0.05) * exp(-rr / 2.6) * 0.55;
+    c += float3(0.55, 0.75, 1.0) * exp(-max(rr - 1.0, 0.0) * 2.6) * 0.75 * step(1.0, rr);
+    // The star: blue-white, hottest at its magnetic poles.
+    float4 s = sphere(P, aa);
+    float cap = pow(abs(dot(s.xyz, normalize(m3))), 40.0);
+    float3 surf = mix(float3(0.55, 0.72, 1.0), float3(1.0), pow(s.z, 0.7)) * (0.95 + 0.2 * fbm3(rotY(s.xyz, th) * 5.0));
+    surf += float3(1.0) * cap * 2.0;
+    c = c * (1.0 - s.w) + surf * 1.4 * s.w;
+    return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val MAGNETAR = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float th = time * 0.8;
+    float3 m = float3(sin(0.5) * cos(th), cos(0.5), sin(0.5) * sin(th));
+    float2 ax = normalize(rot2(m.xy, 0.25));
+    float3 c = float3(0.0);
+    float ft = mod(time, 7.0);
+    float burst = exp(-ft * 1.3);
+    if (context > 0.5) c += accent * 0.08 * exp(-rr / 5.0);
+    // Field lines, twisted, with charge streaming along them.
+    float rr2 = max(rr, 0.001);
+    float al = dot(P, ax) / rr2;
+    float twist = 0.12 * sin(al * 3.0 + time * 0.4);
+    float fl = fieldLines(P, normalize(ax + float2(-ax.y, ax.x) * twist), 1.45, 0.06);
+    float flow = 0.55 + 0.45 * sin(log(rr2) * 9.0 - time * 3.0 + al * 4.0);
+    c += mix(accent, float3(1.0, 0.85, 1.0), 0.3) * fl * exp(-rr / 3.4) * (0.6 + 0.6 * flow) * (1.0 + burst * 2.0);
+    // A starquake's flare, every few seconds.
+    float rt = 1.0 + ft * 2.2;
+    c += mix(accent, float3(1.0), 0.5) * exp(-pow((rr - rt) / (0.08 + ft * 0.05), 2.0)) * burst * 1.4;
+    c += accent * exp(-max(rr - 1.0, 0.0) * 2.2) * (0.5 + 1.6 * burst) * step(1.0, rr);
+    // The crust: cracked, the cracks glowing.
+    float4 s = sphere(P, aa);
+    float3 n = rotY(s.xyz, th);
+    float crack = pow(ridge3(n * 3.2), 4.0);
+    float3 surf = mix(float3(0.62, 0.55, 0.85), float3(0.95, 0.92, 1.0), pow(s.z, 0.6)) * 0.9;
+    surf += mix(float3(1.0, 0.35, 0.75), float3(1.0, 0.85, 0.6), crack) * crack * (1.4 + 2.0 * burst);
+    c = c * (1.0 - s.w) + surf * 1.3 * s.w;
+    return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val WHITE_DWARF = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float3 c = float3(0.0);
+    if (context > 0.5) {
+        // Sirius A, its far brighter companion, just off to the side.
+        float2 d = P - float2(-5.2, 4.2);
+        float dl = length(d);
+        float sp = exp(-abs(d.x) * 7.0) * exp(-abs(d.y) * 0.35) + exp(-abs(d.y) * 7.0) * exp(-abs(d.x) * 0.35);
+        c += float3(0.85, 0.92, 1.0) * (2.5 * exp(-dl * 1.6) + 0.35 / (1.0 + dl * dl * 0.4) + sp * 0.35);
+    }
+    float4 s = sphere(P, aa);
+    float3 surf = float3(0.86, 0.93, 1.0) * (0.75 + 0.25 * pow(s.z, 0.5)) * 1.8;
+    float out1 = step(1.0, rr);
+    c += float3(0.7, 0.82, 1.0) * (exp(-max(rr - 1.0, 0.0) * 1.6) * 0.9 + 0.12 / (rr * rr + 0.01)) * out1;
+    float spk = exp(-abs(P.x) * 9.0) * exp(-abs(P.y) * 0.45) + exp(-abs(P.y) * 9.0) * exp(-abs(P.x) * 0.45);
+    c += float3(0.8, 0.9, 1.0) * spk * 0.35 * out1;
+    c = c * (1.0 - s.w) + surf * s.w;
+    return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val SUPERGIANT = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float2 dir = P / max(rr, 0.0001);
+    // No sharp surface: the edge is ragged.
+    float edge = 1.0 + 0.035 * (fbm2(dir * 2.2 + time * 0.03) - 0.5);
+    float rs = rr / edge;
+    float3 c = float3(0.0);
+    float envR = context > 0.5 ? 1.0 : 0.35;
+    // A dusty envelope of gas it has shed.
+    float plume = fbm2(P * 2.0 + float2(time * 0.02, -time * 0.015));
+    float dust = fbm2(P * 3.7 - 2.0);
+    float halo = exp(-max(rs - 1.0, 0.0) * (1.8 / envR)) * (0.18 + 0.7 * plume * plume);
+    halo *= 1.0 - 0.6 * smoothstep(0.5, 0.75, dust) * envR;
+    c += float3(1.0, 0.34, 0.12) * halo * 0.9 * step(1.0, rs);
+    float s = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rs);
+    float z = sqrt(max(1.0 - rs * rs, 0.0));
+    float3 n = rotY(float3(P.x / edge, P.y / edge, z), time * 0.01);
+    // Convection cells the size of planetary orbits, and two giant hot spots.
+    float cells = 1.0 - smoothstep(0.0, 0.75, voronoi3(n * 2.4));
+    float fine = fbm3(n * 7.0 + time * 0.02);
+    float spot = exp(-pow(length(n - normalize(float3(0.35, 0.3, 0.9))) / 0.38, 2.0))
+               + 0.7 * exp(-pow(length(n - normalize(float3(-0.5, -0.4, 0.75))) / 0.3, 2.0));
+    float T = clamp(0.07 + 0.55 * cells + 0.3 * fine + 0.35 * spot, 0.0, 1.2);
+    float3 hotc = T < 0.5 ? mix(float3(0.28, 0.03, 0.01), float3(1.0, 0.3, 0.06), T / 0.5)
+                          : mix(float3(1.0, 0.3, 0.06), float3(1.0, 0.78, 0.45), (T - 0.5) / 0.7);
+    float3 surf = hotc * (0.3 + 0.7 * pow(z, 0.55)) * 1.5;
+    c = c * (1.0 - s) + surf * s;
+    return float4(c, max(s, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val QUARK_STAR = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float4 s = sphere(P, aa);
+    float3 n = rotY(s.xyz, time * 0.35);
+    // Strange matter: a pearly, shifting sheen.
+    float ph = 1.6 * s.z + 0.9 * fbm3(n * 2.6 + time * 0.08) + time * 0.04;
+    float3 iri = 0.55 + 0.45 * cos(6.2831 * (ph + float3(0.0, 0.33, 0.67)));
+    float3 surf = mix(iri, accent, 0.35) * (0.55 + 0.6 * pow(s.z, 0.5));
+    surf += float3(1.0) * pow(noise3(n * 34.0 + float3(0.0, 0.0, time * 3.0)), 14.0) * 6.0;
+    surf += float3(1.0) * pow(1.0 - s.z, 3.0) * 0.5;
+    float out1 = step(1.0, rr);
+    float3 c = accent * exp(-max(rr - 1.0, 0.0) * 3.5) * 0.8 * out1;
+    c += float3(0.9, 0.8, 1.0) * 0.08 / (rr * rr + 0.01) * out1;
+    c = c * (1.0 - s.w) + surf * 1.25 * s.w;
+    return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val BOSON_STAR = """
+float4 body(float2 p, float2 P) {
+    float rr = length(P);
+    float th = sqrt(max(1.0 - rr * rr, 0.0));
+    // A single quantum wave, the size of a star: standing shells of probability.
+    float wave = cos(rr * 17.0 - time * 1.4);
+    float ang = atan(P.y, P.x);
+    float lobes = 0.75 + 0.25 * cos(ang * 4.0 + time * 0.3 + rr * 3.0);
+    float I = th * (0.18 + 0.82 * wave * wave * lobes);
+    float halo = exp(-max(rr - 1.0, 0.0) * 5.0) * 0.3;
+    float3 c = mix(accent, float3(0.85, 1.0, 1.0), 0.25) * (I * 1.3 + halo * 0.6);
+    c += float3(1.0) * pow(I, 6.0) * 0.8;
+    // Starlight passing through is bent towards the middle.
+    float2 q = origin + (p - origin) * (1.0 - 0.3 * th);
+    c += bgAt(q) - bgAt(p);
+    return float4(c, clamp(maxc(c) * 0.9, 0.0, 1.0));
+}
+"""
+
+private const val GRAVASTAR = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float2 dir = P / max(rr, 0.0001);
+    float out1 = step(1.0, rr);
+    float3 c = float3(0.0);
+    // Starlight bent around the shell.
+    float2 q = origin + (p - origin) * (1.0 + out1 * 0.4 / (rr * rr));
+    c += (bgAt(q) - bgAt(p)) * out1;
+    // A thin, shimmering shell of exotic matter where a horizon would be.
+    float shellN = fbm2(dir * 3.0 + float2(time * 0.2, -time * 0.13));
+    c += mix(accent, float3(1.0), 0.45) * exp(-pow((rr - 1.0) / 0.02, 2.0)) * (0.7 + 0.8 * shellN) * 1.6;
+    c += accent * exp(-abs(rr - 1.0) * 9.0) * 0.35;
+    float s = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
+    float3 inside = float3(0.008, 0.012, 0.03) + accent * 0.06 * fbm2(P * 2.5 + time * 0.05) * (1.0 - rr);
+    c += inside * s;
+    return float4(c, max(s, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val ROGUE_PLANET = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float4 s = sphere(P, aa);
+    float3 n = rotY(s.xyz, time * 0.05);
+    // No sun: just the faint heat of its own interior, and starlight on its rim.
+    float band = 0.5 + 0.5 * sin(n.y * 13.0 + 3.0 * fbm3(n * 2.5 + time * 0.01));
+    float3 surf = float3(0.012, 0.016, 0.026);
+    surf += float3(0.42, 0.1, 0.05) * band * 0.08 * (0.4 + 0.6 * s.z);
+    surf += float3(0.35, 0.5, 0.8) * pow(1.0 - s.z, 3.0) * 0.22;
+    // Aurorae, powered by its own magnetic field.
+    float lon = atan(n.z, n.x);
+    float curtain = 0.5 + 0.5 * sin(lon * 9.0 + time * 0.7 + 4.0 * fbm2(float2(lon * 2.0, time * 0.1)));
+    float oval = exp(-pow((abs(s.y) - 0.86) / 0.045, 2.0));
+    surf += float3(0.25, 1.0, 0.6) * oval * curtain * 0.7;
+    float out1 = step(1.0, rr);
+    float3 c = float3(0.25, 1.0, 0.6) * exp(-max(rr - 1.0, 0.0) * 22.0) * smoothstep(0.7, 0.95, abs(P.y) / max(rr, 0.001)) * 0.45 * out1;
+    c += float3(0.3, 0.45, 0.7) * exp(-max(rr - 1.0, 0.0) * 30.0) * 0.12 * out1;
+    c = c * (1.0 - s.w) + surf * s.w;
+    return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val ICE_PLANET = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float3 c = float3(0.0);
+    float3 L = normalize(float3(0.75, 0.55, 0.38));
+    if (context > 0.5) {
+        // The Sun, hundreds of times farther away than from Earth: a bright star.
+        float2 d = P - float2(3.6, 3.0);
+        float dl = length(d);
+        c += float3(1.0, 0.95, 0.85) * (1.8 * exp(-dl * 9.0) + 0.06 / (1.0 + dl * dl * 3.0));
+    }
+    float4 s = sphere(P, aa);
+    float3 n = rotY(s.xyz, time * 0.04);
+    float lam = max(dot(s.xyz, L), 0.0);
+    float bands = 0.5 + 0.5 * sin(n.y * 10.0 + 2.2 * fbm3(n * 2.2));
+    float3 base = mix(float3(0.42, 0.56, 0.68), float3(0.8, 0.9, 0.97), bands);
+    float3 surf = base * (lam * 1.1 + 0.015);
+    surf += float3(0.6, 0.8, 1.0) * pow(1.0 - s.z, 4.0) * (0.15 + 0.6 * lam);
+    c += float3(0.5, 0.75, 1.0) * exp(-max(rr - 1.0, 0.0) * 28.0) * 0.25 * max(dot(normalize(float3(P, 0.0)), L), 0.0) * step(1.0, rr);
+    c = c * (1.0 - s.w) + surf * s.w;
+    return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val OUMUAMUA = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float3 abc = float3(1.0, 0.16, 0.13);
+    float a1 = time * 0.55;
+    float a2 = time * 0.21;
+    // It tumbles: take the view ray into its frame and hit the ellipsoid there.
+    float3 o = rotX(rotZ(float3(P, -3.0), a1), a2);
+    float3 d = rotX(rotZ(float3(0.0, 0.0, 1.0), a1), a2);
+    float3 os = o / abc;
+    float3 ds = d / abc;
+    float A = dot(ds, ds);
+    float B = 2.0 * dot(os, ds);
+    float C = dot(os, os) - 1.0;
+    float disc = B * B - 4.0 * A * C;
+    float3 c = float3(0.0);
+    if (context > 0.5) {
+        // Stars smeared by how fast it is going.
+        float3 sm = float3(0.0);
+        for (int i = 0; i < 6; i++) { sm += bgAt(p + float2(float(i) * 3.0 * dp, float(i) * -1.2 * dp)); }
+        c += sm / 6.0 - bgAt(p);
+    }
+    float cov = smoothstep(0.0, aa * 2.0, sqrt(max(disc, 0.0)) / A);
+    if (disc > 0.0) {
+        float t = (-B - sqrt(disc)) / (2.0 * A);
+        float3 hit = o + d * t;
+        float3 n = rotZ(rotX(normalize(hit / (abc * abc)), -a2), -a1);
+        float3 L = normalize(float3(-0.6, 0.5, 0.65));
+        float lam = max(dot(n, L), 0.0);
+        float rough = fbm3(hit * float3(5.0, 14.0, 14.0));
+        float3 rock = mix(float3(0.35, 0.18, 0.11), float3(0.7, 0.45, 0.3), rough);
+        float spec = pow(max(dot(reflect(-L, n), float3(0.0, 0.0, 1.0)), 0.0), 12.0);
+        float3 surf = rock * (lam * 1.3 + 0.03) + float3(0.9, 0.6, 0.4) * spec * 0.15;
+        c = c * (1.0 - cov) + surf * cov;
+    }
+    return float4(c, max(cov, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val DARK_HALO = """
+float4 body(float2 p, float2 P) {
+    float rr = length(P);
+    float3 c = float3(0.0);
+    // Invisible mass, betrayed by how it bends the light behind it.
+    float2 q = origin + (p - origin) * (1.0 + 0.12 / (rr * rr + 0.12));
+    c += bgAt(q) - bgAt(p);
+    float dens = 1.0 / (1.0 + pow(rr / 0.32, 2.0)) * (1.0 - smoothstep(0.7, 1.5, rr));
+    float clump = fbm2(P * 3.2 + float2(time * 0.01, 0.0));
+    float sub = pow(fbm2(P * 7.0 - 3.0), 4.0) * 2.0;
+    c += accent * dens * (0.12 + 0.35 * clump + sub * 0.3) * 0.9;
+    // The galaxy it holds.
+    float2 G = rot2(P, 0.45) / 0.22;
+    G.y /= 0.42;
+    float rg = length(G);
+    float ag = atan(G.y, G.x);
+    float arm = pow(0.5 + 0.5 * cos(2.0 * (ag - 2.4 * log(rg + 0.08)) + time * 0.04), 2.5);
+    float speck = 0.6 + 0.8 * noise2(G * 9.0);
+    c += float3(1.0, 0.86, 0.65) * exp(-rg * rg * 9.0) * 2.0;
+    c += float3(0.68, 0.8, 1.0) * exp(-rg * 1.4) * (0.15 + 0.85 * arm) * speck * 0.9 * (1.0 - smoothstep(1.0, 1.5, rg));
+    return float4(c, clamp(maxc(c), 0.0, 1.0));
+}
+"""
+
+private const val PRIMORDIAL = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float2 dir = P / max(rr, 0.0001);
+    float out1 = step(1.0, rr);
+    float2 q = origin + (p - origin) * (1.0 + out1 * 2.2 / (rr * rr));
+    float3 c = (bgAt(q) - bgAt(p)) * out1;
+    // Hawking radiation: a flickering glow at the horizon.
+    float tick = floor(time * 18.0);
+    float flick = hash12(float2(tick, 3.0));
+    float spark = pow(noise2(dir * 3.0 + float2(tick * 1.7, tick * 0.37)), 10.0) * 8.0;
+    c += float3(0.7, 0.85, 1.0) * exp(-max(rr - 1.0, 0.0) * 6.0) * out1 * (0.35 + 0.5 * flick + spark);
+    c += float3(0.6, 0.8, 1.0) * 0.06 / (rr * rr) * out1;
+    float s = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
+    c *= 1.0 - s;
+    return float4(c, max(s, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val WHITE_HOLE = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float2 dir = P / max(rr, 0.0001);
+    float lr = log(max(rr, 1.0));
+    // Everything pours out; nothing gets in.
+    float s1 = noise3(float3(dir * 5.0, lr * 3.0 - time * 1.3));
+    float s2 = noise3(float3(dir * 11.0 + 4.0, lr * 5.0 - time * 2.1));
+    float flow = pow(s1, 3.0) * 1.6 + pow(s2, 4.0) * 1.2;
+    float fall = exp(-(rr - 1.0) * 0.85);
+    float out1 = step(1.0, rr);
+    float3 c = mix(float3(0.7, 0.75, 1.0), float3(1.0), fall) * flow * fall * out1 * 1.6;
+    c += float3(0.85, 0.9, 1.0) * (0.84 / (rr * rr)) * out1;
+    float s = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
+    c = c * (1.0 - s) + float3(4.0, 4.0, 4.4) * s;
+    return float4(c, max(s, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val PLANCK_STAR = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float3 c = float3(0.0);
+    // The bounce, escaping as a ring.
+    float cycle = fract(time / 5.0);
+    float rt = 1.0 + cycle * 3.2;
+    c += mix(accent, float3(1.0), 0.4) * exp(-pow((rr - rt) / 0.05, 2.0)) * (1.0 - cycle) * 1.4;
+    c += accent * exp(-pow((rr - rt * 0.8) / 0.12, 2.0)) * (1.0 - cycle) * 0.3;
+    c += accent * exp(-abs(rr - 1.0) * 14.0) * 0.4;
+    // From outside, a dark shell; inside, a core squeezed to the Planck density.
+    float shell = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
+    float3 inside = float3(0.02, 0.005, 0.03) + accent * 0.08 * fbm2(P * 3.0 + time * 0.2);
+    float rc = 0.42 * (1.0 + 0.07 * sin(time * 3.2));
+    float core = 1.0 - smoothstep(rc - aa, rc + aa, rr);
+    float inter = 0.5 + 0.5 * cos(rr / rc * 26.0 - time * 6.0);
+    inside += accent * exp(-max(rr - rc, 0.0) * 9.0) * 0.8;
+    inside = inside * (1.0 - core) + mix(float3(1.0, 0.6, 0.95), float3(1.0), inter * 0.6) * 2.2 * core;
+    c = c * (1.0 - shell) + inside * shell;
+    return float4(c, max(shell, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val COSMIC_STRING = """
+float4 body(float2 p, float2 P) {
+    float2 dirL = float2(cos(1.08), sin(1.08));
+    float2 nrm = float2(-dirL.y, dirL.x);
+    float along = dot(P, dirL);
+    float wob = 0.025 * sin(along * 7.0 - time * 1.8) + 0.012 * sin(along * 19.0 + time * 2.7);
+    float side = dot(P, nrm) - wob;
+    float delta = 0.19;
+    float3 c = float3(0.0);
+    // Space around the string is missing a wedge: whatever lies behind it is seen twice.
+    float band = 1.0 - smoothstep(2.4 * delta, 3.4 * delta, abs(side));
+    float2 twin = p - float2(nrm.x, -nrm.y) * radius * 2.0 * delta * sign(side);
+    c += bgAt(twin) * band * 0.9;
+    float2 g0 = dirL * 0.55;
+    c += smallGalaxy(rot2(P - g0 - nrm * delta * 1.1, 0.6) / 0.13);
+    c += smallGalaxy(rot2(P - g0 + nrm * delta * 1.1, 0.6) / 0.13);
+    float dist = abs(side);
+    c += float3(0.88, 0.82, 1.0) * (exp(-pow(dist / 0.008, 2.0)) * 1.4 + exp(-dist * 30.0) * 0.18);
+    return float4(c, clamp(maxc(c), 0.0, 1.0));
+}
+"""
+
+private const val DYSON = """
+// Which panel of the swarm a direction falls on: (coverage, per-panel random).
+float2 panel(float3 n) {
+    float lat = asin(clamp(n.y, -1.0, 1.0));
+    float lon = atan(n.z, n.x);
+    float bands = 16.0;
+    float bi = floor((lat / PI + 0.5) * bands);
+    float latc = ((bi + 0.5) / bands - 0.5) * PI;
+    float cnt = max(1.0, floor(bands * 2.0 * cos(latc)));
+    float u = (lon / (2.0 * PI) + 0.5) * cnt;
+    float li = floor(u);
+    float fu = fract(u);
+    float fv = fract((lat / PI + 0.5) * bands);
+    float h = hash12(float2(bi, li));
+    float m = smoothstep(0.08, 0.16, fu) * (1.0 - smoothstep(0.84, 0.92, fu)) * smoothstep(0.1, 0.18, fv) * (1.0 - smoothstep(0.82, 0.9, fv));
+    return float2(m * step(0.12, h), h);
+}
+
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float3 c = float3(0.0);
+    float ra = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
+    float z = sqrt(max(1.0 - rr * rr, 0.0));
+    float spinA = time * 0.06;
+    float2 pb = panel(rotX(rotY(float3(P.x, P.y, -z), spinA), 0.35));
+    float2 pf = panel(rotX(rotY(float3(P.x, P.y, z), spinA), 0.35));
+    // Far side of the swarm: we see the panels' sunlit faces.
+    float ab = pb.x * ra;
+    c += mix(float3(1.0, 0.72, 0.32), float3(1.0, 0.9, 0.65), pb.y) * (0.45 + 0.5 * z) * ab * 0.9;
+    // The star.
+    float sr = 0.3;
+    float srr = rr / sr;
+    float sc = 1.0 - smoothstep(1.0 - aa / sr, 1.0 + aa / sr, srr);
+    float sz = sqrt(max(1.0 - srr * srr, 0.0));
+    float gran = fbm3(rotY(float3(P / sr, sz), time * 0.05) * 6.0);
+    float3 star = float3(1.0, 0.85, 0.55) * (0.6 + 0.4 * pow(sz, 0.5)) * (0.85 + 0.3 * gran) * 3.2;
+    float3 glow = float3(1.0, 0.7, 0.35) * exp(-max(srr - 1.0, 0.0) * 1.3) * 0.9 * step(1.0, srr);
+    c = c * (1.0 - sc) + star * sc + glow * (1.0 - ab);
+    // Near side: the panels' shaded backs, rims lit by the star behind them.
+    float af = pf.x * ra;
+    float3 dark = float3(0.02, 0.018, 0.02) + float3(1.0, 0.75, 0.4) * (0.25 * pow(1.0 - z, 2.0) + 0.15 * exp(-rr * 3.0));
+    c = c * (1.0 - af) + dark * af;
+    float a = max(max(ab, af), max(sc, clamp(maxc(c), 0.0, 1.0)));
+    return float4(c, a);
+}
+"""
+
+private const val FALSE_VACUUM = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float s = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
+    float3 c = float3(0.0);
+    // Inside the bubble the laws are different; even the sky looks wrong.
+    float2 q = origin + (p - origin) * 0.55 + float2(37.0, 11.0);
+    float fog = fbm2(P * 2.2 + time * 0.03);
+    float3 inside = bgAt(q) * float3(1.0, 0.3, 0.35) * 1.4 + float3(0.18, 0.01, 0.04) * fog * fog + float3(0.05, 0.0, 0.02);
+    // The wall, sweeping outward at nearly the speed of light.
+    float wall = exp(-pow((rr - 1.0) / 0.022, 2.0)) * (0.8 + 1.2 * fbm3(float3(P * 3.0, time * 0.25)));
+    c += mix(accent, float3(1.0), 0.5) * wall * 1.6;
+    c += accent * exp(-max(rr - 1.0, 0.0) * 7.0) * 0.35 * step(1.0, rr);
+    c += accent * exp(-max(1.0 - rr, 0.0) * 5.0) * 0.25 * s;
+    c += inside * s;
+    return float4(c, max(s, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private const val BOLTZMANN = """
+float4 body(float2 p, float2 P) {
+    float rr = length(P);
+    float warp = fbm2(P * 1.8 + time * 0.03);
+    float env = 1.0 - smoothstep(0.35, 1.15, rr + 0.35 * (warp - 0.5));
+    // A cloud that has, by pure chance, arranged itself into something that thinks.
+    float net = ridge2(P * 3.0 + warp * 1.5 + float2(0.0, time * 0.01));
+    float fil = pow(net, 5.0);
+    float pulse = 0.5 + 0.5 * sin(net * 30.0 - time * 3.0);
+    float3 c = mix(accent, float3(1.0, 0.85, 0.95), 0.25) * fil * env * (0.8 + 1.2 * pulse) * 1.3;
+    c += accent * env * env * 0.12 * (0.6 + warp);
+    c += float3(1.0) * pow(noise2(P * 22.0 + floor(time * 6.0) * 3.1), 18.0) * env * 6.0;
+    return float4(c, clamp(maxc(c), 0.0, 1.0));
+}
+"""
+
+/** The full AGSL program for a non-black-hole look, or null for looks drawn by the ray tracer. */
+internal fun bodySource(look: Look): String? {
+    val body = when (look) {
+        Look.Pulsar -> PULSAR
+        Look.Magnetar -> MAGNETAR
+        Look.WhiteDwarf -> WHITE_DWARF
+        Look.RedSupergiant -> SUPERGIANT
+        Look.QuarkStar -> QUARK_STAR
+        Look.BosonStar -> BOSON_STAR
+        Look.Gravastar -> GRAVASTAR
+        Look.RoguePlanet -> ROGUE_PLANET
+        Look.IcePlanet -> ICE_PLANET
+        Look.Oumuamua -> OUMUAMUA
+        Look.DarkHalo -> DARK_HALO
+        Look.PrimordialBlackHole -> PRIMORDIAL
+        Look.WhiteHole -> WHITE_HOLE
+        Look.PlanckStar -> PLANCK_STAR
+        Look.CosmicString -> COSMIC_STRING
+        Look.DysonSphere -> DYSON
+        Look.FalseVacuum -> FALSE_VACUUM
+        Look.BoltzmannBrain -> BOLTZMANN
+        Look.BlackHole, Look.Quasar, Look.DisklessBlackHole, Look.Wormhole -> return null
+    }
+    return BODY_HEADER + body + BODY_MAIN
+}

@@ -1,0 +1,116 @@
+package com.bestiary.render
+
+import android.graphics.Paint
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import com.bestiary.model.Entity
+import com.bestiary.model.Look
+
+/** Whether this device can draw the GPU portraits (AGSL arrived in Android 13). */
+val gpuPortraits: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private object Shaders {
+    private val cache = HashMap<String, RuntimeShader>()
+    val paint = Paint()
+
+    val blackHole: RuntimeShader get() = cache.getOrPut("blackhole") { RuntimeShader(AGSL_BLACK_HOLE) }
+
+    fun body(look: Look): RuntimeShader? {
+        val src = bodySource(look) ?: return null
+        return cache.getOrPut(look.name) { RuntimeShader(src) }
+    }
+}
+
+// Uniforms are set as arrays: every Android version accepts that form.
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun RuntimeShader.f(name: String, vararg v: Float) = setFloatUniform(name, v)
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun RuntimeShader.c(name: String, color: Color) = setFloatUniform(name, floatArrayOf(color.red, color.green, color.blue))
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun DrawScope.fill(shader: RuntimeShader, rect: Rect) {
+    val paint = Shaders.paint
+    paint.shader = shader
+    drawIntoCanvas { it.nativeCanvas.drawRect(rect.left, rect.top, rect.right, rect.bottom, paint) }
+}
+
+/**
+ * A ray-traced black hole centred on [center], [pxPerM] pixels per unit of mass (horizon radius 2).
+ * [fadeM] > 0 fades it out towards that radius, so it can sit among other things; [background]
+ * paints the lensed starfield behind it.
+ */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+fun DrawScope.drawBlackHoleGpu(
+    style: BlackHoleStyle,
+    center: Offset,
+    pxPerM: Float,
+    t: Float,
+    rect: Rect = Rect(Offset.Zero, size),
+    background: Boolean = true,
+    fadeM: Float = 0f,
+    jet: Float = 0f,
+    jetColor: Color = Color.White,
+) {
+    val s = Shaders.blackHole
+    val inc = Math.toRadians(style.inclinationDeg)
+    s.f("origin", center.x, center.y)
+    s.f("pxPerM", pxPerM)
+    s.f("time", t)
+    s.f("dp", density)
+    s.f("bgOn", if (background) 1f else 0f)
+    s.f("incl", Math.sin(inc).toFloat(), Math.cos(inc).toFloat())
+    s.f("disk", style.diskInner.toFloat(), style.diskOuter.toFloat())
+    s.c("hot", style.hot)
+    s.c("warm", style.warm)
+    s.c("cool", style.cool)
+    s.f("spin", style.spin)
+    s.f("hasDisk", if (style.hasDisk) 1f else 0f)
+    s.f("cluster", if (style.backdrop == Backdrop.Cluster) 1f else 0f)
+    s.f("wormhole", if (style.wormhole) 1f else 0f)
+    s.f("jet", jet)
+    s.c("jetColor", jetColor)
+    s.f("fade", fadeM)
+    fill(s, rect)
+}
+
+/**
+ * Any other entity, its body of radius [radius] px centred on [center].
+ * [context] lets it paint its surroundings (a nebula, a companion star); [background] paints stars.
+ */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+fun DrawScope.drawBodyGpu(
+    e: Entity,
+    center: Offset,
+    radius: Float,
+    t: Float,
+    rect: Rect = Rect(Offset.Zero, size),
+    background: Boolean = true,
+    context: Boolean = true,
+): Boolean {
+    val s = Shaders.body(e.look) ?: return false
+    s.f("origin", center.x, center.y)
+    s.f("radius", radius)
+    s.f("time", t)
+    s.f("dp", density)
+    s.f("bgOn", if (background) 1f else 0f)
+    s.f("context", if (context) 1f else 0f)
+    s.c("accent", e.accent)
+    fill(s, rect)
+    return true
+}
+
+/** Jet strength for an entity's portrait: 0 none, 1 broad, 2 narrow. */
+fun jetFor(e: Entity): Float = when {
+    e.look != Look.Quasar -> 0f
+    e.id == "m87" -> 2f
+    else -> 1f
+}
