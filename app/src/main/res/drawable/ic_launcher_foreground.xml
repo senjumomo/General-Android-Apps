@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- sun -->
+    <path android:fillColor="#FFFFF3DC"
+        android:pathData="M54,46m-13,0a13,13 0,1 1,26 0a13,13 0,1 1,-26 0" />
+    <!-- far ridge -->
+    <path android:fillColor="#B31A1F4D"
+        android:pathData="M0,66 L14,58 L33,52 L41,57 L52,48 L63,56 L72,51 L92,61 L108,57 L108,108 L0,108 Z" />
+    <!-- near ridge -->
+    <path android:fillColor="#FF0A0D26"
+        android:pathData="M0,72 L18,66 L30,64 L39,68 L50,60 L60,67 L70,62 L88,70 L108,66 L108,108 L0,108 Z" />
+    <!-- star -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M74,30 L75,33 L78,34 L75,35 L74,38 L73,35 L70,34 L73,33 Z" />
+</vector>
