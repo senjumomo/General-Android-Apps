@@ -175,8 +175,27 @@ private fun DrawScope.drawJets(accent: Color, t: Float, narrow: Boolean) {
 
 // ── The bestiary ───────────────────────────────────────────
 
-fun DrawScope.drawLook(e: Entity, t: Float, r: Float) {
-    val c = center
+/** How large each portrait's body is, relative to the r passed to [drawLook]. */
+fun bodyScale(look: Look): Float = when (look) {
+    Look.Pulsar, Look.Magnetar -> 0.42f
+    Look.WhiteDwarf -> 0.5f
+    Look.RedSupergiant -> 1.25f
+    Look.QuarkStar -> 0.55f
+    Look.BosonStar -> 1.1f
+    Look.Gravastar -> 0.85f
+    Look.RoguePlanet -> 0.95f
+    Look.IcePlanet -> 0.9f
+    Look.DarkHalo -> 1.5f
+    Look.PrimordialBlackHole -> 0.6f
+    Look.WhiteHole -> 0.55f
+    Look.PlanckStar -> 0.8f
+    Look.DysonSphere -> 1.05f
+    Look.FalseVacuum -> 1.4f
+    Look.BoltzmannBrain -> 1.15f
+    else -> 1f
+}
+
+fun DrawScope.drawLook(e: Entity, t: Float, r: Float, c: Offset = center) {
     when (e.look) {
         Look.Pulsar -> drawNeutronStar(c, r * 0.42f, t, e.accent, magnetar = false)
         Look.Magnetar -> drawNeutronStar(c, r * 0.42f, t, e.accent, magnetar = true)
@@ -449,8 +468,14 @@ private fun DrawScope.drawRoguePlanet(c: Offset, r: Float, t: Float) {
     for (pole in listOf(-1f, 1f)) {
         val pc = Offset(c.x, c.y + pole * r * 0.88f)
         val shimmer = 0.7f + 0.3f * sin(t * 1.7f + pole)
-        withTransform({ scale(1f, 0.3f, pivot = pc) }) {
-            drawCircle(Color(0xFF6DFFB8).copy(alpha = 0.35f * shimmer), radius = r * 0.42f, center = pc, style = Stroke(r * 0.12f))
+        withTransform({ scale(1f, 0.32f, pivot = pc) }) {
+            drawCircle(
+                Brush.radialGradient(
+                    0f to Color.Transparent, 0.55f to Color(0xFF6DFFB8).copy(alpha = 0.28f * shimmer), 1f to Color.Transparent,
+                    center = pc, radius = r * 0.5f,
+                ),
+                radius = r * 0.5f, center = pc,
+            )
         }
     }
 }

@@ -64,7 +64,8 @@ object References {
 
     /** Landmarks that line the scale dive. */
     val ladder = listOf(
-        proton, atom, football, human, eiffel, sanFrancisco, earth, jupiter, sun,
+        proton, atom, football, human, Reference("A blue whale", 25.0), eiffel,
+        Reference("Mount Everest", 8_849.0), sanFrancisco, Reference("The Moon", 3.474e6), earth, jupiter, sun,
         earthOrbit, neptuneOrbit, Reference("The nearest star (distance)", 4.0e16),
         milkyWay, Reference("The Local Group", 9.5e22), universe,
     )

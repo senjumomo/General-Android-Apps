@@ -43,4 +43,8 @@ class ScreenshotTest {
     @Test fun scaleHuman() = shoot("09_scale_you", Screen.Scale(null))
     @Test fun scaleNeutronStar() = shoot("10_scale_crab", Screen.Scale("crab"))
     @Test fun scaleGalaxy() = shoot("11_scale_halo", Screen.Scale("halo"))
+    @Test fun scaleSgrA() = shoot("12_scale_sgra", Screen.Scale("sgra"))
+    @Test fun scaleBetelgeuse() = shoot("13_scale_betelgeuse", Screen.Scale("betelgeuse"))
+    @Test fun scaleRogue() = shoot("14_scale_rogue", Screen.Scale("rogue"))
+    @Test fun scaleTon618() = shoot("15_scale_ton618", Screen.Scale("ton618"))
 }

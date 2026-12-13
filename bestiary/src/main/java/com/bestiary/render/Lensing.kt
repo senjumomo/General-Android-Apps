@@ -120,6 +120,8 @@ data class BlackHoleStyle(
     val backdrop: Backdrop = Backdrop.Stars,
     val wormhole: Boolean = false,
     val spin: Float = 11f,
+    /** Fade the image to transparent towards its edge, so it can sit on any background. */
+    val vignette: Boolean = false,
 )
 
 /** Renders [style] into a square bitmap of [n]×[n] pixels; call [render] each frame. */
@@ -132,6 +134,12 @@ class LensedImage(private val n: Int, private val style: BlackHoleStyle) {
     private var diskPsi = FloatArray(0)
     private var diskBoost = FloatArray(0)
     private var lastT = Float.NaN
+    /** Per-pixel opacity when [BlackHoleStyle.vignette] is on. */
+    private val opacity: FloatArray? = if (!style.vignette) null else FloatArray(n * n) { i ->
+        val dx = (i % n + 0.5f) / n * 2 - 1
+        val dy = (i / n + 0.5f) / n * 2 - 1
+        1 - smooth(0.62f, 0.98f, sqrt(dx * dx + dy * dy))
+    }
 
     private val hot = style.hot
     private val warm = style.warm
@@ -225,8 +233,11 @@ class LensedImage(private val n: Int, private val style: BlackHoleStyle) {
         diskR = dR.toFloatArray()
         diskPsi = dPsi.toFloatArray()
         diskBoost = dBoost.toFloatArray()
+        opacity?.let { op -> for (i in pixels.indices) { background[i] = fade(background[i], op[i]); pixels[i] = fade(pixels[i], op[i]) } }
         if (diskIdx.isEmpty()) bitmap.setPixels(background, 0, n, 0, 0, n, n)
     }
+
+    private fun fade(argb: Int, a: Float): Int = ((a * 255).toInt().coerceIn(0, 255) shl 24) or (argb and 0xFFFFFF)
 
     fun render(t: Float) {
         if (diskIdx.isEmpty() || t == lastT) return
@@ -244,7 +255,9 @@ class LensedImage(private val n: Int, private val style: BlackHoleStyle) {
             val emission = (rin / r).pow(2.1f) *
                 smooth(rin, rin * 1.12f, r) * (1 - smooth(rout * 0.62f, rout, r))
             val v = emission * (0.4f + 1.2f * tex) * diskBoost[k] * 2.1f
-            pixels[diskIdx[k]] = screen(background[diskIdx[k]], palette(v), (v * 2.4f).coerceIn(0f, 1f))
+            val i = diskIdx[k]
+            val lit = screen(background[i] or (0xFF shl 24), palette(v), (v * 2.4f).coerceIn(0f, 1f))
+            pixels[i] = if (opacity == null) lit else fade(lit, opacity[i])
         }
         bitmap.setPixels(pixels, 0, n, 0, 0, n, n)
     }
