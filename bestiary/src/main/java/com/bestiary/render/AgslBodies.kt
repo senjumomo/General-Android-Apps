@@ -24,7 +24,13 @@ uniform float3 accent;
 // portrait has no hard edge where its drawing rectangle ends.
 uniform float edge;
 """ + AGSL_LIB + """
-float3 bgAt(float2 p) { return bgOn > 0.5 ? backdrop(p, dp) : float3(0.0); }
+// bgOn 1: the full backdrop is painted. 0.5: only a patch of stars, added over the scene, so
+// a body that bends light has something to bend in the scale dive. 0: nothing.
+float3 bgAt(float2 p) {
+    if (bgOn > 0.75) return backdrop(p, dp);
+    if (bgOn > 0.25) return starfield(p, dp) * 1.4;
+    return float3(0.0);
+}
 
 // Unit sphere at P: surface normal (xyz) and antialiased coverage (w).
 float4 sphere(float2 P, float aa) {
@@ -79,7 +85,7 @@ half4 main(float2 p) {
     float4 o = body(p, P);
     float a = clamp(o.a, 0.0, 1.0);
     float3 c = o.rgb + bgAt(p) * (1.0 - a);
-    if (bgOn > 0.5) a = 1.0;
+    if (bgOn > 0.75) a = 1.0;
     c = tonemap(max(c, float3(0.0)) * 1.1);
     c += (hash12(p + fract(time * 7.0) * 61.0) - 0.5) / 255.0 * a;
     if (edge > 0.0) {
@@ -240,18 +246,28 @@ private const val QUARK_STAR = """
 float4 body(float2 p, float2 P) {
     float aa = 1.5 / radius;
     float rr = length(P);
-    float4 s = sphere(P, aa);
-    float3 n = rotY(s.xyz, time * 0.35);
-    // Strange matter: a pearly, shifting sheen.
-    float ph = 1.6 * s.z + 0.9 * fbm3(n * 2.6 + time * 0.08) + time * 0.04;
-    float3 iri = 0.55 + 0.45 * cos(6.2831 * (ph + float3(0.0, 0.33, 0.67)));
-    float3 surf = mix(mix(iri, float3(1.0), 0.45), accent, 0.3) * (0.5 + 0.6 * pow(s.z, 0.5));
-    surf += float3(1.0) * pow(noise3(n * 34.0 + float3(0.0, 0.0, time * 3.0)), 18.0) * 3.0;
-    surf += float3(1.0) * pow(1.0 - s.z, 3.0) * 0.5;
     float out1 = step(1.0, rr);
-    float3 c = accent * exp(-max(rr - 1.0, 0.0) * 3.5) * 0.8 * out1;
-    c += float3(0.9, 0.8, 1.0) * 0.08 / (rr * rr + 0.01) * out1;
-    c = c * (1.0 - s.w) + surf * 1.25 * s.w;
+    float3 c = float3(0.0);
+    // So dense that it bends starlight into a ring around itself.
+    float E = 1.45;
+    float2 q = origin + (p - origin) * (1.0 - E * E / max(rr * rr, 1.0));
+    c += (bgAt(q) * 1.6 - bgAt(p)) * out1;
+    c += mix(accent, float3(1.0), 0.5) * exp(-pow((rr - E) / 0.05, 2.0)) * 0.22 * out1;
+    // A corona of hot plasma, flaring.
+    float2 dir = P / max(rr, 0.0001);
+    float fl = pow(fbm2(dir * 2.5 + float2(time * 0.15, rr * 1.5 - time * 0.6)), 3.0);
+    c += mix(accent, float3(1.0, 0.92, 1.0), 0.35) * (exp(-max(rr - 1.0, 0.0) * 4.5) * (0.7 + 2.2 * fl) + 0.05 / (rr * rr)) * out1;
+    // Strange matter: free quarks in three colour charges, churning until they blur to white.
+    float4 s = sphere(P, aa);
+    float3 n = rotY(s.xyz, time * 0.4);
+    float3 w = n * 3.0 + 0.6 * float3(fbm3(n * 2.0 + time * 0.1), fbm3(n * 2.0 + 5.0), fbm3(n * 2.0 - 3.0 + time * 0.07));
+    float3 q3 = float3(fbm3(w + time * 0.17), fbm3(w + 11.0 - time * 0.13), fbm3(w + 23.0 + time * 0.11));
+    float3 charge = pow(q3 / max(maxc(q3), 0.001), float3(4.0));
+    float heat = fbm3(w * 1.7 - time * 0.2);
+    float3 surf = mix(mix(float3(1.0, 0.95, 1.0), accent, 0.45) * (0.75 + 0.6 * heat), charge * 1.3 + 0.1, 0.13) * (0.4 + 0.8 * pow(s.z, 0.6)) * 1.35;
+    surf = mix(surf, mix(accent, float3(1.0), 0.5) * 2.2, pow(1.0 - s.z, 5.0));
+    surf += float3(1.0) * pow(noise3(n * 40.0 + float3(0.0, 0.0, time * 4.0)), 16.0) * 4.0;
+    c = c * (1.0 - s.w) + surf * s.w;
     return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
 }
 """
@@ -259,17 +275,28 @@ float4 body(float2 p, float2 P) {
 private const val BOSON_STAR = """
 float4 body(float2 p, float2 P) {
     float rr = length(P);
-    float th = sqrt(max(1.0 - rr * rr, 0.0));
-    // A single quantum wave, the size of a star: standing shells of probability.
-    float wave = cos(rr * 9.0 - time * 1.1);
-    float ang = atan(P.y, P.x);
-    float lobes = 0.75 + 0.25 * cos(ang * 4.0 + time * 0.3 + rr * 3.0);
-    float I = th * (0.45 + 0.55 * wave * wave * lobes) * (0.8 + 0.4 * fbm2(P * 3.0 + time * 0.05));
-    float halo = exp(-max(rr - 1.0, 0.0) * 5.0) * 0.3;
-    float3 c = mix(accent, float3(0.85, 1.0, 1.0), 0.25) * (I * 1.3 + halo * 0.6);
-    c += float3(1.0) * pow(I, 4.0) * 0.5;
-    // Starlight passing through is bent towards the middle.
-    float2 q = origin + (p - origin) * (1.0 - 0.3 * th);
+    float R = 1.15;
+    float h = sqrt(max(R * R - rr * rr, 0.0));
+    // A single quantum wave the size of a star, seen through: march through its glow.
+    float3 c = float3(0.0);
+    float breathe = 0.5 * sin(time * 0.9);
+    float dz = 2.0 * h / 14.0;
+    for (int i = 0; i < 14; i++) {
+        float z = -h + (float(i) + 0.5) * dz;
+        float3 v = rotY(rotX(float3(P, z), 0.5), time * 0.25);
+        float r3 = max(length(v), 0.001);
+        float kr = r3 * 10.5 + breathe;
+        float j0 = sin(kr) / kr;
+        float lobes = 0.55 + 0.45 * (v.x * v.x - v.y * v.y + 0.6 * v.z * v.y) / (r3 * r3);
+        float dens = j0 * j0 * (1.0 + 30.0 * r3 * r3) * mix(1.0, lobes, smoothstep(0.1, 0.4, r3)) * (1.0 - smoothstep(0.85, R, r3));
+        float3 col = mix(float3(0.9, 1.0, 1.0), accent, smoothstep(0.0, 0.7, r3));
+        col = mix(col, float3(0.55, 0.6, 1.0), smoothstep(0.6, 1.05, r3));
+        c += col * dens * dz;
+    }
+    c *= 3.4;
+    c += float3(1.0) * pow(clamp(maxc(c), 0.0, 3.0) / 3.0, 3.0) * 1.5;
+    // Starlight passing through is drawn towards the middle.
+    float2 q = origin + (p - origin) * (1.0 - 0.35 * exp(-rr * rr * 1.2));
     c += bgAt(q) - bgAt(p);
     return float4(c, clamp(maxc(c) * 0.9, 0.0, 1.0));
 }
@@ -279,20 +306,29 @@ private const val GRAVASTAR = """
 float4 body(float2 p, float2 P) {
     float aa = 1.5 / radius;
     float rr = length(P);
-    float2 dir = P / max(rr, 0.0001);
     float out1 = step(1.0, rr);
     float3 c = float3(0.0);
-    // Starlight bent around the shell.
-    float2 q = origin + (p - origin) * (1.0 + out1 * 0.4 / (rr * rr));
-    c += (bgAt(q) - bgAt(p)) * out1;
-    // A thin, shimmering shell of exotic matter where a horizon would be.
-    float shellN = fbm2(dir * 3.0 + float2(time * 0.2, -time * 0.13));
-    c += mix(accent, float3(1.0), 0.45) * exp(-pow((rr - 1.0) / 0.02, 2.0)) * (0.7 + 0.8 * shellN) * 1.6;
-    c += accent * exp(-abs(rr - 1.0) * 9.0) * 0.35;
-    float s = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
-    float3 inside = float3(0.008, 0.012, 0.03) + accent * 0.06 * fbm2(P * 2.5 + time * 0.05) * (1.0 - rr);
-    c += inside * s;
-    return float4(c, max(s, clamp(maxc(c), 0.0, 1.0)));
+    // As compact as a black hole: starlight wraps round it.
+    float E = 1.6;
+    float2 q = origin + (p - origin) * (1.0 - E * E / max(rr * rr, 1.0));
+    float mag = min(1.0 / max(abs(1.0 - pow(E / max(rr, 1.0), 4.0)), 0.3), 2.5);
+    c += (bgAt(q) * mag - bgAt(p)) * out1;
+    c += mix(accent, float3(1.0), 0.4) * exp(-pow((rr - 1.3) / 0.03, 2.0)) * 0.5 * out1;
+    c += accent * exp(-max(rr - 1.0, 0.0) * 6.0) * 0.3 * out1;
+    // A thin shell of exotic matter where a horizon would be: seen edge-on it brightens.
+    float4 s = sphere(P, aa);
+    float zi = sqrt(max(0.94 * 0.94 - rr * rr, 0.0));
+    float path = (s.z - zi) / 0.06;
+    float3 n = rotY(s.xyz, time * 0.12);
+    float lattice = pow(ridge3(n * 5.0 + float3(0.0, time * 0.15, 0.0)), 5.0);
+    float shimmer = 0.6 + 0.8 * fbm3(n * 3.0 - time * 0.2);
+    float3 shell = mix(accent, float3(0.9, 1.0, 1.0), 0.35) * (path * 0.18 * shimmer + lattice * 0.9);
+    // Inside, empty space pushing outward: dark, with a faint glow of vacuum energy.
+    float inner = 1.0 - smoothstep(0.94 - aa, 0.94 + aa, rr);
+    float3 vac = float3(0.004, 0.008, 0.02) + accent * 0.12 * pow(fbm2(P * 2.2 + time * 0.06), 2.0) * (1.0 - rr * rr);
+    float3 surf = shell + vac * inner;
+    c = c * (1.0 - s.w) + surf * s.w;
+    return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
 }
 """
 
@@ -460,23 +496,39 @@ private const val PLANCK_STAR = """
 float4 body(float2 p, float2 P) {
     float aa = 1.5 / radius;
     float rr = length(P);
+    float out1 = step(1.0, rr);
     float3 c = float3(0.0);
-    // The bounce, escaping as a ring.
-    float cycle = fract(time / 5.0);
-    float rt = 1.0 + cycle * 3.2;
-    c += mix(accent, float3(1.0), 0.4) * exp(-pow((rr - rt) / 0.05, 2.0)) * (1.0 - cycle) * 1.4;
-    c += accent * exp(-pow((rr - rt * 0.8) / 0.12, 2.0)) * (1.0 - cycle) * 0.3;
-    c += accent * exp(-abs(rr - 1.0) * 14.0) * 0.4;
-    // From outside, a dark shell; inside, a core squeezed to the Planck density.
-    float shell = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
-    float3 inside = float3(0.02, 0.005, 0.03) + accent * 0.08 * fbm2(P * 3.0 + time * 0.2);
-    float rc = 0.42 * (1.0 + 0.07 * sin(time * 3.2));
+    // Seen from outside it is a black hole: a shadow, starlight wrapped round it.
+    float E = 1.5;
+    float2 q = origin + (p - origin) * (1.0 - E * E / max(rr * rr, 1.0));
+    c += (bgAt(q) * 1.5 - bgAt(p)) * out1;
+    c += float3(1.0, 0.85, 0.6) * exp(-pow((rr - 1.27) / 0.02, 2.0)) * 0.9 * out1;
+    c += float3(1.0, 0.7, 0.4) * exp(-max(rr - 1.0, 0.0) * 7.0) * 0.18 * out1;
+    // Every few seconds the core bounces and the energy escapes as a flash and a shell of light.
+    float cycle = fract(time / 6.0);
+    float flash = exp(-cycle * 18.0);
+    float rt = 1.0 + cycle * 4.0;
+    float fade = pow(1.0 - cycle, 1.5);
+    float2 dir = P / max(rr, 0.0001);
+    float ragged = 0.7 + 0.6 * fbm2(dir * 4.0 + float2(floor(time / 6.0) * 7.0, 0.0));
+    c += mix(accent, float3(0.8, 0.9, 1.0), 0.4) * exp(-pow((rr - rt) / (0.03 + 0.05 * cycle), 2.0)) * fade * ragged * 2.0 * out1;
+    c += float3(0.6, 0.75, 1.0) * exp(-pow((rr - rt * 0.85) / 0.25, 2.0)) * fade * 0.2 * out1;
+    // Inside the shadow, the core: matter squeezed to the Planck density, glimpsed.
+    float s = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
+    float rc = 0.3 * (1.0 + 0.06 * sin(time * 3.1)) * (1.0 + 0.5 * flash);
+    float cz = sqrt(max(1.0 - pow(rr / rc, 2.0), 0.0));
+    float3 cn = rotY(float3(P / rc, cz), time * 0.8);
+    float plasma = fbm3(cn * 3.0 + time * 0.5);
     float core = 1.0 - smoothstep(rc - aa, rc + aa, rr);
-    float inter = 0.5 + 0.5 * cos(rr / rc * 26.0 - time * 6.0);
-    inside += accent * exp(-max(rr - rc, 0.0) * 9.0) * 0.8;
-    inside = inside * (1.0 - core) + mix(float3(1.0, 0.6, 0.95), float3(1.0), inter * 0.6) * 2.2 * core;
-    c = c * (1.0 - shell) + inside * shell;
-    return float4(c, max(shell, clamp(maxc(c), 0.0, 1.0)));
+    float3 coreC = mix(float3(1.0, 0.75, 0.95), float3(1.0, 1.0, 1.0), plasma) * (2.0 + 1.5 * pow(cz, 0.5)) * (1.0 + 2.0 * flash);
+    float glow = exp(-max(rr - rc, 0.0) * 7.0) * (1.0 - core);
+    float spikes = (exp(-abs(P.x) * 40.0) + exp(-abs(P.y) * 40.0)) * exp(-rr * 4.0);
+    float3 inside = float3(0.005, 0.003, 0.01) + mix(accent, float3(1.0, 0.6, 0.9), 0.5) * glow * (0.5 + 1.5 * flash);
+    inside += float3(1.0, 0.85, 1.0) * spikes * (0.3 + 1.5 * flash);
+    inside = inside * (1.0 - core) + coreC * core;
+    c = c * (1.0 - s) + inside * s;
+    c += float3(1.0) * flash * exp(-rr * 1.2) * 1.5;
+    return float4(c, max(s, clamp(maxc(c), 0.0, 1.0)));
 }
 """
 
@@ -492,7 +544,7 @@ float4 body(float2 p, float2 P) {
     // Space around the string is missing a wedge: whatever lies behind it is seen twice.
     float band = 1.0 - smoothstep(2.4 * delta, 3.4 * delta, abs(side));
     float2 twin = p - float2(nrm.x, -nrm.y) * radius * 2.0 * delta * sign(side);
-    c += starfield(twin, dp) * bgOn * band * 0.9;
+    c += starfield(twin, dp) * step(0.25, bgOn) * band * 0.9;
     float2 g0 = dirL * 0.55;
     c += smallGalaxy(rot2(P - g0 - nrm * delta * 1.05, 0.6) / 0.3);
     c += smallGalaxy(rot2(P - g0 + nrm * delta * 1.05, 0.6) / 0.3);
@@ -554,34 +606,60 @@ private const val FALSE_VACUUM = """
 float4 body(float2 p, float2 P) {
     float aa = 1.5 / radius;
     float rr = length(P);
+    float out1 = step(1.0, rr);
     float s = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, rr);
     float3 c = float3(0.0);
-    // Inside the bubble the laws are different; even the sky looks wrong.
-    float2 q = origin + (p - origin) * 0.55 + float2(37.0, 11.0);
-    float fog = fbm2(P * 2.2 + time * 0.03);
-    float3 inside = bgAt(q) * float3(1.0, 0.3, 0.35) * 1.4 + float3(0.18, 0.01, 0.04) * fog * fog + float3(0.05, 0.0, 0.02);
-    // The wall, sweeping outward at nearly the speed of light.
-    float wall = exp(-pow((rr - 1.0) / 0.022, 2.0)) * (0.8 + 1.2 * fbm3(float3(P * 3.0, time * 0.25)));
-    c += mix(accent, float3(1.0), 0.5) * wall * 1.6;
-    c += accent * exp(-max(rr - 1.0, 0.0) * 7.0) * 0.35 * step(1.0, rr);
-    c += accent * exp(-max(1.0 - rr, 0.0) * 5.0) * 0.25 * s;
-    c += inside * s;
-    return float4(c, max(s, clamp(maxc(c), 0.0, 1.0)));
+    // The wall, sweeping outward at nearly the speed of light. It is a shell, so it shows
+    // brightest at its rim, where we look along it.
+    float z0 = sqrt(max(1.0 - rr * rr, 0.0));
+    float z1 = sqrt(max(0.955 * 0.955 - rr * rr, 0.0));
+    float path = (z0 - z1) / 0.045;
+    float3 n = float3(P, z0);
+    float turb = fbm3(n * 3.5 + float3(0.0, 0.0, -time * 0.4));
+    float streak = pow(noise3(n * 9.0 + float3(0.0, 0.0, time * 0.3)), 3.0);
+    float3 wallC = mix(accent, float3(1.0, 0.92, 0.98), 0.45 + 0.4 * turb);
+    c += wallC * (path * 0.055 * (0.4 + turb) + streak * 0.2 * s) * 1.4;
+    c += accent * exp(-max(rr - 1.0, 0.0) * 9.0) * 0.5 * out1;
+    c += float3(1.0, 0.85, 0.95) * exp(-pow((rr - 1.0) / 0.012, 2.0)) * 1.2;
+    // Inside, the laws of physics are different: space has set like a crystal and even
+    // starlight comes through broken and red.
+    float2 Q = P * 3.2;
+    float2 tri = float2(Q.x + Q.y * 0.577, Q.y * 1.155);
+    float2 cellId = floor(tri);
+    float2 f = fract(tri);
+    float facet = hash12(cellId + step(1.0, f.x + f.y) * 17.0);
+    float2 shift = (hash22(cellId + step(1.0, f.x + f.y) * 31.0) - 0.5) * radius * 0.25;
+    float3 sky = bgAt(p + shift) * float3(1.3, 0.35, 0.45) * (0.6 + 0.8 * facet);
+    float edgeL = min(min(f.x, f.y), abs(1.0 - f.x - f.y));
+    float crack = 1.0 - smoothstep(0.0, 0.035, edgeL);
+    float3 inside = float3(0.035, 0.0, 0.014) + accent * 0.05 * facet * (0.3 + 0.7 * fbm2(P * 2.0 + time * 0.05));
+    inside += mix(accent, float3(1.0), 0.3) * crack * 0.16 * (0.5 + 0.5 * sin(time * 1.3 + facet * 6.0));
+    inside += sky;
+    c += inside * s * (1.0 - smoothstep(0.85, 1.0, rr) * 0.5);
+    return float4(c, max(s * 0.96, clamp(maxc(c), 0.0, 1.0)));
 }
 """
 
 private const val BOLTZMANN = """
 float4 body(float2 p, float2 P) {
-    float rr = length(P);
-    float warp = fbm2(P * 1.8 + time * 0.03);
-    float env = 1.0 - smoothstep(0.35, 1.15, rr + 0.35 * (warp - 0.5));
-    // A cloud that has, by pure chance, arranged itself into something that thinks.
-    float net = ridge2(P * 3.0 + warp * 1.5 + float2(0.0, time * 0.01));
-    float fil = pow(net, 5.0);
-    float pulse = 0.5 + 0.5 * sin(net * 30.0 - time * 3.0);
-    float3 c = mix(accent, float3(1.0, 0.85, 0.95), 0.25) * fil * env * (0.8 + 1.2 * pulse) * 1.3;
-    c += accent * env * env * 0.12 * (0.6 + warp);
-    c += starLayer(p, 7.0 * dp, 11.0 + floor(time * 4.0), 0.7 * dp, 0.88) * env * 2.0;
+    // A cloud that has, by pure chance, arranged itself into a mind: seen from above,
+    // two hemispheres of folded gas, with thoughts sparking across them.
+    float2 B = P / float2(0.82, 1.0);
+    float warp = fbm2(P * 1.6 + time * 0.02);
+    float shape = length(B) + 0.18 * (warp - 0.5);
+    float env = 1.0 - smoothstep(0.8, 1.1, shape);
+    float fissure = 1.0 - exp(-pow(P.x / (0.035 + 0.03 * smoothstep(0.4, 0.9, abs(P.y))), 2.0)) * smoothstep(1.0, 0.6, abs(P.y));
+    env *= fissure;
+    float2 G = P * 4.2 + float2(fbm2(P * 2.0 + 3.0), fbm2(P * 2.0 - 5.0)) * 1.6;
+    float folds = pow(ridge2(G), 4.0);
+    float deep = pow(ridge2(G * 1.9 + 7.0), 6.0);
+    float pulse = pow(0.5 + 0.5 * sin(dot(P, float2(3.0, 5.0)) * 2.0 - time * 2.4 + warp * 9.0), 8.0);
+    float3 gas = mix(accent * 0.5, float3(1.0, 0.86, 0.95), folds);
+    float3 c = gas * (0.3 + 2.4 * folds + 0.8 * deep) * env;
+    c += float3(0.75, 0.85, 1.0) * folds * pulse * env * 3.0;
+    c += accent * exp(-shape * shape * 2.0) * 0.18 * (1.0 - env * 0.5);
+    // Its neurons are stars.
+    c += starLayer(p, 6.0 * dp, 11.0, 0.8 * dp, 0.8) * env * (1.0 + 2.0 * folds) * 1.5;
     return float4(c, clamp(maxc(c), 0.0, 1.0));
 }
 """

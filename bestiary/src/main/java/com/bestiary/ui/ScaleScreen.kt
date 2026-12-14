@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
@@ -72,7 +71,6 @@ import com.bestiary.model.Look
 import com.bestiary.model.Reference
 import com.bestiary.render.LensedImage
 import com.bestiary.render.LocalSyncRender
-import com.bestiary.render.PlanetTextures
 import com.bestiary.render.blackHoleStyle
 import com.bestiary.render.bodyScale
 import com.bestiary.render.drawBlackHoleGpu
@@ -150,8 +148,6 @@ fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (
     val scope = rememberCoroutineScope()
     val measurer = rememberTextMeasurer()
     val haptics = LocalHapticFeedback.current
-    val context = LocalContext.current
-    remember { PlanetTextures.attach(context) }
     val lensed = if (gpuPortraits) emptyMap() else rememberLensedPortraits()
 
     fun stop() {
@@ -472,7 +468,7 @@ private fun DrawScope.drawEntity(e: Entity, p: Placed, t: Float, lensed: LensedI
         if (style != null) {
             // The horizon (radius 2 M) is r pixels; fade out by 14 M.
             val rect = Rect(p.c, r * 7f).intersect(screen)
-            if (!rect.isEmpty) drawBlackHoleGpu(style, p.c, r / 2f, t, rect, background = false, fadeM = 14f, jet = jetFor(e), jetColor = e.accent)
+            if (!rect.isEmpty) drawBlackHoleGpu(style, p.c, r / 2f, t, rect, background = false, fadeM = 14f, jet = jetFor(e), jetColor = e.accent, localSky = true)
             return
         }
         // Room for each look's glow; the shader fades to nothing before the rectangle's edge.
@@ -483,7 +479,7 @@ private fun DrawScope.drawEntity(e: Entity, p: Placed, t: Float, lensed: LensedI
         }
         val fill = bodyFill(e.look)
         val rect = Rect(p.c, r * reach).intersect(screen)
-        if (!rect.isEmpty && drawBodyGpu(e, p.c, r / fill, t, rect, background = false, context = false, edge = reach * fill)) return
+        if (!rect.isEmpty && drawBodyGpu(e, p.c, r / fill, t, rect, background = false, context = false, edge = reach * fill, localSky = bendsLight(e.look))) return
     }
     when (e.look) {
         Look.BlackHole, Look.Quasar, Look.DisklessBlackHole, Look.Wormhole -> {
@@ -703,6 +699,13 @@ private fun smooth(e0: Float, e1: Float, x: Float): Float {
     return t * t * (3 - 2 * t)
 }
 
+
+/** Looks whose portraits bend the light behind them: in the dive they bring a patch of stars to bend. */
+private fun bendsLight(look: Look): Boolean = when (look) {
+    Look.DarkHalo, Look.BosonStar, Look.Gravastar, Look.PrimordialBlackHole, Look.CosmicString,
+    Look.FalseVacuum, Look.QuarkStar, Look.PlanckStar -> true
+    else -> false
+}
 
 /** In the GPU portraits, how much of its radius a look's visible body fills. */
 private fun bodyFill(look: Look): Float = when (look) {

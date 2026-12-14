@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.bestiary.render.PlanetTextures
 import com.bestiary.ui.BestiaryApp
 import com.bestiary.ui.BestiaryTheme
 
@@ -16,6 +17,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        PlanetTextures.attach(this)
         setContent { BestiaryTheme { BestiaryApp() } }
     }
 }

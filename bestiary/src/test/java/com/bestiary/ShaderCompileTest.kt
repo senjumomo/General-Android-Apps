@@ -22,7 +22,8 @@ class ShaderCompileTest {
         val sources = listOf("BlackHole" to AGSL_BLACK_HOLE_FOR_TEST) +
             Look.entries.mapNotNull { l -> bodySource(l)?.let { l.name to it } } +
             com.bestiary.model.Art.entries.mapNotNull { a -> com.bestiary.render.landmarkSource(a)?.let { "Art_" + a.name to it } } +
-            com.bestiary.model.Art.entries.mapNotNull { com.bestiary.render.texSpec(it) }.distinctBy { it.key }
+            (com.bestiary.model.Art.entries.mapNotNull { com.bestiary.render.texSpec(it) } +
+                Look.entries.mapNotNull { com.bestiary.render.lookTexSpec(it) }).distinctBy { it.key }
                 .map { "Tex_" + it.key.substringAfter(':') to it.source }
         for ((name, src) in sources) {
             try {
@@ -49,8 +50,11 @@ class ShaderCompileTest {
                     "\"hot\":${c(it.hot)},\"warm\":${c(it.warm)},\"cool\":${c(it.cool)},\"viewHalf\":${it.viewHalf}," +
                     "\"cluster\":${it.backdrop == com.bestiary.render.Backdrop.Cluster},\"wormhole\":${it.wormhole},\"spin\":${it.spin}}"
             } ?: "null"
+            val tx = com.bestiary.render.lookTexSpec(e.look)
+            val maps = tx?.maps?.joinToString(",") { (u, tex) -> "{\"u\":\"$u\",\"file\":\"${tex.file}\",\"wraps\":${tex.wraps}}" }
             "\"${e.id}\":{\"look\":\"${e.look.name}\",\"accent\":${c(e.accent)},\"bodyScale\":${com.bestiary.render.bodyScale(e.look)}," +
-                "\"jet\":${com.bestiary.render.jetFor(e)},\"bh\":$bh}"
+                "\"jet\":${com.bestiary.render.jetFor(e)},\"bh\":$bh" +
+                (if (tx != null) ",\"texLook\":\"Tex_${tx.key.substringAfter(':')}\",\"maps\":[$maps]" else "") + "}"
         }
         val arts = com.bestiary.model.Art.entries.filter { com.bestiary.render.landmarkSource(it) != null }.map { a ->
             "\"lm_${a.name}\":{\"look\":\"Art_${a.name}\",\"lm\":true,\"reach\":${com.bestiary.render.artReach(a)},\"accent\":[1,1,1],\"bodyScale\":1,\"jet\":0,\"bh\":null}"

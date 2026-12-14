@@ -1232,3 +1232,81 @@ private val specs: Map<Art, TexSpec> by lazy {
 /** The textured portrait for [art], where there is one. */
 fun texSpec(art: Art): TexSpec? = specs[art]
 
+// Planet Nine: Neptune's map recoloured into a colder, paler world, lit by a far-off Sun.
+private const val TEX_ICE_GIANT = """
+uniform shader tex;
+uniform float2 texSize;
+
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float3 c = float3(0.0);
+    float3 L = normalize(float3(0.75, 0.55, 0.38));
+    if (context > 0.5) {
+        // The Sun, hundreds of times farther away than from Earth: a bright star.
+        float2 d = P - float2(3.6, 3.0);
+        float dl = length(d);
+        float spk = exp(-abs(d.x) * 30.0) * exp(-abs(d.y) * 2.0) + exp(-abs(d.y) * 30.0) * exp(-abs(d.x) * 2.0);
+        c += float3(1.0, 0.95, 0.85) * (2.2 * exp(-dl * 9.0) + 0.06 / (1.0 + dl * dl * 3.0) + spk * 0.5);
+    }
+    float4 s = sphere(P, aa);
+    float3 n = rotY(rotZ(s.xyz, 0.3), -time * 0.03);
+    float3 m = tex.eval(equirect(n) * texSize).rgb;
+    float g = clamp((dot(m, float3(0.3, 0.45, 0.25)) - 0.18) / 0.45, 0.0, 1.0);
+    float3 alb = mix(float3(0.22, 0.34, 0.46), float3(0.88, 0.94, 0.98), smoothstep(0.05, 0.95, g));
+    alb = mix(alb, accent * 0.9, 0.15);
+    float lamR = dot(s.xyz, L);
+    float lam = max(lamR, 0.0);
+    float3 surf = untone(alb * (0.012 + 1.05 * pow(lam, 0.9) * (0.6 + 0.4 * s.z)));
+    surf += float3(0.55, 0.8, 1.0) * pow(1.0 - s.z, 3.0) * (0.06 + 0.9 * max(lamR + 0.15, 0.0));
+    float3 halo = float3(0.5, 0.75, 1.0) * exp(-max(rr - 1.0, 0.0) * 28.0) * 0.4 * max(dot(normalize(float3(P, 0.0001)), L) + 0.2, 0.0) * step(1.0, rr);
+    c = c * (1.0 - s.w) + surf * s.w + halo;
+    return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+// A rogue planet: a gas giant with no sun. Its belts glow faintly with its own heat, starlight
+// grazes its rim, and its aurorae burn on.
+private const val TEX_ROGUE = """
+uniform shader tex;
+uniform float2 texSize;
+
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float4 s = sphere(P, aa);
+    float3 nt = rotX(s.xyz, -0.5);
+    float3 n = rotY(nt, -time * 0.04);
+    float3 m = tex.eval(equirect(n) * texSize).rgb;
+    float lum = dot(m, float3(0.3, 0.5, 0.2));
+    float3 L = normalize(float3(-0.7, 0.25, 0.4));
+    float lam = max(dot(s.xyz, L), 0.0);
+    // Faint starlight from one side, enough to show the bands.
+    float3 surf = untone(m * (0.02 + 0.16 * lam));
+    // Heat from inside: the thin, dark belts let it out.
+    float heat = pow(clamp(1.0 - lum * 1.3, 0.0, 1.0), 2.0);
+    surf += float3(0.55, 0.12, 0.04) * heat * 0.26 * (0.5 + 0.5 * pow(s.z, 0.6));
+    surf += float3(0.35, 0.5, 0.85) * pow(1.0 - s.z, 3.0) * (0.06 + 0.4 * lam);
+    // Aurorae, powered by its own magnetic field.
+    float lon = atan(n.z, n.x);
+    float curtain = 0.5 + 0.5 * sin(lon * 6.0 + time * 0.7 + 4.0 * fbm2(float2(lon * 2.0, time * 0.1)));
+    float oval = exp(-pow((abs(nt.y) - 0.88) / 0.04, 2.0));
+    float3 aur = mix(float3(0.25, 1.0, 0.6), float3(0.9, 0.35, 0.8), smoothstep(0.88, 0.96, abs(nt.y)));
+    surf += aur * oval * (0.5 + 0.5 * curtain) * 0.7;
+    float out1 = step(1.0, rr);
+    float3 c = float3(0.25, 1.0, 0.6) * exp(-max(rr - 1.0, 0.0) * 22.0) * smoothstep(0.7, 0.98, abs(P.y) / max(rr, 0.001)) * 0.4 * out1;
+    c += float3(0.35, 0.5, 0.85) * exp(-max(rr - 1.0, 0.0) * 30.0) * 0.15 * max(dot(normalize(float3(P, 0.0001)), L) + 0.4, 0.0) * out1;
+    c = c * (1.0 - s.w) + surf * s.w;
+    return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+private val lookSpecs: Map<com.bestiary.model.Look, TexSpec> by lazy {
+    mapOf(
+        com.bestiary.model.Look.IcePlanet to TexSpec("tex:iceGiant", BODY_HEADER + LANDMARK_LIB + TEX_LIB + TEX_ICE_GIANT + BODY_MAIN, listOf("tex" to Tex.Neptune), emptyList()),
+        com.bestiary.model.Look.RoguePlanet to TexSpec("tex:rogue", BODY_HEADER + LANDMARK_LIB + TEX_LIB + TEX_ROGUE + BODY_MAIN, listOf("tex" to Tex.Jupiter), emptyList()),
+    )
+}
+
+/** The textured portrait for a specimen's [look], where there is one; the procedural one stands in while its map loads. */
+fun lookTexSpec(look: com.bestiary.model.Look): TexSpec? = lookSpecs[look]

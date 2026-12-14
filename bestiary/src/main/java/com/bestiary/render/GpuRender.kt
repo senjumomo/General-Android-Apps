@@ -78,6 +78,7 @@ fun DrawScope.drawBlackHoleGpu(
     fadeM: Float = 0f,
     jet: Float = 0f,
     jetColor: Color = Color.White,
+    localSky: Boolean = false,
 ) {
     val s = Shaders.blackHole
     val inc = Math.toRadians(style.inclinationDeg)
@@ -85,7 +86,7 @@ fun DrawScope.drawBlackHoleGpu(
     s.f("pxPerM", pxPerM)
     s.f("time", t)
     s.f("dp", density)
-    s.f("bgOn", if (background) 1f else 0f)
+    s.f("bgOn", skyMode(background, localSky))
     s.f("incl", Math.sin(inc).toFloat(), Math.cos(inc).toFloat())
     s.f("disk", style.diskInner.toFloat(), style.diskOuter.toFloat())
     s.c("hot", style.hot)
@@ -101,6 +102,9 @@ fun DrawScope.drawBlackHoleGpu(
     fill(s, rect)
 }
 
+/** The shaders' bgOn: 1 paints the sky, 0.5 adds a patch of stars for lensing to bend, 0 nothing. */
+private fun skyMode(background: Boolean, localSky: Boolean) = if (background) 1f else if (localSky) 0.5f else 0f
+
 /**
  * Any other entity, its body of radius [radius] px centred on [center].
  * [context] lets it paint its surroundings (a nebula, a companion star); [background] paints stars. [edge] > 0 fades it out by that many radii from its centre.
@@ -115,13 +119,14 @@ fun DrawScope.drawBodyGpu(
     background: Boolean = true,
     context: Boolean = true,
     edge: Float = 0f,
+    localSky: Boolean = false,
 ): Boolean {
-    val s = Shaders.body(e.look) ?: return false
+    val s = texturedShader(lookTexSpec(e.look), radius) ?: Shaders.body(e.look) ?: return false
     s.f("origin", center.x, center.y)
     s.f("radius", radius)
     s.f("time", t)
     s.f("dp", density)
-    s.f("bgOn", if (background) 1f else 0f)
+    s.f("bgOn", skyMode(background, localSky))
     s.f("context", if (context) 1f else 0f)
     s.c("accent", e.accent)
     s.f("edge", edge)
@@ -140,7 +145,7 @@ fun DrawScope.drawArtGpu(art: Art, center: Offset, radius: Float, t: Float, clip
     if (rect.isEmpty) return true
     // The real surface map once it has loaded (a copy about as wide as the planet's equator in
     // pixels), the procedural portrait until then.
-    val s = texturedShader(art, radius) ?: Shaders.art(art) ?: return false
+    val s = texturedShader(texSpec(art), radius) ?: Shaders.art(art) ?: return false
     s.f("origin", center.x, center.y)
     s.f("radius", radius)
     s.f("time", t)
@@ -154,8 +159,8 @@ fun DrawScope.drawArtGpu(art: Art, center: Offset, radius: Float, t: Float, clip
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun texturedShader(art: Art, radius: Float): RuntimeShader? {
-    val spec = texSpec(art) ?: return null
+private fun texturedShader(spec: TexSpec?, radius: Float): RuntimeShader? {
+    if (spec == null) return null
     val want = (2 * Math.PI * radius).toFloat()
     val maps = spec.maps.map { (name, tex) -> Triple(name, tex, PlanetTextures.get(tex, want) ?: return null) }
     val s = Shaders.program(spec.key, spec.source)

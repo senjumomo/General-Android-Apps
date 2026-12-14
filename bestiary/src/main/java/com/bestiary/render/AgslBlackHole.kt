@@ -81,9 +81,11 @@ float4 discSample(float r, float ph, float cosA, float sinA) {
 }
 
 float3 skyAt(float2 s) {
-    if (bgOn < 0.5) return float3(0.0);
+    // bgOn 0.5: a patch of stars only, added over the scene (the scale dive), so the hole has
+    // something to bend even when it has no disc.
+    if (bgOn < 0.25) return float3(0.0);
     float2 sp = s * pxPerM;
-    float3 c = backdrop(sp + float2(1733.0, 911.0), dp);
+    float3 c = bgOn > 0.75 ? backdrop(sp + float2(1733.0, 911.0), dp) : starfield(sp + float2(1733.0, 911.0), dp) * 1.4;
     if (cluster > 0.5) {
         float rs = length(s);
         float dens = 0.9 * exp(-rs / 26.0) + 0.2;
@@ -165,7 +167,7 @@ float4 shadeRay(float2 q) {
     if (state > 1.5) {
         float qq = b - 16.0 * (phiEnd - PI);
         float3 sky = skyAt(qq * float2(cosA, sinA));
-        return float4(acc + trans * sky, 1.0 - trans + trans * bgOn);
+        return float4(acc + trans * sky, 1.0 - trans + trans * step(0.75, bgOn));
     }
     if (wormhole > 0.5) return float4(acc + trans * otherSide(b, float2(cosA, sinA)), 1.0);
     return float4(acc, 1.0);
