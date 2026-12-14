@@ -12,7 +12,7 @@ import com.bestiary.model.Look
  * the light behind them can sample it through bgAt().
  */
 
-private const val BODY_HEADER = """
+internal const val BODY_HEADER = """
 uniform float2 origin;
 uniform float radius;
 uniform float time;
@@ -72,7 +72,7 @@ float3 smallGalaxy(float2 G) {
 }
 """
 
-private const val BODY_MAIN = """
+internal const val BODY_MAIN = """
 half4 main(float2 p) {
     float2 P = (p - origin) / radius;
     P.y = -P.y;

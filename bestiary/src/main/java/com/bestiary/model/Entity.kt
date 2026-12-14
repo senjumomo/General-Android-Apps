@@ -19,7 +19,15 @@ enum class Look {
 }
 
 /** A familiar thing to stand an entity beside. Diameters in metres. */
-data class Reference(val name: String, val diameterM: Double, val isOrbit: Boolean = false)
+/** How a familiar thing is drawn. */
+enum class Art {
+    Proton, Nucleus, Atom, Dna, Virus, BloodCell, Sand, Football, Person, Whale, Eiffel, Burj, Everest,
+    City, Hurricane, Moon, Mars, Earth, Saturn, Jupiter, Sun, Orbit, OortCloud, Orion, MilkyWay,
+    Andromeda, LocalGroup, Laniakea, Universe,
+}
+
+/** A familiar thing to stand an entity beside. Diameters in metres (for a figure or building, its height). */
+data class Reference(val name: String, val diameterM: Double, val isOrbit: Boolean = false, val art: Art = Art.Orbit)
 
 data class Entity(
     val id: String,
@@ -43,31 +51,58 @@ data class Entity(
 )
 
 object References {
-    val proton = Reference("A proton", 1.7e-15)
-    val atom = Reference("A hydrogen atom", 1.06e-10)
-    val football = Reference("A football", 0.22)
-    val human = Reference("A person", 1.7)
-    val eiffel = Reference("The Eiffel Tower", 330.0)
-    val sanFrancisco = Reference("San Francisco", 11_000.0)
-    val manhattan = Reference("Manhattan (length)", 21_600.0)
-    val london = Reference("Greater London", 50_000.0)
-    val earth = Reference("Earth", 1.2742e7)
-    val jupiter = Reference("Jupiter", 1.3982e8)
-    val sun = Reference("The Sun", 1.3927e9)
+    val proton = Reference("A proton", 1.7e-15, art = Art.Proton)
+    val atom = Reference("A hydrogen atom", 1.06e-10, art = Art.Atom)
+    val football = Reference("A football", 0.22, art = Art.Football)
+    val human = Reference("A person", 1.7, art = Art.Person)
+    val eiffel = Reference("The Eiffel Tower", 330.0, art = Art.Eiffel)
+    val sanFrancisco = Reference("San Francisco", 11_000.0, art = Art.City)
+    val manhattan = Reference("Manhattan (length)", 21_600.0, art = Art.City)
+    val london = Reference("Greater London", 50_000.0, art = Art.City)
+    val earth = Reference("Earth", 1.2742e7, art = Art.Earth)
+    val jupiter = Reference("Jupiter", 1.3982e8, art = Art.Jupiter)
+    val sun = Reference("The Sun", 1.3927e9, art = Art.Sun)
     val mercuryOrbit = Reference("Mercury's orbit", 1.158e11, isOrbit = true)
     val earthOrbit = Reference("Earth's orbit", 2.992e11, isOrbit = true)
     val jupiterOrbit = Reference("Jupiter's orbit", 1.557e12, isOrbit = true)
     val neptuneOrbit = Reference("Neptune's orbit", 9.0e12, isOrbit = true)
     val plutoOrbit = Reference("Pluto's orbit", 1.18e13, isOrbit = true)
-    val milkyWay = Reference("The Milky Way's disc", 9.5e20)
-    val universe = Reference("The observable universe", 8.8e26)
+    val milkyWay = Reference("The Milky Way's disc", 9.5e20, art = Art.MilkyWay)
+    val universe = Reference("The observable universe", 8.8e26, art = Art.Universe)
 
     /** Landmarks that line the scale dive. */
     val ladder = listOf(
-        proton, atom, football, human, Reference("A blue whale", 25.0), eiffel,
-        Reference("Mount Everest", 8_849.0), sanFrancisco, Reference("The Moon", 3.474e6), earth, jupiter, sun,
-        earthOrbit, neptuneOrbit, Reference("The nearest star (distance)", 4.0e16),
-        milkyWay, Reference("The Local Group", 9.5e22), universe,
+        proton,
+        Reference("A gold nucleus", 1.4e-14, art = Art.Nucleus),
+        atom,
+        Reference("DNA's double helix", 2.0e-9, art = Art.Dna),
+        Reference("A virus", 1.2e-7, art = Art.Virus),
+        Reference("A red blood cell", 7.5e-6, art = Art.BloodCell),
+        Reference("A grain of sand", 5.0e-4, art = Art.Sand),
+        football,
+        human,
+        Reference("A blue whale", 25.0, art = Art.Whale),
+        eiffel,
+        Reference("Burj Khalifa", 828.0, art = Art.Burj),
+        Reference("Mount Everest", 8_849.0, art = Art.Everest),
+        sanFrancisco,
+        Reference("A hurricane", 6.0e5, art = Art.Hurricane),
+        Reference("The Moon", 3.474e6, art = Art.Moon),
+        Reference("Mars", 6.779e6, art = Art.Mars),
+        earth,
+        jupiter,
+        Reference("Saturn and its rings", 2.73e8, art = Art.Saturn),
+        sun,
+        earthOrbit,
+        neptuneOrbit,
+        Reference("The Oort cloud", 1.9e16, art = Art.OortCloud),
+        Reference("The nearest star (distance)", 4.0e16, isOrbit = true),
+        Reference("The Orion Nebula", 2.3e17, art = Art.Orion),
+        milkyWay,
+        Reference("The Andromeda Galaxy", 1.44e21, art = Art.Andromeda),
+        Reference("The Local Group", 9.5e22, art = Art.LocalGroup),
+        Reference("The Laniakea Supercluster", 4.9e24, art = Art.Laniakea),
+        universe,
     )
 }
 

@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import com.bestiary.model.Entity
+import com.bestiary.model.Art
 import com.bestiary.model.Look
 
 /** Whether this device can draw the GPU portraits (AGSL arrived in Android 13). */
@@ -23,6 +24,11 @@ private object Shaders {
     val paint = Paint()
 
     val blackHole: RuntimeShader get() = cache.getOrPut("blackhole") { RuntimeShader(AGSL_BLACK_HOLE) }
+
+    fun art(art: Art): RuntimeShader? {
+        val src = landmarkSource(art) ?: return null
+        return cache.getOrPut("art:" + art.name) { RuntimeShader(src) }
+    }
 
     fun body(look: Look): RuntimeShader? {
         val src = bodySource(look) ?: return null
@@ -107,6 +113,28 @@ fun DrawScope.drawBodyGpu(
     s.f("context", if (context) 1f else 0f)
     s.c("accent", e.accent)
     s.f("edge", edge)
+    fill(s, rect)
+    return true
+}
+
+/**
+ * A familiar thing ([art]) of radius [radius] px centred on [center], fading out by [artReach]
+ * radii. Returns false where it has no GPU portrait.
+ */
+fun DrawScope.drawArtGpu(art: Art, center: Offset, radius: Float, t: Float, clip: Rect = Rect(Offset.Zero, size)): Boolean {
+    if (!gpuPortraits || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+    val s = Shaders.art(art) ?: return false
+    val reach = artReach(art)
+    val rect = Rect(center, radius * reach).intersect(clip)
+    if (rect.isEmpty) return true
+    s.f("origin", center.x, center.y)
+    s.f("radius", radius)
+    s.f("time", t)
+    s.f("dp", density)
+    s.f("bgOn", 0f)
+    s.f("context", 0f)
+    s.f("accent", 1f, 1f, 1f)
+    s.f("edge", reach)
     fill(s, rect)
     return true
 }

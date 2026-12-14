@@ -20,7 +20,8 @@ class ShaderCompileTest {
     fun allShadersCompile() {
         val failures = ArrayList<String>()
         val sources = listOf("BlackHole" to AGSL_BLACK_HOLE_FOR_TEST) +
-            Look.entries.mapNotNull { l -> bodySource(l)?.let { l.name to it } }
+            Look.entries.mapNotNull { l -> bodySource(l)?.let { l.name to it } } +
+            com.bestiary.model.Art.entries.mapNotNull { a -> com.bestiary.render.landmarkSource(a)?.let { "Art_" + a.name to it } }
         for ((name, src) in sources) {
             try {
                 RuntimeShader(src)
@@ -47,6 +48,9 @@ class ShaderCompileTest {
             "\"${e.id}\":{\"look\":\"${e.look.name}\",\"accent\":${c(e.accent)},\"bodyScale\":${com.bestiary.render.bodyScale(e.look)}," +
                 "\"jet\":${com.bestiary.render.jetFor(e)},\"bh\":$bh}"
         }
-        java.io.File("build/preview/specimens.json").writeText("{" + rows.joinToString(",") + "}")
+        val arts = com.bestiary.model.Art.entries.filter { com.bestiary.render.landmarkSource(it) != null }.map { a ->
+            "\"lm_${a.name}\":{\"look\":\"Art_${a.name}\",\"lm\":true,\"reach\":${com.bestiary.render.artReach(a)},\"accent\":[1,1,1],\"bodyScale\":1,\"jet\":0,\"bh\":null}"
+        }
+        java.io.File("build/preview/specimens.json").writeText("{" + (rows + arts).joinToString(",") + "}")
     }
 }
