@@ -703,7 +703,7 @@ private fun smooth(e0: Float, e1: Float, x: Float): Float {
 /** Looks whose portraits bend the light behind them: in the dive they bring a patch of stars to bend. */
 private fun bendsLight(look: Look): Boolean = when (look) {
     Look.DarkHalo, Look.BosonStar, Look.Gravastar, Look.PrimordialBlackHole, Look.CosmicString,
-    Look.FalseVacuum, Look.QuarkStar, Look.PlanckStar -> true
+    Look.FalseVacuum, Look.QuarkStar, Look.PlanckStar, Look.Kilonova, Look.WarpBubble -> true
     else -> false
 }
 

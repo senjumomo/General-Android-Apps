@@ -120,6 +120,8 @@ data class BlackHoleStyle(
     val backdrop: Backdrop = Backdrop.Stars,
     val wormhole: Boolean = false,
     val spin: Float = 11f,
+    /** A star behind the hole, for the shader to bend: x, y in units of M, and its radius; null for none. */
+    val companion: FloatArray? = null,
     /** Fade the image to transparent towards its edge, so it can sit on any background. */
     val vignette: Boolean = false,
 )

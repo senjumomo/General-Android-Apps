@@ -99,6 +99,7 @@ fun DrawScope.drawBlackHoleGpu(
     s.f("jet", jet)
     s.c("jetColor", jetColor)
     s.f("fade", fadeM)
+    s.setFloatUniform("companion", style.companion ?: floatArrayOf(0f, 0f, 0f))
     fill(s, rect)
 }
 

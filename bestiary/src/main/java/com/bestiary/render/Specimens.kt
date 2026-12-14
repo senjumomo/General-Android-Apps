@@ -51,6 +51,11 @@ fun blackHoleStyle(e: Entity): BlackHoleStyle? = when (e.id) {
     )
     "omegacen" -> BlackHoleStyle(hasDisk = false, viewHalf = 30.0, backdrop = Backdrop.Cluster)
     "wormhole" -> BlackHoleStyle(hasDisk = false, viewHalf = 17.0, wormhole = true)
+    "gaiabh3" -> BlackHoleStyle(hasDisk = false, viewHalf = 16.0, companion = floatArrayOf(6.2f, 2.6f, 0.8f))
+    "phoenixa" -> BlackHoleStyle(
+        inclinationDeg = 74.0, diskOuter = 19.0, viewHalf = 24.0,
+        hot = Color(0xFFFFF6E2), warm = Color(0xFFFFC27A), cool = Color(0xFF7A2A0C), spin = 8f,
+    )
     else -> null
 }
 
@@ -217,6 +222,14 @@ fun bodyScale(look: Look): Float = when (look) {
     Look.DysonSphere -> 1.05f
     Look.FalseVacuum -> 1.4f
     Look.BoltzmannBrain -> 1.15f
+    Look.EtaCarinae -> 1.6f
+    Look.BrownDwarf -> 0.9f
+    Look.LavaWorld -> 0.8f
+    Look.Kilonova -> 0.9f
+    Look.ThorneZytkow -> 1.25f
+    Look.DarkStar -> 1.15f
+    Look.Matrioshka -> 1.25f
+    Look.WarpBubble -> 1.1f
     else -> 1f
 }
 
@@ -240,6 +253,9 @@ fun DrawScope.drawLook(e: Entity, t: Float, r: Float, c: Offset = center) {
         Look.DysonSphere -> drawDyson(c, r * 1.05f, t)
         Look.FalseVacuum -> drawFalseVacuum(c, r * 1.4f, t, e.accent)
         Look.BoltzmannBrain -> drawBoltzmann(c, r * 1.15f, t, e.accent)
+        // Newer looks are GPU-only; older phones get a simple sprite.
+        Look.EtaCarinae, Look.BrownDwarf, Look.LavaWorld, Look.Kilonova, Look.ThorneZytkow,
+        Look.DarkStar, Look.Matrioshka, Look.WarpBubble -> drawSprite(e, c, r * bodyScale(e.look) * 0.8f, t)
         // Lensed looks fall back to a simple portrait (used in the scale dive).
         Look.BlackHole, Look.Quasar, Look.DisklessBlackHole, Look.Wormhole -> drawBlackHoleSprite(c, r * 0.6f, e.accent, t, e.look)
     }

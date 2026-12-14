@@ -28,6 +28,8 @@ uniform float wormhole;
 uniform float jet;
 uniform float3 jetColor;
 uniform float fade;
+// A star behind the hole (x, y in units of M, and its size; size 0 for none).
+uniform float3 companion;
 """ + AGSL_LIB + """
 const float H = 0.08;
 const float U0 = 0.001;
@@ -86,12 +88,18 @@ float3 skyAt(float2 s) {
     if (bgOn < 0.25) return float3(0.0);
     float2 sp = s * pxPerM;
     float3 c = bgOn > 0.75 ? backdrop(sp + float2(1733.0, 911.0), dp) : starfield(sp + float2(1733.0, 911.0), dp) * 1.4;
+    // In the dive, a faint haze of distant light too, so even a hole with nothing near it shows its shadow.
+    if (bgOn < 0.75) c += float3(0.03, 0.035, 0.065) * (0.5 + fbm2(sp / (90.0 * dp)));
     if (cluster > 0.5) {
         float rs = length(s);
         float dens = 0.9 * exp(-rs / 26.0) + 0.2;
         c += starLayer(sp, 8.0 * dp, 5.0, 0.55 * dp, 1.0 - 0.6 * dens) * 1.3;
         c += starLayer(sp + 3.0, 13.0 * dp, 6.0, 0.75 * dp, 1.0 - 0.55 * dens) * 1.5;
         c += float3(1.0, 0.82, 0.6) * 0.3 * exp(-rs / 18.0) * dens;
+    }
+    if (companion.z > 0.0) {
+        float dc = length(s - companion.xy) / companion.z;
+        c += float3(1.0, 0.72, 0.45) * (step(dc, 1.0) * 2.5 + exp(-max(dc - 1.0, 0.0) * 1.2) * 0.5);
     }
     return c;
 }

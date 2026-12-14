@@ -48,7 +48,7 @@ class ShaderCompileTest {
             val bh = st?.let {
                 "{\"incl\":${it.inclinationDeg},\"hasDisk\":${it.hasDisk},\"diskInner\":${it.diskInner},\"diskOuter\":${it.diskOuter}," +
                     "\"hot\":${c(it.hot)},\"warm\":${c(it.warm)},\"cool\":${c(it.cool)},\"viewHalf\":${it.viewHalf}," +
-                    "\"cluster\":${it.backdrop == com.bestiary.render.Backdrop.Cluster},\"wormhole\":${it.wormhole},\"spin\":${it.spin}}"
+                    "\"cluster\":${it.backdrop == com.bestiary.render.Backdrop.Cluster},\"wormhole\":${it.wormhole},\"spin\":${it.spin},\"companion\":[${(it.companion ?: floatArrayOf(0f, 0f, 0f)).joinToString(",")}]}"
             } ?: "null"
             val tx = com.bestiary.render.lookTexSpec(e.look)
             val maps = tx?.maps?.joinToString(",") { (u, tex) -> "{\"u\":\"$u\",\"file\":\"${tex.file}\",\"wraps\":${tex.wraps}}" }
