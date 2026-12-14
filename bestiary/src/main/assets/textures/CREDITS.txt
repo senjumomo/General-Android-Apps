@@ -1,0 +1,4 @@
+Planet, Moon and Sun maps in this folder are by Solar System Scope
+(https://www.solarsystemscope.com/textures/), licensed under Creative Commons
+Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/).
+Files were renamed; the app shades, lights and animates them at run time.

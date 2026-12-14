@@ -1,7 +1,9 @@
 package com.bestiary.render
 
+import android.graphics.BitmapShader
 import android.graphics.Paint
 import android.graphics.RuntimeShader
+import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +26,16 @@ private object Shaders {
     val paint = Paint()
 
     val blackHole: RuntimeShader get() = cache.getOrPut("blackhole") { RuntimeShader(AGSL_BLACK_HOLE) }
+
+    private val bitmaps = java.util.WeakHashMap<android.graphics.Bitmap, BitmapShader>()
+
+    fun program(key: String, source: String): RuntimeShader = cache.getOrPut(key) { RuntimeShader(source) }
+
+    fun bitmap(b: android.graphics.Bitmap, wraps: Boolean): BitmapShader = bitmaps.getOrPut(b) {
+        BitmapShader(b, if (wraps) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            filterMode = BitmapShader.FILTER_MODE_LINEAR
+        }
+    }
 
     fun art(art: Art): RuntimeShader? {
         val src = landmarkSource(art) ?: return null
@@ -123,20 +135,36 @@ fun DrawScope.drawBodyGpu(
  */
 fun DrawScope.drawArtGpu(art: Art, center: Offset, radius: Float, t: Float, clip: Rect = Rect(Offset.Zero, size)): Boolean {
     if (!gpuPortraits || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-    val s = Shaders.art(art) ?: return false
     val reach = artReach(art)
     val rect = Rect(center, radius * reach).intersect(clip)
     if (rect.isEmpty) return true
+    // The real surface map once it has loaded (a copy about as wide as the planet's equator in
+    // pixels), the procedural portrait until then.
+    val s = texturedShader(art, radius) ?: Shaders.art(art) ?: return false
     s.f("origin", center.x, center.y)
     s.f("radius", radius)
     s.f("time", t)
     s.f("dp", density)
     s.f("bgOn", 0f)
     s.f("context", 0f)
-    s.f("accent", 1f, 1f, 1f)
+    s.c("accent", artTint(art))
     s.f("edge", reach)
     fill(s, rect)
     return true
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun texturedShader(art: Art, radius: Float): RuntimeShader? {
+    val spec = texSpec(art) ?: return null
+    val want = (2 * Math.PI * radius).toFloat()
+    val maps = spec.maps.map { (name, tex) -> Triple(name, tex, PlanetTextures.get(tex, want) ?: return null) }
+    val s = Shaders.program(spec.key, spec.source)
+    for ((name, tex, bitmap) in maps) {
+        s.setInputShader(name, Shaders.bitmap(bitmap, tex.wraps))
+        s.f(name + "Size", bitmap.width.toFloat(), bitmap.height.toFloat())
+    }
+    for ((name, v) in spec.floats) s.setFloatUniform(name, v)
+    return s
 }
 
 /** Jet strength for an entity's portrait: 0 none, 1 broad, 2 narrow. */

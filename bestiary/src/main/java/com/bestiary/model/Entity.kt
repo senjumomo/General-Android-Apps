@@ -22,8 +22,8 @@ enum class Look {
 /** How a familiar thing is drawn. */
 enum class Art {
     Proton, Nucleus, Atom, Dna, Virus, BloodCell, Sand, Football, Person, Whale, Eiffel, Burj, Everest,
-    City, Hurricane, Moon, Mars, Earth, Saturn, Jupiter, Sun, Orbit, OortCloud, Orion, MilkyWay,
-    Andromeda, LocalGroup, Laniakea, Universe,
+    City, Hurricane, Moon, Mercury, Mars, Venus, Earth, Neptune, Uranus, Saturn, Jupiter, Sun, Orbit,
+    OortCloud, Orion, MilkyWay, Andromeda, LocalGroup, Laniakea, Universe,
 }
 
 /** A familiar thing to stand an entity beside. Diameters in metres (for a figure or building, its height). */
@@ -88,8 +88,12 @@ object References {
         sanFrancisco,
         Reference("A hurricane", 6.0e5, art = Art.Hurricane),
         Reference("The Moon", 3.474e6, art = Art.Moon),
+        Reference("Mercury", 4.879e6, art = Art.Mercury),
         Reference("Mars", 6.779e6, art = Art.Mars),
+        Reference("Venus", 1.2104e7, art = Art.Venus),
         earth,
+        Reference("Neptune", 4.9528e7, art = Art.Neptune),
+        Reference("Uranus", 5.1118e7, art = Art.Uranus),
         jupiter,
         Reference("Saturn and its rings", 2.73e8, art = Art.Saturn),
         sun,

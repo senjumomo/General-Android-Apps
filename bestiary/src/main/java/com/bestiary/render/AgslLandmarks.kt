@@ -1,5 +1,6 @@
 package com.bestiary.render
 
+import androidx.compose.ui.graphics.Color
 import com.bestiary.model.Art
 
 /*
@@ -989,9 +990,26 @@ internal fun landmarkSource(art: Art): String? {
         Art.LocalGroup -> LOCAL_GROUP
         Art.Laniakea -> LANIAKEA
         Art.Universe -> UNIVERSE
+        Art.Mercury, Art.Venus, Art.Uranus, Art.Neptune -> PLAIN_PLANET
         Art.Orbit -> return null
     }
     return BODY_HEADER + LANDMARK_LIB + body + BODY_MAIN
+}
+
+/** A landmark's colour, for its plain portrait and the drawing before Android 13. */
+fun artTint(art: Art): Color = when (art) {
+    Art.Nucleus, Art.BloodCell, Art.Mars -> Color(0xFFE0604A)
+    Art.Dna, Art.Virus -> Color(0xFF9CC7FF)
+    Art.Sand, Art.Burj, Art.Saturn -> Color(0xFFE8C890)
+    Art.Hurricane, Art.Everest -> Color(0xFFE6ECF5)
+    Art.OortCloud, Art.Laniakea -> Color(0xFFBFD4FF)
+    Art.Orion -> Color(0xFFFF7A9A)
+    Art.Andromeda -> Color(0xFFFFE6C0)
+    Art.Mercury -> Color(0xFFA8A29A)
+    Art.Venus -> Color(0xFFE8D2A0)
+    Art.Uranus -> Color(0xFFA6E0E8)
+    Art.Neptune -> Color(0xFF4F7BE0)
+    else -> Color(0xFFEDEAF5)
 }
 
 /** How far, in radii, a landmark's light reaches: its drawing rectangle and fade. */
@@ -1002,3 +1020,215 @@ fun artReach(art: Art): Float = when (art) {
     Art.Dna -> 2.6f
     else -> 2.0f
 }
+
+// ─────────────── Textured portraits (Solar System Scope maps, CC BY 4.0) ───────────────
+
+private const val TEX_LIB = """
+// Equirectangular map coordinates (0..1) of a direction on a sphere; longitude 0 faces us.
+float2 equirect(float3 n) {
+    return float2(atan(n.x, n.z) / 6.28318 + 0.5, 0.5 - asin(clamp(n.y, -1.0, 1.0)) / 3.14159);
+}
+
+// Undo the final tone curve, so a lit texture comes out in its own colours.
+float3 untone(float3 x) { return -log(1.0 - clamp(x, float3(0.0), float3(0.985))) / 1.1; }
+"""
+
+private const val TEX_PLANET = """
+uniform shader tex;
+uniform float2 texSize;
+uniform float spin;
+uniform float tilt;
+uniform float rough;
+uniform float atmo;
+uniform float3 atmoColor;
+uniform float limb;
+
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float4 s = sphere(P, aa);
+    float rr = length(P);
+    float3 L = normalize(float3(-0.6, 0.3, 0.75));
+    float3 n = rotY(rotZ(s.xyz, tilt), -time * spin);
+    float2 uv = equirect(n);
+    float3 alb = tex.eval(uv * texSize).rgb;
+    float lam = max(dot(s.xyz, L), 0.0);
+    float lit = pow(lam, rough) * mix(1.0, 0.55 + 0.45 * s.z, limb);
+    float3 surf = untone(alb * (0.015 + 1.08 * lit));
+    surf += atmoColor * pow(1.0 - s.z, 3.0) * atmo * (0.15 + max(dot(s.xyz, L) + 0.2, 0.0));
+    float3 halo = atmoColor * exp(-max(rr - 1.0, 0.0) * 30.0) * atmo * 0.5 * max(dot(normalize(float3(P, 0.0001)), L) + 0.3, 0.0) * step(1.0, rr);
+    float3 c = surf * s.w + halo;
+    return float4(c, max(s.w, clamp(maxc(halo), 0.0, 1.0)));
+}
+"""
+
+private const val TEX_EARTH = """
+uniform shader tex;
+uniform float2 texSize;
+uniform shader tex2;
+uniform float2 tex2Size;
+uniform shader tex3;
+uniform float2 tex3Size;
+
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float4 s = sphere(P, aa);
+    float rr = length(P);
+    float3 L = normalize(float3(-0.6, 0.3, 0.75));
+    float3 n = rotY(rotZ(s.xyz, 0.41), -time * 0.04);
+    float2 uv = equirect(n);
+    float2 cuv = float2(uv.x - time * 0.0015, uv.y);
+    float3 day = tex.eval(uv * texSize).rgb;
+    float3 night = tex2.eval(uv * tex2Size).rgb;
+    float cloud = tex3.eval(cuv * tex3Size).r;
+    float lamR = dot(s.xyz, L);
+    float lam = max(lamR, 0.0);
+    float dayF = smoothstep(-0.12, 0.12, lamR);
+    // Oceans glint; clouds drift over everything.
+    float water = smoothstep(0.04, 0.14, day.b - max(day.r, day.g));
+    float3 col = day * lam * 1.05;
+    col += float3(1.0, 0.9, 0.75) * pow(max(dot(reflect(-L, s.xyz), float3(0.0, 0.0, 1.0)), 0.0), 40.0) * water * (1.0 - cloud) * 0.6;
+    col = mix(col, float3(lam * 1.02), cloud);
+    float3 surf = untone(col);
+    // Cities on the night side.
+    float3 lights = max(night - float3(0.08), float3(0.0)) * 2.2 * float3(1.0, 0.85, 0.6);
+    surf += untone(lights) * (1.0 - dayF) * (1.0 - cloud * 0.85);
+    surf += float3(0.3, 0.55, 1.0) * pow(1.0 - s.z, 3.0) * (0.15 + 1.2 * max(lamR + 0.2, 0.0));
+    float3 halo = float3(0.3, 0.55, 1.0) * exp(-max(rr - 1.0, 0.0) * 30.0) * 0.5 * max(dot(normalize(float3(P, 0.0001)), L) + 0.3, 0.0) * step(1.0, rr);
+    float3 c = surf * s.w + halo;
+    return float4(c, max(s.w, clamp(maxc(halo), 0.0, 1.0)));
+}
+"""
+
+private const val TEX_SATURN = """
+uniform shader tex;
+uniform float2 texSize;
+uniform shader tex2;
+uniform float2 tex2Size;
+
+// The ring map runs from the inner C ring (74,500 km) to the A ring's edge.
+float4 ringAt(float r) {
+    float u = (r - 0.531) / 0.469;
+    if (u < 0.0 || u > 1.0) return float4(0.0);
+    float2 ruv = float2(u, 0.5);
+    float4 t = tex2.eval(ruv * tex2Size);
+    return float4(t.rgb / max(t.a, 0.001), t.a);
+}
+
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float3 L = normalize(float3(-0.7, 0.35, 0.6));
+    float2 Q = rot2(P, 0.3);
+    float inc = 0.42;
+    float3 N = float3(0.0, cos(inc), sin(inc));
+    float Rp = 0.43;
+    float zr = -Q.y * N.y / N.z;
+    float3 pr = float3(Q, zr);
+    float rring = length(pr);
+    float q2 = dot(Q, Q) / (Rp * Rp);
+    float pcov = 1.0 - smoothstep(1.0 - aa / Rp, 1.0 + aa / Rp, sqrt(q2));
+    float zp = Rp * sqrt(max(1.0 - q2, 0.0));
+    float3 n = float3(Q / Rp, zp / Rp);
+    float3 nb = rotY(rotX(n, -inc), -time * 0.05);
+    float2 uv = equirect(nb);
+    float3 pcol = tex.eval(uv * texSize).rgb;
+    float lamP = max(dot(n, L), 0.0);
+    float3 sp = float3(Q, zp);
+    float u = -dot(sp, N) / dot(L, N);
+    float ringShadow = u > 0.0 ? ringAt(length(sp + L * u)).a : 0.0;
+    float3 planet = untone(pcol * (0.015 + lamP * 1.08) * (0.6 + 0.4 * n.z) * (1.0 - 0.75 * ringShadow));
+    float4 rg = ringAt(rring);
+    float ro = rg.a * (1.0 - smoothstep(1.0, 1.0 + aa, rring));
+    float tl = dot(pr, L);
+    float shadowed = (tl < 0.0 && length(pr - tl * L) < Rp) ? 1.0 : 0.0;
+    float3 ring = untone(rg.rgb * 0.95 * (1.0 - 0.92 * shadowed));
+    float3 c;
+    float a;
+    if (zr > zp) {
+        c = ring * ro + planet * pcov * (1.0 - ro);
+        a = ro + pcov * (1.0 - ro);
+    } else {
+        c = planet * pcov + ring * ro * (1.0 - pcov);
+        a = pcov + ro * (1.0 - pcov);
+    }
+    return float4(c, a);
+}
+"""
+
+private const val TEX_SUN = """
+uniform shader tex;
+uniform float2 texSize;
+
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float rr = length(P);
+    float4 s = sphere(P, aa);
+    float3 n = rotY(s.xyz, -time * 0.01);
+    float2 uv = equirect(n);
+    float3 base = tex.eval(uv * texSize).rgb;
+    float limb = 0.4 + 0.6 * pow(s.z, 0.5);
+    // Granules boil over the map's larger patterns.
+    float g = smoothstep(0.0, 0.8, voronoi3(n * 30.0));
+    float3 col = untone(clamp(base * 1.1 * limb, 0.0, 1.0)) * (0.85 + 0.3 * (1.0 - g)) * 1.3;
+    float h = max(rr - 1.0, 0.0);
+    float ang = atan(P.y, P.x);
+    float streamers = 0.6 + 0.8 * fbm2(float2(ang * 3.0, h * 2.0 - time * 0.05));
+    float3 corona = float3(1.0, 0.6, 0.3) * exp(-h * 7.0) * 0.7 * streamers + float3(1.0, 0.8, 0.6) * exp(-h * 2.5) * 0.06;
+    float prom = pow(ridge2(float2(ang * 8.0, h * 14.0 - time * 0.2)), 6.0) * exp(-h * 18.0) * step(1.0, rr);
+    corona += float3(1.0, 0.3, 0.22) * prom * 1.6;
+    float3 c = corona * (1.0 - s.w) + col * s.w;
+    return float4(c, max(s.w, clamp(maxc(c), 0.0, 1.0)));
+}
+"""
+
+// Before a planet's map has loaded: a lit sphere in its colour, with faint bands.
+private const val PLAIN_PLANET = """
+float4 body(float2 p, float2 P) {
+    float aa = 1.5 / radius;
+    float4 s = sphere(P, aa);
+    float3 L = normalize(float3(-0.6, 0.3, 0.75));
+    float lam = max(dot(s.xyz, L), 0.0);
+    float bands = 0.9 + 0.1 * sin(s.y * 14.0 + 2.0 * fbm3(s.xyz * 3.0));
+    float3 col = accent * bands * (0.02 + lam * 1.1);
+    col += accent * pow(1.0 - s.z, 3.0) * 0.2;
+    return float4(col * s.w, s.w);
+}
+"""
+
+/** A textured program, the maps it samples (by uniform name), and its own float uniforms. */
+class TexSpec(val key: String, val source: String, val maps: List<Pair<String, Tex>>, val floats: List<Pair<String, FloatArray>>)
+
+private val texPlanetSource by lazy { BODY_HEADER + LANDMARK_LIB + TEX_LIB + TEX_PLANET + BODY_MAIN }
+
+private fun planet(t: Tex, spin: Float, tilt: Float = 0f, rough: Float = 1f, atmo: Float = 0f, atmoColor: FloatArray = floatArrayOf(0f, 0f, 0f), limb: Float = 0f) =
+    TexSpec(
+        "tex:planet", texPlanetSource, listOf("tex" to t),
+        listOf(
+            "spin" to floatArrayOf(spin), "tilt" to floatArrayOf(tilt), "rough" to floatArrayOf(rough),
+            "atmo" to floatArrayOf(atmo), "atmoColor" to atmoColor, "limb" to floatArrayOf(limb),
+        ),
+    )
+
+private val specs: Map<Art, TexSpec> by lazy {
+    mapOf(
+        Art.Moon to planet(Tex.Moon, 0.005f, rough = 0.75f),
+        Art.Mercury to planet(Tex.Mercury, 0.01f, rough = 0.75f),
+        Art.Venus to planet(Tex.Venus, 0.004f, atmo = 0.6f, atmoColor = floatArrayOf(1f, 0.85f, 0.6f), limb = 0.6f),
+        Art.Mars to planet(Tex.Mars, 0.04f, tilt = 0.44f, atmo = 0.25f, atmoColor = floatArrayOf(1f, 0.6f, 0.45f)),
+        Art.Jupiter to planet(Tex.Jupiter, 0.06f, tilt = 0.05f, atmo = 0.12f, atmoColor = floatArrayOf(1f, 0.9f, 0.8f), limb = 1f),
+        Art.Uranus to planet(Tex.Uranus, 0.05f, tilt = 1.71f, atmo = 0.3f, atmoColor = floatArrayOf(0.6f, 0.9f, 1f), limb = 1f),
+        Art.Neptune to planet(Tex.Neptune, 0.05f, tilt = 0.49f, atmo = 0.35f, atmoColor = floatArrayOf(0.4f, 0.6f, 1f), limb = 1f),
+        Art.Earth to TexSpec(
+            "tex:earth", BODY_HEADER + LANDMARK_LIB + TEX_LIB + TEX_EARTH + BODY_MAIN,
+            listOf("tex" to Tex.EarthDay, "tex2" to Tex.EarthNight, "tex3" to Tex.EarthClouds), emptyList(),
+        ),
+        Art.Saturn to TexSpec(
+            "tex:saturn", BODY_HEADER + LANDMARK_LIB + TEX_LIB + TEX_SATURN + BODY_MAIN,
+            listOf("tex" to Tex.Saturn, "tex2" to Tex.SaturnRing), emptyList(),
+        ),
+        Art.Sun to TexSpec("tex:sun", BODY_HEADER + LANDMARK_LIB + TEX_LIB + TEX_SUN + BODY_MAIN, listOf("tex" to Tex.Sun), emptyList()),
+    )
+}
+
+/** The textured portrait for [art], where there is one. */
+fun texSpec(art: Art): TexSpec? = specs[art]
+

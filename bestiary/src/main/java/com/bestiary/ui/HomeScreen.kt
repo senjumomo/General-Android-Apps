@@ -87,6 +87,14 @@ fun HomeScreen(
                 SpecimenCard(e, time) { onOpen(e) }
             }
         }
+        item(span = { GridItemSpan(2) }) {
+            Text(
+                "Planet, Moon and Sun maps: Solar System Scope (solarsystemscope.com), CC BY 4.0 " +
+                    "(creativecommons.org/licenses/by/4.0). Lit and animated in the app.",
+                style = Type.small.copy(color = Dim.copy(alpha = 0.6f)),
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 28.dp, bottom = 24.dp),
+            )
+        }
     }
 }
 

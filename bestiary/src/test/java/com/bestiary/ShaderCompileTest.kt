@@ -21,10 +21,14 @@ class ShaderCompileTest {
         val failures = ArrayList<String>()
         val sources = listOf("BlackHole" to AGSL_BLACK_HOLE_FOR_TEST) +
             Look.entries.mapNotNull { l -> bodySource(l)?.let { l.name to it } } +
-            com.bestiary.model.Art.entries.mapNotNull { a -> com.bestiary.render.landmarkSource(a)?.let { "Art_" + a.name to it } }
+            com.bestiary.model.Art.entries.mapNotNull { a -> com.bestiary.render.landmarkSource(a)?.let { "Art_" + a.name to it } } +
+            com.bestiary.model.Art.entries.mapNotNull { com.bestiary.render.texSpec(it) }.distinctBy { it.key }
+                .map { "Tex_" + it.key.substringAfter(':') to it.source }
         for ((name, src) in sources) {
             try {
-                RuntimeShader(src)
+                // Robolectric's Skia predates AGSL's child.eval(p); Android 13+ needs eval, so
+                // translate to the older sample(child, p) here to check everything else.
+                RuntimeShader(Regex("""(\w+)\.eval\(""").replace(src) { "sample(${it.groupValues[1]}, " })
             } catch (e: Exception) {
                 failures += "$name: ${e.message}"
             }
@@ -51,6 +55,12 @@ class ShaderCompileTest {
         val arts = com.bestiary.model.Art.entries.filter { com.bestiary.render.landmarkSource(it) != null }.map { a ->
             "\"lm_${a.name}\":{\"look\":\"Art_${a.name}\",\"lm\":true,\"reach\":${com.bestiary.render.artReach(a)},\"accent\":[1,1,1],\"bodyScale\":1,\"jet\":0,\"bh\":null}"
         }
-        java.io.File("build/preview/specimens.json").writeText("{" + (rows + arts).joinToString(",") + "}")
+        val textured = com.bestiary.model.Art.entries.mapNotNull { a -> com.bestiary.render.texSpec(a)?.let { a to it } }.map { (a, t) ->
+            val maps = t.maps.joinToString(",") { (u, tex) -> "{\"u\":\"$u\",\"file\":\"${tex.file}\",\"wraps\":${tex.wraps}}" }
+            val floats = t.floats.joinToString(",") { (n, v) -> "\"$n\":[${v.joinToString(",")}]" }
+            "\"tx_${a.name}\":{\"look\":\"Tex_${t.key.substringAfter(':')}\",\"lm\":true,\"reach\":${com.bestiary.render.artReach(a)}," +
+                "\"accent\":[1,1,1],\"bodyScale\":1,\"jet\":0,\"bh\":null,\"maps\":[$maps],\"floats\":{$floats}}"
+        }
+        java.io.File("build/preview/specimens.json").writeText("{" + (rows + arts + textured).joinToString(",") + "}")
     }
 }

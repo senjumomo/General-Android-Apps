@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
@@ -71,9 +72,11 @@ import com.bestiary.model.Look
 import com.bestiary.model.Reference
 import com.bestiary.render.LensedImage
 import com.bestiary.render.LocalSyncRender
+import com.bestiary.render.PlanetTextures
 import com.bestiary.render.blackHoleStyle
 import com.bestiary.render.bodyScale
 import com.bestiary.render.drawBlackHoleGpu
+import com.bestiary.render.artTint
 import com.bestiary.render.drawArtGpu
 import com.bestiary.render.drawBodyGpu
 import com.bestiary.render.gpuPortraits
@@ -147,6 +150,8 @@ fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (
     val scope = rememberCoroutineScope()
     val measurer = rememberTextMeasurer()
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    remember { PlanetTextures.attach(context) }
     val lensed = if (gpuPortraits) emptyMap() else rememberLensedPortraits()
 
     fun stop() {
@@ -648,7 +653,7 @@ private fun DrawScope.drawReference(ref: Reference, c: Offset, r: Float, alpha: 
                 drawCircle(Ink.copy(alpha = alpha), radius = 1.8f * density, center = c + Offset(cos(a) * r, sin(a) * r))
             } else if (ref.art != Art.Orbit) {
                 // Without the GPU portraits (before Android 13): a soft disc in the thing's colour.
-                val tint = fallbackTint(ref.art)
+                val tint = artTint(ref.art)
                 drawCircle(Brush.radialGradient(listOf(tint.copy(alpha = 0.9f * alpha), tint.copy(alpha = 0.25f * alpha), Color.Transparent), center = c, radius = r), radius = r, center = c)
             } else {
                 drawCircle(line, radius = r, center = c, style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
@@ -698,16 +703,6 @@ private fun smooth(e0: Float, e1: Float, x: Float): Float {
     return t * t * (3 - 2 * t)
 }
 
-private fun fallbackTint(art: Art): Color = when (art) {
-    Art.Nucleus, Art.BloodCell, Art.Mars -> Color(0xFFE0604A)
-    Art.Dna, Art.Virus -> Color(0xFF9CC7FF)
-    Art.Sand, Art.Burj, Art.Saturn -> Color(0xFFE8C890)
-    Art.Hurricane, Art.Everest -> Color(0xFFE6ECF5)
-    Art.OortCloud, Art.Laniakea -> Color(0xFFBFD4FF)
-    Art.Orion -> Color(0xFFFF7A9A)
-    Art.Andromeda -> Color(0xFFFFE6C0)
-    else -> Ink
-}
 
 /** In the GPU portraits, how much of its radius a look's visible body fills. */
 private fun bodyFill(look: Look): Float = when (look) {
