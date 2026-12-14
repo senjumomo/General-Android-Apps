@@ -85,7 +85,7 @@ fun DrawScope.drawBlackHoleGpu(
 
 /**
  * Any other entity, its body of radius [radius] px centred on [center].
- * [context] lets it paint its surroundings (a nebula, a companion star); [background] paints stars.
+ * [context] lets it paint its surroundings (a nebula, a companion star); [background] paints stars. [edge] > 0 fades it out by that many radii from its centre.
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 fun DrawScope.drawBodyGpu(
@@ -96,6 +96,7 @@ fun DrawScope.drawBodyGpu(
     rect: Rect = Rect(Offset.Zero, size),
     background: Boolean = true,
     context: Boolean = true,
+    edge: Float = 0f,
 ): Boolean {
     val s = Shaders.body(e.look) ?: return false
     s.f("origin", center.x, center.y)
@@ -105,6 +106,7 @@ fun DrawScope.drawBodyGpu(
     s.f("bgOn", if (background) 1f else 0f)
     s.f("context", if (context) 1f else 0f)
     s.c("accent", e.accent)
+    s.f("edge", edge)
     fill(s, rect)
     return true
 }

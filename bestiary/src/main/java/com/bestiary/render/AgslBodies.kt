@@ -20,6 +20,9 @@ uniform float dp;
 uniform float bgOn;
 uniform float context;
 uniform float3 accent;
+// > 0: fade everything out by this distance from the centre (in body radii), so the
+// portrait has no hard edge where its drawing rectangle ends.
+uniform float edge;
 """ + AGSL_LIB + """
 float3 bgAt(float2 p) { return bgOn > 0.5 ? backdrop(p, dp) : float3(0.0); }
 
@@ -78,7 +81,12 @@ half4 main(float2 p) {
     float3 c = o.rgb + bgAt(p) * (1.0 - a);
     if (bgOn > 0.5) a = 1.0;
     c = tonemap(max(c, float3(0.0)) * 1.1);
-    c += (hash12(p + fract(time * 7.0) * 61.0) - 0.5) / 255.0;
+    c += (hash12(p + fract(time * 7.0) * 61.0) - 0.5) / 255.0 * a;
+    if (edge > 0.0) {
+        float v = 1.0 - smoothstep(0.55 * edge, 0.97 * edge, length(P));
+        c *= v;
+        a *= v;
+    }
     return half4(c, a);
 }
 """

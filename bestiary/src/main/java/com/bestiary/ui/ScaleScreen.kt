@@ -1,13 +1,19 @@
 package com.bestiary.ui
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,14 +31,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -45,18 +55,19 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.bestiary.model.Bestiary
 import com.bestiary.model.Entity
 import com.bestiary.model.Look
 import com.bestiary.model.Reference
-import com.bestiary.model.References
 import com.bestiary.render.LensedImage
 import com.bestiary.render.LocalSyncRender
 import com.bestiary.render.blackHoleStyle
@@ -68,6 +79,9 @@ import com.bestiary.render.jetFor
 import com.bestiary.render.drawLook
 import com.bestiary.render.drawSprite
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
@@ -78,83 +92,27 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /*
- * The scale dive.
+ * The scale dive: see ScaleDive.kt for the spiral and its stops.
  *
- * Every object sits on one logarithmic spiral: its distance from the centre of the spiral is
- * proportional to its own size, and its angle grows with the log of its size. Zooming out by
- * any factor therefore looks the same as zooming out by any other: the thing you are looking at
- * shrinks and swings toward the centre, and the next larger thing swings in from the edge.
- * The camera turns with the spiral so that whatever fits the view best is always near the middle.
+ * Drag up to go outward and down to come back in; a swipe settles on the next object, a hard
+ * fling coasts past several. Pinch to zoom. The ruler on the right spans every size in the dive:
+ * drag along it to cross many tenfold steps at once, or tap one of its dots to fly there.
  */
 
-private class ScaleItem(val name: String, val diameter: Double, val entity: Entity?, val ref: Reference?) {
-    val logD = log10(diameter)
-    /** Some things look larger than their size: a black hole's disc reaches well past its horizon. */
-    val reach: Float = when (entity?.look) {
-        Look.BlackHole, Look.Quasar -> 3.2f
-        Look.DisklessBlackHole, Look.Wormhole -> 2.0f
-        else -> 1f
-    }
-    val logReach = logD + log10(reach.toDouble())
-    /** Extra turn that keeps this item clear of others its size. */
-    var fan = 0.0
-    val angle get() = TURN * logReach + fan
-}
-
-/** Radians the spiral turns per tenfold step in size. */
-private const val TURN = 1.75
-/** Distance of an object's centre from the spiral's centre, in units of its visible radius. */
-private const val SPREAD = 2.5f
-/** log10 of (an object's visible diameter / view width) for the object we hold in the middle. */
-private const val HOLD = -0.42
-
-private val items: List<ScaleItem> by lazy {
-    val list = (Bestiary.all.filter { it.inScale }.map { ScaleItem(it.name, it.diameterM, it, null) } +
-        References.ladder.map { ScaleItem(it.name, it.diameterM, null, it) })
-        .sortedBy { it.logReach }
-    // Things of nearly the same size would sit on top of each other; fan them out.
-    var run = 0
-    list.forEachIndexed { i, it ->
-        run = if (i > 0 && it.logReach - list[i - 1].logReach < 0.12) run + 1 else 0
-        it.fan = if (run == 0) 0.0 else (if (run % 2 == 1) 1 else -1) * 0.95 * ((run + 1) / 2)
-    }
-    list
-}
-
-private const val Z_MIN = -15.6
-private const val Z_MAX = 27.3
-private val Z_HOME = (log10(1.7) + 0.55).toFloat()
+private val items get() = Dive.items
 
 /** Where the spiral's centre sits on screen. */
 private fun origin(w: Float, h: Float) = Offset(w * 0.5f, h * 0.70f)
 
-/**
- * The camera's turn at view scale z: the object that fills the view points straight up.
- * Where several things share a size, it settles on a blend of them, leaning to [focus].
- */
-private fun cameraAngle(z: Double, focus: Entity?): Double {
-    val target = z + HOLD
-    var sum = 0.04
-    var fan = 0.0
-    for (it in items) {
-        val d = (it.logReach - target) / 0.1
-        if (abs(d) > 4) continue
-        val w = kotlin.math.exp(-d * d) * (if (focus != null && it.entity?.id == focus.id) 6.0 else 1.0)
-        sum += w
-        fan += w * it.fan
-    }
-    return -TURN * target - fan / sum - PI / 2
-}
-
 private class Placed(val item: ScaleItem, val c: Offset, val r: Float, val alpha: Float)
 
-private fun scene(z: Double, w: Float, h: Float, focus: Entity?): List<Placed> {
+private fun scene(z: Double, cam: Double, w: Float, h: Float): List<Placed> {
     val o = origin(w, h)
     val pxPerM = w / 10.0.pow(z)
-    val cam = cameraAngle(z, focus)
     return items.map {
         val r = (it.diameter / 2 * pxPerM).toFloat()
         val dist = r * it.reach * SPREAD
@@ -166,50 +124,151 @@ private fun scene(z: Double, w: Float, h: Float, focus: Entity?): List<Placed> {
     }
 }
 
-/** The object that best fills the view at scale z, preferring [focus] when it is close. */
-private fun featuredAt(z: Double, focus: Entity?): ScaleItem {
-    val target = z + HOLD
-    focus?.let { f -> items.firstOrNull { it.entity?.id == f.id && abs(it.logReach - target) < 0.2 } }?.let { return it }
-    return items.minBy { abs(it.logReach - target) }
-}
+// The ruler: a strip down the right edge, with the largest sizes at the top.
+private fun rulerTop(h: Float) = h * 0.30f
+private fun rulerBottom(h: Float) = h * 0.80f
+private fun rulerY(z: Double, h: Float): Float =
+    rulerBottom(h) - ((z - Dive.zMin) / (Dive.zMax - Dive.zMin)).toFloat() * (rulerBottom(h) - rulerTop(h))
+private fun rulerZ(y: Float, h: Float): Double =
+    Dive.zMin + ((rulerBottom(h) - y) / (rulerBottom(h) - rulerTop(h))).coerceIn(0f, 1f) * (Dive.zMax - Dive.zMin)
 
 @Composable
 fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (Entity) -> Unit) {
-    val start = focus?.let { f -> items.first { it.entity?.id == f.id }.logReach - HOLD } ?: Z_HOME.toDouble()
-    val z = remember { Animatable(start.toFloat()) }
-    var diving by remember { mutableStateOf(false) }
+    val start = remember { Dive.stopOf(focus) }
+    var pos by remember { mutableFloatStateOf(start.toFloat()) }
+    var featuredIndex by remember { mutableIntStateOf(start) }
+    var touring by remember { mutableStateOf(false) }
+    var onRuler by remember { mutableStateOf(false) }
+    val motion = remember { arrayOfNulls<Job>(1) }
     val scope = rememberCoroutineScope()
     val measurer = rememberTextMeasurer()
+    val haptics = LocalHapticFeedback.current
     val lensed = if (gpuPortraits) emptyMap() else rememberLensedPortraits()
-    val zv = z.value.toDouble()
-    val featured = featuredAt(zv, focus)
+
+    fun stop() {
+        motion[0]?.cancel()
+        motion[0] = null
+        touring = false
+    }
+
+    /** Glide to stop [target], starting at [velocity] stops per second. */
+    fun settle(target: Int, velocity: Float = 0f) {
+        stop()
+        motion[0] = scope.launch {
+            animate(pos, target.toFloat(), velocity, spring(dampingRatio = 0.9f, stiffness = 70f)) { v, _ -> pos = v }
+        }
+    }
+
+    fun glide(target: Int, millis: Int) {
+        stop()
+        motion[0] = scope.launch {
+            animate(pos, target.toFloat(), animationSpec = tween(millis, easing = FastOutSlowInEasing)) { v, _ -> pos = v }
+        }
+    }
+
+    /** Ease from stop to stop outward, resting on each. */
+    fun tour() {
+        stop()
+        touring = true
+        motion[0] = scope.launch {
+            var i = pos.roundToInt()
+            if (abs(pos - i) > 0.01f) {
+                animate(pos, i.toFloat(), animationSpec = tween(500, easing = FastOutSlowInEasing)) { v, _ -> pos = v }
+                delay(900)
+            }
+            while (i < Dive.last) {
+                val dz = Dive.stopZ(i + 1) - Dive.stopZ(i)
+                i++
+                animate(pos, i.toFloat(), animationSpec = tween((850 + 550 * min(dz, 3.0)).toInt(), easing = FastOutSlowInEasing)) { v, _ -> pos = v }
+                delay(1500)
+            }
+            touring = false
+        }
+    }
+
+    // The header names a new object only once we are clearly nearer it, so it never flickers.
+    LaunchedEffect(Unit) {
+        snapshotFlow { pos }.collect { if (abs(it - featuredIndex) > 0.62f) featuredIndex = it.roundToInt().coerceIn(0, Dive.last) }
+    }
+    // A light tick as each object passes beneath your finger.
+    LaunchedEffect(Unit) {
+        snapshotFlow { pos.roundToInt() }.drop(1).collect { if (!touring) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+    }
+
+    val z = Dive.zAt(pos)
+    val featured = items[featuredIndex]
 
     Box(Modifier.fillMaxSize().background(Void)) {
         Canvas(
             Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        diving = false
-                        scope.launch {
-                            z.stop()
-                            // Pinch to zoom; or drag up to go outward, down to come back in.
-                            val next = z.value - log10(zoom) + pan.y / size.height * 2.6f
-                            z.snapTo(next.coerceIn(Z_MIN.toFloat(), Z_MAX.toFloat()))
+                    val stopPx = size.height * 0.2f
+                    val h = size.height.toFloat()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        stop()
+                        val from = pos.roundToInt()
+                        val ruler = down.position.x > size.width - 52.dp.toPx() &&
+                            down.position.y in rulerTop(h) - 24.dp.toPx()..rulerBottom(h) + 24.dp.toPx()
+                        val tracker = VelocityTracker()
+                        tracker.addPosition(down.uptimeMillis, down.position)
+                        var travel = 0f
+                        var dragging = false
+                        var pinching = false
+                        if (ruler) {
+                            onRuler = true
+                            pos = Dive.sAtZ(rulerZ(down.position.y, h))
+                            down.consume()
+                        }
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) break
+                            if (ruler) {
+                                pos = Dive.sAtZ(rulerZ(pressed[0].position.y, h))
+                                event.changes.forEach { it.consume() }
+                                continue
+                            }
+                            if (pressed.size >= 2) {
+                                pinching = true
+                                val zoom = event.calculateZoom()
+                                if (zoom != 1f) pos = Dive.sAtZ(Dive.zAt(pos) - log10(zoom))
+                                event.changes.forEach { it.consume() }
+                            } else if (!pinching) {
+                                val ch = pressed[0]
+                                val dy = ch.position.y - ch.previousPosition.y
+                                travel += dy
+                                if (!dragging && abs(travel) > viewConfiguration.touchSlop) dragging = true
+                                if (dragging) {
+                                    pos = (pos - dy / stopPx).coerceIn(0f, Dive.last.toFloat())
+                                    ch.consume()
+                                }
+                                tracker.addPosition(ch.uptimeMillis, ch.position)
+                            }
+                        }
+                        onRuler = false
+                        when {
+                            ruler || pinching -> settle(pos.roundToInt())
+                            dragging -> {
+                                val v = -tracker.calculateVelocity().y / stopPx
+                                settle(Dive.flingTarget(pos, v, from), v)
+                            }
+                            else -> {
+                                val w = size.width.toFloat()
+                                val hit = scene(z = Dive.zAt(pos), cam = Dive.camAt(pos), w = w, h = h)
+                                    .filter { it.alpha > 0.3f && it.item.entity != null }
+                                    .map { it to (down.position - it.c).getDistance() / max(it.r * it.item.reach * 1.1f, 40.dp.toPx()) }
+                                    .filter { it.second < 1f }
+                                    .minByOrNull { it.second }
+                                hit?.let { onOpen(it.first.item.entity!!) }
+                            }
                         }
                     }
                 }
-                .pointerInput(Unit) {
-                    detectTapGestures { tap ->
-                        scene(z.value.toDouble(), size.width.toFloat(), size.height.toFloat(), focus)
-                            .filter { it.alpha > 0.3f && it.item.entity != null }
-                            .sortedBy { it.r }
-                            .firstOrNull { (tap - it.c).getDistance() < max(it.r * it.item.reach, 26.dp.toPx()) }
-                            ?.let { onOpen(it.item.entity!!) }
-                    }
-                }
         ) {
-            drawDive(zv, time(), measurer, featured, focus, lensed)
+            drawDive(z, Dive.camAt(pos), time(), measurer, featured, lensed)
+            drawRuler(z, onRuler)
         }
 
         Column(Modifier.statusBarsPadding().padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -218,33 +277,17 @@ fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text("WIDTH OF VIEW", style = Type.overline)
-                    Text(formatLength(10.0.pow(zv)), style = Type.title)
+                    Text(formatLength(10.0.pow(z)), style = Type.title)
                 }
             }
-            Column(Modifier.padding(top = 22.dp, start = 4.dp)) {
-                val e = featured.entity
-                if (e != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(7.dp).background(e.certainty.color, CircleShape))
-                        Spacer(Modifier.width(8.dp))
-                        Text(e.certainty.label.uppercase(), style = Type.overline.copy(color = e.certainty.color))
-                    }
-                    Spacer(Modifier.size(6.dp))
-                }
-                Text(featured.name, style = Type.display.copy(fontSize = Type.title.fontSize * 1.4f, lineHeight = Type.title.lineHeight * 1.3f))
-                Text(
-                    e?.let { "${it.kind} · ${formatLength(it.diameterM)} across" } ?: "${formatLength(featured.diameter)} across",
-                    style = Type.small.copy(color = e?.accent ?: Dim),
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                if (e != null) {
-                    Text(
-                        "Tap it to read more",
-                        style = Type.small.copy(color = Dim.copy(alpha = 0.7f)),
-                        modifier = Modifier.padding(top = 2.dp).clickable { onOpen(e) },
-                    )
-                }
-            }
+            // Dims while we travel between objects; crossfades when the object changes.
+            val between = abs(pos - featuredIndex) > 0.3f
+            AnimatedContent(
+                targetState = featured,
+                transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
+                label = "featured",
+                modifier = Modifier.alpha(if (between) 0.55f else 1f),
+            ) { item -> Caption(item, onOpen) }
         }
 
         Row(
@@ -255,23 +298,41 @@ fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Pill(if (diving) "Pause" else "Dive outward") {
-                if (diving) {
-                    diving = false
-                    scope.launch { z.stop() }
-                } else {
-                    diving = true
-                    scope.launch {
-                        val remaining = Z_MAX - z.value
-                        z.animateTo(Z_MAX.toFloat(), tween((remaining * 1600).toInt().coerceAtLeast(400), easing = LinearEasing))
-                        diving = false
-                    }
-                }
+            Pill(if (touring) "Pause" else "Dive outward") {
+                if (touring) stop() else tour()
             }
             Pill("Back to you") {
-                diving = false
-                scope.launch { z.animateTo(Z_HOME, tween(2200)) }
+                val dz = abs(Dive.stopZ(Dive.home) - z)
+                glide(Dive.home, (900 + 120 * dz).toInt().coerceAtMost(3200))
             }
+        }
+    }
+}
+
+@Composable
+private fun Caption(item: ScaleItem, onOpen: (Entity) -> Unit) {
+    Column(Modifier.padding(top = 22.dp, start = 4.dp)) {
+        val e = item.entity
+        if (e != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).background(e.certainty.color, CircleShape))
+                Spacer(Modifier.width(8.dp))
+                Text(e.certainty.label.uppercase(), style = Type.overline.copy(color = e.certainty.color))
+            }
+            Spacer(Modifier.size(6.dp))
+        }
+        Text(item.name, style = Type.display.copy(fontSize = Type.title.fontSize * 1.4f, lineHeight = Type.title.lineHeight * 1.3f))
+        Text(
+            e?.let { "${it.kind} · ${formatLength(it.diameterM)} across" } ?: "${formatLength(item.diameter)} across",
+            style = Type.small.copy(color = e?.accent ?: Dim),
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        if (e != null) {
+            Text(
+                "Tap it to read more",
+                style = Type.small.copy(color = Dim.copy(alpha = 0.7f)),
+                modifier = Modifier.padding(top = 2.dp).clickable { onOpen(e) },
+            )
         }
     }
 }
@@ -284,6 +345,30 @@ private fun Pill(label: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp)
     ) { Text(label, style = Type.label) }
+}
+
+/** Every size in the dive, from the proton to the universe; a dot for each object, a mark for where we are. */
+private fun DrawScope.drawRuler(z: Double, active: Boolean) {
+    val h = size.height
+    val x = size.width - 20 * density
+    val top = rulerTop(h)
+    val bottom = rulerBottom(h)
+    val strength = if (active) 1f else 0.6f
+    drawLine(Ink.copy(alpha = 0.18f * strength), Offset(x, top), Offset(x, bottom), 1f * density)
+    // A tick every tenfold step, longer every thousandfold.
+    for (d in kotlin.math.ceil(Dive.zMin).toInt()..floor(Dive.zMax).toInt()) {
+        val y = rulerY(d.toDouble(), h)
+        val len = (if (d % 3 == 0) 6f else 3f) * density
+        drawLine(Ink.copy(alpha = 0.25f * strength), Offset(x - len, y), Offset(x, y), 1f * density)
+    }
+    for (i in items.indices) {
+        val it = items[i]
+        val col = it.entity?.accent ?: Ink.copy(alpha = 0.6f)
+        drawCircle(col.copy(alpha = col.alpha * 0.85f * strength), radius = (if (it.entity != null) 2.2f else 1.5f) * density, center = Offset(x + 6 * density, rulerY(Dive.stopZ(i), h)))
+    }
+    val y = rulerY(z, h)
+    drawLine(Ink.copy(alpha = 0.9f), Offset(x - 9 * density, y), Offset(x + 2 * density, y), 2f * density)
+    drawCircle(Ink.copy(alpha = 0.9f), radius = (if (active) 5f else 3.5f) * density, center = Offset(x + 6 * density, y), style = Stroke(1.4f * density))
 }
 
 /** Ray-traced portraits of the black holes, built once in the background. */
@@ -300,11 +385,10 @@ private fun rememberLensedPortraits(): SnapshotStateMap<String, LensedImage> {
     return map
 }
 
-private fun DrawScope.drawDive(z: Double, t: Float, measurer: TextMeasurer, featured: ScaleItem, focus: Entity?, lensed: Map<String, LensedImage>) {
+private fun DrawScope.drawDive(z: Double, cam: Double, t: Float, measurer: TextMeasurer, featured: ScaleItem, lensed: Map<String, LensedImage>) {
     val w = size.width
     val h = size.height
     val o = origin(w, h)
-    val cam = cameraAngle(z, focus)
 
     drawStarfield(z, cam, o)
 
@@ -314,7 +398,7 @@ private fun DrawScope.drawDive(z: Double, t: Float, measurer: TextMeasurer, feat
         radius = w * 0.09f, center = o,
     )
 
-    val placed = scene(z, w, h, focus)
+    val placed = scene(z, cam, w, h)
     for (p in placed.sortedByDescending { it.r * it.item.reach }) {
         val vis = p.r * p.item.reach
         if (p.alpha < 0.01f) continue
@@ -377,14 +461,15 @@ private fun DrawScope.drawEntity(e: Entity, p: Placed, t: Float, lensed: LensedI
             if (!rect.isEmpty) drawBlackHoleGpu(style, p.c, r / 2f, t, rect, background = false, fadeM = 14f, jet = jetFor(e), jetColor = e.accent)
             return
         }
+        // Room for each look's glow; the shader fades to nothing before the rectangle's edge.
         val reach = when (e.look) {
             Look.Pulsar, Look.Magnetar -> 4.5f
-            Look.WhiteDwarf, Look.WhiteHole -> 3f
-            Look.RedSupergiant, Look.QuarkStar, Look.Gravastar -> 2f
-            else -> 1.6f
+            Look.WhiteDwarf, Look.WhiteHole -> 3.2f
+            else -> 2.4f
         }
+        val fill = bodyFill(e.look)
         val rect = Rect(p.c, r * reach).intersect(screen)
-        if (!rect.isEmpty && drawBodyGpu(e, p.c, r / bodyFill(e.look), t, rect, background = false, context = false)) return
+        if (!rect.isEmpty && drawBodyGpu(e, p.c, r / fill, t, rect, background = false, context = false, edge = reach * fill)) return
     }
     when (e.look) {
         Look.BlackHole, Look.Quasar, Look.DisklessBlackHole, Look.Wormhole -> {

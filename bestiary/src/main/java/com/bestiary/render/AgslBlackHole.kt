@@ -208,7 +208,8 @@ half4 main(float2 p) {
         a *= v;
     }
     c = tonemap(c * 1.1);
-    c += (hash12(p + fract(time * 7.0) * 61.0) - 0.5) / 255.0;
+    // Dither only where something is drawn, so a transparent edge stays clean.
+    c += (hash12(p + fract(time * 7.0) * 61.0) - 0.5) / 255.0 * a;
     return half4(c, a);
 }
 """
