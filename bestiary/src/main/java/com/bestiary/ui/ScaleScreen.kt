@@ -100,8 +100,8 @@ import kotlin.math.sin
 /*
  * The scale dive: see ScaleDive.kt for the spiral and its stops.
  *
- * Drag up to go outward and down to come back in; a swipe settles on the next object, a hard
- * fling coasts past several. Pinch to zoom. The ruler on the right spans every size in the dive:
+ * Swipe up for the next larger object and down for the previous one: every swipe moves exactly
+ * one stop, whatever its length or speed. Pinch to zoom. The ruler on the right spans every size in the dive:
  * drag along it to cross many tenfold steps at once, or tap one of its dots to fly there.
  */
 
@@ -142,6 +142,8 @@ fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (
     var touring by remember { mutableStateOf(false) }
     var onRuler by remember { mutableStateOf(false) }
     val motion = remember { arrayOfNulls<Job>(1) }
+    // The stop a swipe is gliding to, so a quick second swipe carries on from there.
+    val heading = remember { intArrayOf(start) }
     val scope = rememberCoroutineScope()
     val measurer = rememberTextMeasurer()
     val haptics = LocalHapticFeedback.current
@@ -156,6 +158,7 @@ fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (
     /** Glide to stop [target], starting at [velocity] stops per second. */
     fun settle(target: Int, velocity: Float = 0f) {
         stop()
+        heading[0] = target
         motion[0] = scope.launch {
             animate(pos, target.toFloat(), velocity, spring(dampingRatio = 0.9f, stiffness = 70f)) { v, _ -> pos = v }
         }
@@ -209,8 +212,8 @@ fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (
                     val h = size.height.toFloat()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        val from = if (motion[0]?.isActive == true && !touring) heading[0] else pos.roundToInt()
                         stop()
-                        val from = pos.roundToInt()
                         val ruler = down.position.x > size.width - 52.dp.toPx() &&
                             down.position.y in rulerTop(h) - 24.dp.toPx()..rulerBottom(h) + 24.dp.toPx()
                         val tracker = VelocityTracker()
@@ -243,7 +246,8 @@ fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (
                                 travel += dy
                                 if (!dragging && abs(travel) > viewConfiguration.touchSlop) dragging = true
                                 if (dragging) {
-                                    pos = (pos - dy / stopPx).coerceIn(0f, Dive.last.toFloat())
+                                    // The view follows the finger, but one swipe only ever reaches the next stop.
+                                    pos = (pos - dy / stopPx).coerceIn(max(from - 1, 0).toFloat(), min(from + 1, Dive.last).toFloat())
                                     ch.consume()
                                 }
                                 tracker.addPosition(ch.uptimeMillis, ch.position)
@@ -253,8 +257,11 @@ fun ScaleScreen(focus: Entity?, time: () -> Float, onBack: () -> Unit, onOpen: (
                         when {
                             ruler || pinching -> settle(pos.roundToInt())
                             dragging -> {
-                                val v = -tracker.calculateVelocity().y / stopPx
-                                settle(Dive.flingTarget(pos, v, from), v)
+                                // Any swipe, however short or long, moves exactly one stop: up for the
+                                // next larger thing, down for the previous one.
+                                val v = (-tracker.calculateVelocity().y / stopPx).coerceIn(-6f, 6f)
+                                // A drag that ends back where it began stays put.
+                                if (abs(travel) < viewConfiguration.touchSlop) settle(from) else settle(Dive.swipeTarget(from, up = travel < 0f), v)
                             }
                             else -> {
                                 val w = size.width.toFloat()

@@ -34,14 +34,11 @@ class ScaleDiveTest {
         for (i in 0..Dive.last) assertEquals(Dive.stopZ(i), Dive.zAt(i.toFloat()), 1e-9)
     }
 
-    @Test fun flingsLandOnStops() {
-        val from = 10
-        assertEquals("a gentle release returns", from, Dive.flingTarget(10.2f, 0f, from))
-        assertEquals("a flick moves one stop", from + 1, Dive.flingTarget(10.1f, 2f, from))
-        assertEquals("a flick down moves one stop", from - 1, Dive.flingTarget(9.9f, -2f, from))
-        assertTrue("a hard fling coasts", Dive.flingTarget(10.5f, 30f, from) > from + 3)
-        assertEquals(Dive.last, Dive.flingTarget(Dive.last.toFloat(), 500f, Dive.last))
-        assertEquals(0, Dive.flingTarget(0f, -500f, 0))
+    @Test fun everySwipeMovesOneStop() {
+        assertEquals(11, Dive.swipeTarget(10, up = true))
+        assertEquals(9, Dive.swipeTarget(10, up = false))
+        assertEquals(Dive.last, Dive.swipeTarget(Dive.last, up = true))
+        assertEquals(0, Dive.swipeTarget(0, up = false))
     }
 
     @Test fun rulerRoundTrips() {

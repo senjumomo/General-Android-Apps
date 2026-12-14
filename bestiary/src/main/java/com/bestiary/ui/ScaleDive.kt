@@ -136,15 +136,8 @@ internal object Dive {
 
     val home: Int get() = items.indexOfFirst { it.ref?.name == References.human.name }.coerceAtLeast(0)
 
-    /**
-     * Where a swipe released at [s] with [velocity] (stops per second) comes to rest, having
-     * started from stop [from]. A flick always moves at least one stop; a hard one coasts further.
-     */
-    fun flingTarget(s: Float, velocity: Float, from: Int): Int {
-        var target = (s + velocity * 0.22f).roundToInt()
-        if (abs(velocity) > 1.2f && target == from) target = from + sign(velocity).toInt()
-        return target.coerceIn(0, last)
-    }
+    /** Where a swipe that began at stop [from] comes to rest: one stop outward if [up], else one inward. */
+    fun swipeTarget(from: Int, up: Boolean): Int = (from + if (up) 1 else -1).coerceIn(0, last)
 }
 
 /** Gap between two items' discs, in units of the smaller one's radius; negative when they overlap. Zoom doesn't change it. */
