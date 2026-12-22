@@ -21,6 +21,10 @@ Paints the real sky above a place. The sun, moon, stars and twilight colours are
 
 A real-time 3D software renderer for phone browsers in one HTML file: no WebGL, no libraries, no build step. Every pixel of the floating island is computed in JavaScript and written to a 2D canvas. Drag to orbit, pinch to zoom, double-tap to reset; the bottom sheet switches shading, resolution and the depth view.
 
+## Tidewater grotto (`web/coastal-raymarcher.html`)
+
+A photorealistic coastal scene in one HTML file: raw WebGL2, no libraries, no build step. The rock is baked into a 3D distance field at load; water, caustics, sky, sunlight and the glass and bronze sculpture are then raymarched every frame and rebuilt to full size by a temporal upscaler. Drag to orbit, pinch to zoom, double-tap to reset. The bottom sheet sets time of day, waves, bloom, exposure, focus, resolution and quality; "Take a still" freezes time and refines the picture.
+
 ## Build
 
 ```
