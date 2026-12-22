@@ -21,9 +21,13 @@ Paints the real sky above a place. The sun, moon, stars and twilight colours are
 
 A real-time 3D software renderer for phone browsers in one HTML file: no WebGL, no libraries, no build step. Every pixel of the floating island is computed in JavaScript and written to a 2D canvas. Drag to orbit, pinch to zoom, double-tap to reset; the bottom sheet switches shading, resolution and the depth view.
 
-## Tidewater grotto (`web/coastal-raymarcher.html`)
+## Tidewater grotto (`web/tidewater.html`)
 
-A photorealistic coastal scene in one HTML file: raw WebGL2, no libraries, no build step. The rock is baked into a 3D distance field at load; water, caustics, sky, sunlight and the glass and bronze sculpture are then raymarched every frame and rebuilt to full size by a temporal upscaler. Drag to orbit, pinch to zoom, double-tap to reset. The bottom sheet sets time of day, waves, bloom, exposure, focus, resolution and quality; "Take a still" freezes time and refines the picture.
+A photorealistic coastal scene in one 9 MB HTML file: raw WebGL2, no libraries. The rock is a 174,000-triangle mesh with photo-scanned textures and path-traced light baked for eight times of day. Sun shadows, waves, caustics, mirrored and refracted water, god rays, glass and bronze are drawn live, and a temporal upscaler rebuilds full size from a smaller picture. Drag to orbit, pinch to zoom, double-tap to reset. The bottom sheet sets time of day, waves, bloom, exposure, focus, resolution and quality; "Take a still" freezes time and refines the picture. Edit `web/src/tidewater.html` and rebuild with `tools/tidewater/build_web.py`. Rock and sand scans: [Poly Haven](https://polyhaven.com), CC0.
+
+### First version (`web/coastal-raymarcher.html`)
+
+The same scene, fully procedural and ray-marched: 83 KB, no build step, much heavier on the GPU. The rock is baked into a 3D distance field at load; water, caustics, sky, sunlight and the glass and bronze sculpture are then raymarched every frame and rebuilt to full size by a temporal upscaler. Drag to orbit, pinch to zoom, double-tap to reset. The bottom sheet sets time of day, waves, bloom, exposure, focus, resolution and quality; "Take a still" freezes time and refines the picture.
 
 ## Build
 
