@@ -141,7 +141,7 @@ def materials():
 '''),
         'rocklite': dict(OBJ, extra=OBJ['extra'] + TWO, attrs=ROCKA, vars=['nrm', 'gi', 'na', 'nb'], vert=ROCKV, defs='HAS_SH', frag=ROCKIN + common() + lit() + web('s-lfrag').replace('if(vP.y<uClip)discard;', 'if(vP.y<0.)discard;') + RUN % (ROCKSET + ' shade();', 'o')),
         # Rock under water skips the haze: the water in front of it adds it
-        'rock': dict(OBJ, attrs=ROCKA, vars=['nrm', 'gi', 'na', 'nb'], vert=ROCKV, defs='HAS_SH HAS_SHS HAS_SOFT', frag=ROCKIN + common() + lit() + web('s-rfrag') + AIR + RUN % (ROCKSET + ' shade();', 'vec4(mix(min(o.rgb, vec3(100.)), air_(o.rgb, vP, 0.), smoothstep(-.35, -.02, vP.y)), 1.)')),
+        'rock': dict(OBJ, attrs=ROCKA, vars=['nrm', 'gi', 'na', 'nb'], vert=ROCKV, defs='HAS_SH HAS_SHS HAS_SOFT', frag=ROCKIN + common() + lit() + web('s-rfrag') + AIR + RUN % (ROCKSET + ' shade();', 'vec4(mix(min(o.rgb, vec3(100.)), air_(o.rgb, vP, 0.), smoothstep(-.10, 0., vP.y - (abs(vP.y) < 1.2 ? waveH(vP.xz, 1.) : 0.))), 1.)')),
         'bronze': dict(OBJ, extra=OBJ['extra'] + TWO, attrs=['position', 'custom0'], vars=['nrm', 'loc'], vert=RINGV, defs='HAS_SH HAS_SHS HAS_SOFT', frag='vec3 vP, vN, vL; float vK; vec4 o;\n' + common() + lit() + PROBE + web('s-bfrag') + AIR
                        + RUN % ('vP = getUserWorldPosition(); vN = variable_nrm.xyz; if (uSimple > 0.) { vP.y = -vP.y; vN.y = -vN.y; if (vP.y < 0.) discard; } vL = variable_loc.xyz; vK = variable_loc.w; shade(); if (uSimple < 1.) o.rgb = air_(o.rgb, vP, 0.);', 'vec4(o.rgb, 1.)')),
         'glass': dict(OBJ, extra=OBJ['extra'] + TWO, defs='HAS_SH', frag='vec3 vP; vec4 o;\n' + common() + lit() + PROBE + web('s-gfrag') + AIR + RUN % ('vP = getUserWorldPosition(); shade();', 'vec4(air_(o.rgb, vP, 0.), 1.)')),
