@@ -13,5 +13,11 @@ Run in an empty working directory. Needs Node with Playwright, and Python with `
 | 4 | `python3 pack.py baked.npz <assets>` | `geo.bin`, `geo.json` |
 | 5 | `python3 textures.py <assets>` | `c0..3.webp`, `n0..3.jpg` |
 | 6 | `python3 build_web.py web/src/tidewater.html <assets> web/tidewater.html` | the web page (edit the template, not the output) |
+| 7 | `node export_probes.js <assets>` (from an empty directory) | `noise.bin`, `p0..7.webp`, `probes.json` for the Android app |
+| 8 | `python3 build_materials.py <matc> <assets>` | the 14 `*.filamat` shaders for the Android app |
 
-`build_materials.py <matc> <assets>` compiles the Android materials in `materials/`. `matc` must come from the same Filament version as the app's dependency.
+Step 8 writes the Android materials from the shaders in `web/src/tidewater.html`, so both versions share one source. `matc` must come from the Filament version named in `gradle/libs.versions.toml`.
+
+## Rendering the Android scene on a computer
+
+`render/Render.kt` draws the app's own `Grotto.kt` with the real engine and saves pictures. It needs Filament's JNI library built for the computer, materials built with `build_materials.py <matc> <dir> --desktop`, and PNG copies of the WebP files in the same `<dir>`. Compile it with `Grotto.kt`, `Models.kt`, `Ocean.kt`, `Rig.kt` and `Sun.kt` against Filament's `classes.jar`. It fails if a picture comes out blank.

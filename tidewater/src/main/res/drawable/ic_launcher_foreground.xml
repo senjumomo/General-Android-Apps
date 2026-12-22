@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- sea arch, water line, ring -->
+    <path android:fillColor="#6E6253" android:pathData="M20,72 L24,44 Q28,30 44,29 L66,30 Q82,32 85,46 L88,72 L70,72 Q71,46 55,46 Q40,46 40,72 Z" />
+    <path android:fillColor="#1E6F78" android:pathData="M14,72 L94,72 L94,82 Q84,78 74,82 T54,82 T34,82 T14,82 Z" />
+    <path android:strokeColor="#E9BD84" android:strokeWidth="2.6" android:pathData="M55,53 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
+    <path android:fillColor="#9FD6DC" android:pathData="M55,53 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0" />
+</vector>

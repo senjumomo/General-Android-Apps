@@ -29,10 +29,15 @@ A photorealistic coastal scene in one 9 MB HTML file: raw WebGL2, no libraries. 
 
 The same scene, fully procedural and ray-marched: 83 KB, no build step, much heavier on the GPU. The rock is baked into a 3D distance field at load; water, caustics, sky, sunlight and the glass and bronze sculpture are then raymarched every frame and rebuilt to full size by a temporal upscaler. Drag to orbit, pinch to zoom, double-tap to reset. The bottom sheet sets time of day, waves, bloom, exposure, focus, resolution and quality; "Take a still" freezes time and refines the picture.
 
+## Tidewater for Android (`:tidewater`)
+
+The same scene as a native app, drawn with Google's [Filament](https://github.com/google/filament). It uses the same mesh, baked light, scans and shaders as the page. Filament adds temporal anti-aliasing, Qualcomm's Game Super Resolution upscaler, bloom, depth of field and a render scale that follows the GPU's load. The app also eases off when the phone reports that it is warm. The scene is in `Grotto.kt`, the phone side in `MainActivity.kt`, the controls in `Controls.kt`. `tools/tidewater/` rebuilds the assets.
+
 ## Build
 
 ```
 ./gradlew :bestiary:assembleDebug          # Bestiary APK
+./gradlew :tidewater:assembleRelease       # Tidewater APK
 ./gradlew :app:assembleDebug               # Lumen APK
 ./gradlew testDebugUnitTest                # physics/astronomy tests + screenshot tests
 ./gradlew :bestiary:recordRoborazziDebug   # re-render screenshots (Robolectric)
