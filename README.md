@@ -17,6 +17,10 @@ Screenshots are in `bestiary/screenshots/`. `00_contact_sheet.png` shows every s
 
 Paints the real sky above a place. The sun, moon, stars and twilight colours are computed on-device from an offline ephemeris, and you swipe across the sky to travel through the day. It has a day arc, moon phases and 29 cities. Screenshots are in `app/screenshots/`.
 
+## Pocket rasterizer (`web/software-rasterizer.html`)
+
+A real-time 3D software renderer for phone browsers in one HTML file: no WebGL, no libraries, no build step. Every pixel of the floating island is computed in JavaScript and written to a 2D canvas. Drag to orbit, pinch to zoom, double-tap to reset; the bottom sheet switches shading, resolution and the depth view.
+
 ## Build
 
 ```

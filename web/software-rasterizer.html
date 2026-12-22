@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pocket rasterizer</title>
+<meta name="claude:search" content="A real-time 3D software rasterizer for phones, drawn on a plain 2D canvas with no WebGL. Drag to orbit, pinch to zoom and double-tap to reset around a low-poly floating island with a lagoon, a waterfall, a gold torus knot and an orbiting coral light. A bottom sheet switches wireframe, flat, Gouraud and Phong shading, resolution, depth view, light speed, wave height and field of view. A graphics tech demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14444f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{
+  color-scheme:dark;
+  --ground:#14444f; --sheet:#0d2a31; --well:#081d22; --line:#2b515a;
+  --ink:#eef5f2; --soft:#a9c4c4; --grip:52px; --row:50px; --coral:#ff9474; --on-coral:#2b0f07;
+  --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+  --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--ground)}
+body{position:fixed;inset:0;color:var(--ink);font:500 15px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
+#view{position:fixed;top:0;left:0;display:block;width:100%;height:100vh;height:100dvh;touch-action:none;outline:none}
+#view:focus-visible{box-shadow:inset 0 0 0 3px var(--coral)}
+
+#hud{position:fixed;top:calc(var(--sat) + 10px);left:50%;transform:translateX(-50%);display:flex;gap:14px;margin:0;
+  padding:6px 14px;border-radius:99px;background:rgba(8,29,34,.78);font-size:13px;white-space:nowrap;
+  font-variant-numeric:tabular-nums;pointer-events:none}
+#hud b{font-weight:650}
+#hud span{color:var(--soft)}
+
+#sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:0 auto;display:flex;flex-direction:column;
+  max-height:calc(100vh - var(--sat) - 52px);max-height:calc(100dvh - var(--sat) - 52px);
+  background:var(--sheet);border-radius:20px 20px 0 0;
+  scroll-margin-bottom:var(--sab); /* no layout effect: lets the drag code read the inset in px */
+  transform:translateY(calc(100% - var(--grip) - var(--sab)));transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+#sheet.open{transform:none}
+#sheet.drag{transition:none}
+#panel{transition:opacity .2s}
+#sheet:not(.open,.drag) #panel{opacity:0}
+#grip{flex:none;position:relative;height:var(--grip);width:100%;border:0;padding:8px 0 0;background:none;color:var(--ink);
+  font:inherit;font-weight:600;touch-action:none;cursor:grab;border-radius:20px 20px 0 0}
+#grip::before{content:"";position:absolute;top:8px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:#5d858c}
+#panel{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
+  padding:4px calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal))}
+fieldset{border:0;margin:0;padding:0}
+legend,.cap{padding:0;margin:0 0 6px;font-size:13px;color:var(--soft)}
+.seg{display:flex;padding:3px;border-radius:14px;background:var(--well)}
+.seg label{flex:1;position:relative}
+.seg input,.sw input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg span{display:flex;align-items:center;justify-content:center;height:46px;border-radius:11px;font-weight:600}
+.seg input:checked+span{background:var(--coral);color:var(--on-coral)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:14px;margin:12px 0 6px}
+.sw{position:relative;display:flex;align-items:center;justify-content:center;height:52px;border-radius:14px;background:var(--well)}
+.sw i{width:50px;height:28px;border-radius:14px;background:var(--line);transition:background .15s}
+.sw i::after{content:"";display:block;width:22px;height:22px;margin:3px;border-radius:50%;background:var(--ink);transition:transform .15s}
+.sw input:checked+i{background:var(--coral)}
+.sw input:checked+i::after{transform:translateX(22px)}
+.sl{display:grid;grid-template-columns:92px minmax(0,1fr) 44px;align-items:center;gap:10px;height:var(--row)}
+.sl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--soft)}
+input[type=range]{--p:50%;-webkit-appearance:none;appearance:none;width:100%;height:48px;margin:0;background:none;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--coral) var(--p),var(--line) var(--p))}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--coral) var(--p),var(--line) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:var(--ink)}
+:is(.seg,.sw) input:focus-visible+*,input[type=range]:focus-visible,#grip:focus-visible{outline:3px solid var(--ink);outline-offset:-1px}
+@media (orientation:landscape) and (max-height:560px){
+  :root{--grip:44px;--row:44px}
+  #hud{left:calc(var(--sal) + 12px);transform:none}
+  #sheet{left:auto;right:calc(var(--sar) + 8px);width:min(380px,48vw);margin:0;overflow:hidden;max-height:calc(100vh - 6px);max-height:calc(100dvh - 6px)}
+  #sheet:not(.open,.drag){width:150px}
+  #panel{width:min(380px,48vw);padding:0 16px calc(4px + var(--sab))}
+  .row{margin:8px 0 2px}
+}
+@media (prefers-reduced-motion:reduce){#sheet,#panel,.sw i,.sw i::after{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" role="img" aria-label="3D view of a floating island. Drag to orbit, pinch to zoom, double-tap to reset. Arrow keys orbit, plus and minus zoom, 0 resets."></canvas>
+
+<p id="hud"><span><b id="fps">–</b> fps</span><span><b id="tris">–</b> tris</span><span><b id="ms">–</b> ms</span></p>
+
+<section id="sheet" aria-label="Render controls">
+  <button id="grip" type="button" aria-expanded="false" aria-controls="panel">Controls</button>
+  <div id="panel" inert>
+    <fieldset id="shade"><legend>Shading</legend>
+      <div class="seg">
+        <label><input type="radio" name="shade" id="shade-wire" value="0"><span>Wire</span></label>
+        <label><input type="radio" name="shade" id="shade-flat" value="1"><span>Flat</span></label>
+        <label><input type="radio" name="shade" id="shade-gouraud" value="2"><span>Gouraud</span></label>
+        <label><input type="radio" name="shade" id="shade-phong" value="3" checked><span>Phong</span></label>
+      </div>
+    </fieldset>
+    <div class="row">
+      <fieldset id="res"><legend>Resolution, <span id="px">–</span></legend>
+        <div class="seg">
+          <label><input type="radio" name="res" id="res-50" value="0.5" checked><span>0.5x</span></label>
+          <label><input type="radio" name="res" id="res-75" value="0.75"><span>0.75x</span></label>
+          <label><input type="radio" name="res" id="res-100" value="1"><span>1x</span></label>
+        </div>
+      </fieldset>
+      <div><div class="cap" id="dcap">Depth view</div>
+        <label class="sw"><input type="checkbox" role="switch" id="depth" aria-labelledby="dcap"><i></i></label></div>
+    </div>
+    <div class="sl"><label for="speed">Light speed</label><input type="range" id="speed" min="0" max="4" step="0.1" value="1"><output for="speed" id="speed-o"></output></div>
+    <div class="sl"><label for="wave">Wave height</label><input type="range" id="wave" min="0" max="3" step="0.1" value="1"><output for="wave" id="wave-o"></output></div>
+    <div class="sl"><label for="fov">Field of view</label><input type="range" id="fov" min="20" max="90" step="1" value="42"><output for="fov" id="fov-o"></output></div>
+  </div>
+</section>
+
+<script>
+'use strict';
+{
+const $ = id => document.getElementById(id);
+
+/* ───────────────────────────── 4x4 matrices ─────────────────────────────
+   Column-major, column vectors: clip = P · V · M · v                       */
+const M4 = {
+  mul(a, b) {
+    const o = new Float64Array(16);
+    for (let c = 0; c < 16; c += 4) for (let r = 0; r < 4; r++)
+      o[c + r] = a[r] * b[c] + a[r + 4] * b[c + 1] + a[r + 8] * b[c + 2] + a[r + 12] * b[c + 3];
+    return o;
+  },
+  translate: (x, y, z) => new Float64Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]),
+  scale: (x, y, z) => new Float64Array([x,0,0,0, 0,y,0,0, 0,0,z,0, 0,0,0,1]),
+  rotX(a) { const c = Math.cos(a), s = Math.sin(a); return new Float64Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]); },
+  rotY(a) { const c = Math.cos(a), s = Math.sin(a); return new Float64Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]); },
+  rotZ(a) { const c = Math.cos(a), s = Math.sin(a); return new Float64Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]); },
+  lookAt(e, t, up) {
+    let zx = e[0] - t[0], zy = e[1] - t[1], zz = e[2] - t[2], l = 1 / Math.hypot(zx, zy, zz);
+    zx *= l; zy *= l; zz *= l;
+    let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+    l = 1 / Math.hypot(xx, xy, xz); xx *= l; xy *= l; xz *= l;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    return new Float64Array([xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+      -(xx*e[0] + xy*e[1] + xz*e[2]), -(yx*e[0] + yy*e[1] + yz*e[2]), -(zx*e[0] + zy*e[1] + zz*e[2]), 1]);
+  },
+  // tanY = tan(vertical fov / 2)
+  perspective(tanY, aspect, n, f) {
+    return new Float64Array([1/(tanY*aspect),0,0,0, 0,1/tanY,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0]);
+  }
+};
+
+/* ───────────────────────────── small helpers ──────────────────────────── */
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const mix = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+let seed = 7;
+const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+const noise = (x, y) => {
+  const i = Math.floor(x), j = Math.floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j);
+  return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v);
+};
+const toLin = c => c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
+const hexRGB = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const lin = h => hexRGB(h).map(v => toLin(v / 255));
+
+/* ───────────────────────────── lookup tables ──────────────────────────── */
+// Linear light [0,4) → filmic curve → 8-bit sRGB
+const TONE_MAX = 4095, TONE_S = TONE_MAX / 4, TONE = new Uint8Array(TONE_MAX + 1);
+for (let i = 0; i <= TONE_MAX; i++) {
+  const x = (i + .5) / TONE_S * .78, y = clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0, 1);
+  TONE[i] = Math.round(255 * (y <= .0031308 ? y * 12.92 : 1.055 * Math.pow(y, 1 / 2.4) - .055));
+}
+const tone = v => TONE[v <= 0 ? 0 : v >= 4 ? TONE_MAX : v * TONE_S | 0];
+const pack = (r, g, b) => (255 << 24 | tone(b) << 16 | tone(g) << 8 | tone(r)) >>> 0;
+
+// Sky by sine of elevation, −1 … 1. The same ramp paints the background and is what metal and water reflect.
+const SKY_N = 512, SKY = new Float32Array((SKY_N + 1) * 3), ENV = new Float32Array((SKY_N + 1) * 3);
+{
+  const stops = [[-1, '#0a262e'], [-.5, '#14424d'], [-.22, '#2f6b75'], [-.09, '#8a9c9a'], [-.02, '#e6c0a8'], [.03, '#fbd0b0'], [.1, '#eeb5a2'], [.2, '#bfa8a4'], [.36, '#6d98a1'], [.62, '#2f717f'], [1, '#164b59']]
+    .map(([e, h]) => [e, hexRGB(h)]);
+  for (let i = 0; i <= SKY_N; i++) {
+    const e = i / SKY_N * 2 - 1; let k = 0;
+    while (k < stops.length - 2 && e > stops[k + 1][0]) k++;
+    const t = clamp((e - stops[k][0]) / (stops[k + 1][0] - stops[k][0]), 0, 1);
+    for (let c = 0; c < 3; c++) {
+      const v = mix(stops[k][1][c], stops[k + 1][1][c], t);
+      SKY[i * 3 + c] = v; ENV[i * 3 + c] = toLin(v / 255) * 1.5;
+    }
+  }
+}
+
+/* ───────────────────────────── materials ──────────────────────────────── */
+// kd diffuse · ks specular · sh shininess · env reflection · f0 reflectance head-on · metal tints highlights
+const POW_N = 2048;
+const material = (kd, ks, sh, env = 0, f0 = 0, metal = false) => {
+  const pow = new Float32Array(POW_N + 2);
+  for (let i = 0; i < pow.length; i++) pow[i] = ks * Math.pow(Math.min(1, i / POW_N), sh / 2); // indexed by (N·H)²
+  return { kd, pow, env, f0, metal };
+};
+const GRASS = material(1, .10, 18), ROCK = material(1, .22, 26), GOLD = material(.16, 2.6, 90, 1, .82, true),
+      WATER = material(.75, 2.6, 180, .9, .05), CLOUD = material(1, .04, 8), GLOW = material(1, 0, 1);
+
+/* ───────────────────────────── geometry ───────────────────────────────── */
+class Builder {
+  constructor() { this.p = []; this.i = []; this.c = []; }
+  v(x, y, z) { return this.p.push(x, y, z) / 3 - 1; }
+  // Winds the triangle so its front faces away from the point (ox,oy,oz) inside the solid.
+  tri(a, b, c, col, ox, oy, oz) {
+    const p = this.p, A = a * 3, B = b * 3, C = c * 3;
+    const ux = p[B] - p[A], uy = p[B+1] - p[A+1], uz = p[B+2] - p[A+2], vx = p[C] - p[A], vy = p[C+1] - p[A+1], vz = p[C+2] - p[A+2];
+    const d = (uy*vz - uz*vy) * (p[A] - ox) + (uz*vx - ux*vz) * (p[A+1] - oy) + (ux*vy - uy*vx) * (p[A+2] - oz);
+    if (d < 0) this.i.push(a, c, b); else this.i.push(a, b, c);
+    this.c.push(col[0], col[1], col[2]);
+  }
+  mesh(mat, opts) { return makeMesh(this.p, this.i, this.c, mat, opts); }
+}
+function makeMesh(p, i, c, mat, opts = {}) {
+  const n = p.length / 3, nt = i.length / 3;
+  const m = { n, nt, P: new Float32Array(p), N: new Float32Array(n * 3), I: new Uint16Array(i), C: new Float32Array(c), mat,
+    W: new Float32Array(n * 3), WN: new Float32Array(n * 3),            // world position, world normal
+    S: new Float64Array(n * 7),                                         // screen x, y, 1/w, clip x, y, z, w
+    L: new Float32Array(n * 6),                                         // lit diffuse rgb + specular rgb per vertex
+    FP: new Float32Array(nt * 3), FN: new Float32Array(nt * 3), FL: new Float32Array(nt * 6), // the same per face
+    A: null, water: false, twoSided: false, order: null, ...opts };
+  smoothNormals(m);
+  return m;
+}
+function smoothNormals(m) {
+  const { P, N, I } = m; N.fill(0);
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t+1] * 3, c = I[t+2] * 3;
+    const ux = P[b]-P[a], uy = P[b+1]-P[a+1], uz = P[b+2]-P[a+2], vx = P[c]-P[a], vy = P[c+1]-P[a+1], vz = P[c+2]-P[a+2];
+    const nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+    for (const k of [a, b, c]) { N[k] += nx; N[k+1] += ny; N[k+2] += nz; }
+  }
+  for (let k = 0; k < N.length; k += 3) { const l = 1 / (Math.hypot(N[k], N[k+1], N[k+2]) || 1); N[k] *= l; N[k+1] *= l; N[k+2] *= l; }
+}
+const jitter = (col, amt) => { const k = 1 + (rnd() - .5) * amt; return [col[0] * k, col[1] * k, col[2] * k]; };
+
+const R = 4, FALL_A = 10 / 72 * Math.PI * 2;                            // island radius, bearing of the waterfall
+const outline = a => 1 + .11 * (noise(Math.cos(a) * 1.6 + 9, Math.sin(a) * 1.6 + 9) - .5) + .05 * Math.sin(a * 3 + 1);
+function height(x, z) {
+  let h = .46 + .26 * noise(x * .8 + 20, z * .8 + 20) + .08 * noise(x * 2.3 + 5, z * 2.3);
+  h += 2 * Math.exp(-((x + 1.9) ** 2 + (z + 1.6) ** 2) / .95) * (.75 + .5 * noise(x * 1.7 + 3, z * 1.7 + 8));
+  h += .75 * Math.exp(-((x - 2.3) ** 2 + (z + 2) ** 2) / .6);
+  const d = Math.hypot(x - .45, z - .6) + .35 * (noise(x * 1.3 + 40, z * 1.3) - .5);
+  h = mix(h, -.95, smooth(2.15, .95, d));
+  const ca = Math.cos(FALL_A), sa = Math.sin(FALL_A), along = x * ca + z * sa, across = Math.abs(z * ca - x * sa);
+  return mix(h, Math.min(h, -.3), smooth(.85, .38, across) * smooth(.3, 1.4, along));
+}
+// Concentric rings with 6·i points each, so every triangle comes out about the same size.
+function disc(rings, visit) {
+  const pts = [[0, 0]], tris = [], first = i => i ? 1 + 3 * i * (i - 1) : 0;
+  for (let i = 1; i <= rings; i++) for (let k = 0; k < 6 * i; k++) {
+    const wob = visit && i < rings ? 1 : 0, a = (k + wob * (rnd() - .5) * .55) / (6 * i) * Math.PI * 2;
+    const r = R * (i + wob * (rnd() - .5) * .5) / rings * mix(1, outline(a), i / rings);
+    pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  for (let i = 0; i < rings; i++) for (let s = 0; s < 6; s++) for (let k = 0; k <= i; k++) {
+    const o = j => first(i + 1) + (s * (i + 1) + j) % (6 * (i + 1)), n = j => i ? first(i) + (s * i + j) % (6 * i) : 0;
+    tris.push([o(k), o(k + 1), n(k)]);
+    if (k < i) tris.push([n(k), o(k + 1), n(k + 1)]);
+  }
+  return { pts, tris, rim: first(rings) };
+}
+
+const TOP_RINGS = 12;
+function buildTerrain() {
+  const b = new Builder(), d = disc(TOP_RINGS, true);
+  for (const [x, z] of d.pts) b.v(x, height(x, z), z);
+  const bed = lin('#4f9c93'), sand = lin('#e9cf9c'), g1 = lin('#86b04a'), g2 = lin('#5b9444'), rock = lin('#8b7d79'), snow = lin('#f6f2ee');
+  for (const t of d.tris) {
+    const [A, B, C] = t.map(i => b.p.slice(i * 3, i * 3 + 3));
+    const y = (A[1] + B[1] + C[1]) / 3, x = (A[0] + B[0] + C[0]) / 3, z = (A[2] + B[2] + C[2]) / 3;
+    const steep = Math.max(A[1], B[1], C[1]) - Math.min(A[1], B[1], C[1]);
+    const col = y < -.45 ? bed : y < .3 ? sand : y > 1.75 ? snow : (y > 1.15 || steep > .42) ? rock : noise(x * 1.1, z * 1.1 + 60) > .5 ? g1 : g2;
+    b.tri(t[0], t[1], t[2], jitter(col, .16), x, -99, z);
+  }
+  const top = b.mesh(GRASS);
+
+  // Rocky underside, hung from exactly the same rim points
+  const u = new Builder(), n = 6 * TOP_RINGS, rows = 7, soil = lin('#7d5a44'), r1 = lin('#8a7570'), r2 = lin('#5f5358');
+  for (let j = 0; j < rows; j++) for (let k = 0; k < n; k++) {
+    const q = (d.rim + k) * 3, x = b.p[q], y = b.p[q + 1], z = b.p[q + 2], t = j / rows;
+    if (!j) { u.v(x, y, z); continue; }
+    const a = k / n * Math.PI * 2, rough = noise(Math.cos(a) * 3 + 30, Math.sin(a) * 3 + j * .9 + 30);
+    const s = Math.pow(1 - t, .62) * (.78 + .42 * rough) * (j === 1 ? .98 / (.78 + .42 * rough) : 1);
+    u.v(x * s, -.35 - 3.6 * Math.pow(t, 1.15) - .8 * (rough - .5) * (j > 1), z * s);
+  }
+  const tip = u.v(.15, -4.5, -.1);
+  for (let j = 0; j < rows; j++) for (let k = 0; k < n; k++) {
+    const a = j * n + k, c = j * n + (k + 1) % n, col = j === 0 ? soil : (j + (hash(k >> 1, j) > .6)) % 2 ? r1 : r2, cy = -.5 - j * .45;
+    if (j === rows - 1) { u.tri(a, c, tip, jitter(col, .2), 0, cy, 0); continue; }
+    u.tri(a, c, a + n, jitter(col, .2), 0, cy, 0); u.tri(c, c + n, a + n, jitter(col, .2), 0, cy, 0);
+  }
+  return [top, u.mesh(ROCK)];
+}
+function ico(b, sub, cx, cy, cz, rx, ry, rz, rough, col, amt) {
+  const g = (1 + Math.sqrt(5)) / 2;
+  let vs = [[-1,g,0],[1,g,0],[-1,-g,0],[1,-g,0],[0,-1,g],[0,1,g],[0,-1,-g],[0,1,-g],[g,0,-1],[g,0,1],[-g,0,-1],[-g,0,1]].map(v => v.map(c => c / Math.hypot(1, g)));
+  let fs = [[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
+  while (sub--) {
+    const mid = new Map(), out = [], half = (i, j) => {
+      const key = i < j ? i + '_' + j : j + '_' + i;
+      if (!mid.has(key)) { const m = vs[i].map((c, k) => c + vs[j][k]), l = Math.hypot(...m); mid.set(key, vs.push(m.map(c => c / l)) - 1); }
+      return mid.get(key);
+    };
+    for (const [i, j, k] of fs) { const p = half(i, j), q = half(j, k), r = half(k, i); out.push([i, p, r], [j, q, p], [k, r, q], [p, q, r]); }
+    fs = out;
+  }
+  const id = vs.map(v => { const s = 1 + (rnd() - .5) * rough; return b.v(cx + v[0] * rx * s, cy + v[1] * ry * s, cz + v[2] * rz * s); });
+  for (const f of fs) b.tri(id[f[0]], id[f[1]], id[f[2]], jitter(col, amt), cx, cy, cz);
+}
+function buildProps() {
+  const b = new Builder(), bark = lin('#6b4836'), leaf = [lin('#3f7d4a'), lin('#4f8f45'), lin('#2f6e54')], spots = [];
+  const cone = (x, y, z, r, h, sides, col, turn) => {
+    const tip = b.v(x, y + h, z), base = b.v(x, y, z), ring = [];
+    for (let k = 0; k < sides; k++) { const a = (k + turn) / sides * 6.2832; ring.push(b.v(x + Math.cos(a) * r, y, z + Math.sin(a) * r)); }
+    for (let k = 0; k < sides; k++) {
+      b.tri(ring[k], ring[(k + 1) % sides], tip, jitter(col, .18), x, y + h * .3, z);
+      b.tri(ring[k], ring[(k + 1) % sides], base, col, x, y + h * .3, z);
+    }
+  };
+  for (let tries = 0; spots.length < 22 && tries < 900; tries++) {
+    const a = rnd() * 6.2832, r = Math.sqrt(rnd()) * R * .9, x = Math.cos(a) * r, z = Math.sin(a) * r, y = height(x, z);
+    const slope = Math.abs(height(x + .15, z) - y) + Math.abs(height(x, z + .15) - y);
+    if (y < .42 || y > 1.1 || slope > .16 || spots.some(s => Math.hypot(s[0] - x, s[1] - z) < .42)) continue;
+    spots.push([x, z]);
+    const s = .7 + rnd() * .55, col = leaf[spots.length % 3], turn = rnd();
+    cone(x, y - .08, z, .075 * s, .7 * s, 5, bark, turn);
+    cone(x, y + .2 * s, z, .3 * s, .5 * s, 7, col, turn);
+    cone(x, y + .48 * s, z, .22 * s, .48 * s, 7, col, turn + .5);
+  }
+  for (let k = 0; k < 9; k++) {                                         // boulders on the shore
+    const a = k / 9 * 6.2832 + rnd() * .5, r = 1.75 + rnd() * .3, x = .45 + Math.cos(a) * r, z = .6 + Math.sin(a) * r, s = .1 + rnd() * .11;
+    ico(b, 0, x, height(x, z) + s * .3, z, s, s * .8, s, .5, lin('#94878a'), .25);
+  }
+  return b.mesh(GRASS);
+}
+function buildDebris() {
+  const b = new Builder();
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * 6.2832 + rnd(), r = 3 + rnd() * 1.7, s = .13 + rnd() * .2;
+    ico(b, 0, Math.cos(a) * r, -2 - rnd() * 1.7, Math.sin(a) * r, s, s * 1.4, s, .5, lin('#80706f'), .25);
+  }
+  return b.mesh(ROCK);
+}
+function buildCloud() {
+  const b = new Builder(), w = lin('#fff4ec');
+  ico(b, 1, 0, 0, 0, .95, .34, .6, .12, w, .03); ico(b, 1, .75, -.05, .1, .6, .24, .42, .12, w, .03); ico(b, 1, -.7, -.06, -.1, .62, .22, .45, .12, w, .03);
+  return b.mesh(CLOUD);
+}
+function buildKnot(segs, sides, p, q, scale, tube) {
+  const b = new Builder(), gold = lin('#ffc46b'), cs = [];
+  const at = t => { const r = scale * (2 + Math.cos(q * t)) / 3; return [r * Math.cos(p * t), r * Math.sin(p * t), scale * Math.sin(q * t) / 2.4]; };
+  for (let i = 0; i < segs; i++) {
+    const t = i / segs * Math.PI * 2, c = at(t), n = at(t + .01);
+    const T = [n[0]-c[0], n[1]-c[1], n[2]-c[2]], S = [n[0]+c[0], n[1]+c[1], n[2]+c[2]];
+    const cross = (a, d) => { const o = [a[1]*d[2]-a[2]*d[1], a[2]*d[0]-a[0]*d[2], a[0]*d[1]-a[1]*d[0]], l = Math.hypot(...o); return o.map(v => v / l); };
+    const B = cross(T, S), N = cross(B, T); cs.push(c);
+    for (let j = 0; j < sides; j++) {
+      const a = j / sides * Math.PI * 2, u = Math.cos(a) * tube, v = Math.sin(a) * tube;
+      b.v(c[0] + N[0]*u + B[0]*v, c[1] + N[1]*u + B[1]*v, c[2] + N[2]*u + B[2]*v);
+    }
+  }
+  for (let i = 0; i < segs; i++) for (let j = 0; j < sides; j++) {
+    const i2 = (i + 1) % segs, j2 = (j + 1) % sides, a = i*sides+j, d = i2*sides+j, e = i2*sides+j2, f = i*sides+j2, c = cs[i];
+    b.tri(a, d, e, gold, c[0], c[1], c[2]); b.tri(a, e, f, gold, c[0], c[1], c[2]);
+  }
+  return b.mesh(GOLD);
+}
+
+/* Lagoon: only triangles over ground low enough to be wet. Waterfall: hangs from the lagoon's outermost edge. */
+const FALL_ROWS = 18, WATER_RINGS = 20;
+function buildWater() {
+  const d = disc(WATER_RINGS, false), b = new Builder(), map = new Map(), col = lin('#2fb3b0'), id = i => {
+    if (!map.has(i)) map.set(i, b.v(d.pts[i][0], 0, d.pts[i][1]));
+    return map.get(i);
+  };
+  const low = d.pts.map(([x, z]) => height(x, z) < .3);
+  // The cliff leans inwards below the rim, so pull the two outermost rings back into the bank everywhere but at the outlet.
+  for (let i = d.rim - 6 * (WATER_RINGS - 1); i < d.pts.length; i++)
+    if (height(...d.pts[i]) > -.12) d.pts[i] = d.pts[i].map(v => v * (i < d.rim ? .945 : .9));
+  for (const t of d.tris) if (t.some(i => low[i])) { const [i, j, k] = t.map(id); b.tri(i, j, k, col, b.p[i * 3], -99, b.p[i * 3 + 2]); }
+  const lagoon = b.mesh(WATER, { water: true });
+
+  const n = 6 * WATER_RINGS, mid = Math.round(FALL_A / (Math.PI * 2) * n), wet = [], lip = [];
+  for (let k = mid - 6; k <= mid + 6; k++) { const p = d.pts[d.rim + (k + n) % n]; if (height(p[0], p[1]) <= -.12) wet.push(p); }
+  for (let k = 0; k < wet.length - 1; k++) for (let s = 0; s < 5; s++) lip.push([0, 1].map(c => mix(wet[k][c], wet[k + 1][c], s / 5)));
+  lip.push(wet[wet.length - 1]);
+  const f = new Builder(), foam = lin('#d9f4ef'), w = lip.length;
+  for (let j = 0; j <= FALL_ROWS; j++) for (const [x, z] of lip) f.v(x, -j * .2, z);
+  for (let j = 0; j < FALL_ROWS; j++) for (let i = 0; i < w - 1; i++) {
+    const a = j * w + i;
+    f.tri(a, a + 1, a + w, foam, 0, 0, 0); f.tri(a + 1, a + w + 1, a + w, foam, 0, 0, 0);
+  }
+  const fall = f.mesh(WATER, { water: true, twoSided: true });
+  fall.A = new Float32Array(fall.nt); fall.lip = lip;
+  return [lagoon, fall];
+}
+// Sum of three travelling sines. Returns height; the slopes land in waveDX / waveDZ.
+let waveDX = 0, waveDZ = 0;
+function wave(x, z, t, amp) {
+  const a = 2.1 * x + 1.3 * z + 1.7 * t, b = -1.6 * x + 2.7 * z + 2.2 * t, c = 4.3 * x - 3.1 * z + 3.1 * t;
+  const ca = Math.cos(a) * .5, cb = Math.cos(b) * .33, cc = Math.cos(c) * .17;
+  waveDX = amp * (2.1 * ca - 1.6 * cb + 4.3 * cc);
+  waveDZ = amp * (1.3 * ca + 2.7 * cb - 3.1 * cc);
+  return amp * (.5 * Math.sin(a) + .33 * Math.sin(b) + .17 * Math.sin(c));
+}
+function animateWater(lagoon, fall, t, amp) {
+  let P = lagoon.P, N = lagoon.N;
+  for (let k = 0; k < P.length; k += 3) {
+    P[k + 1] = wave(P[k], P[k + 2], t, amp);
+    const l = 1 / Math.sqrt(waveDX * waveDX + 1 + waveDZ * waveDZ);
+    N[k] = -waveDX * l; N[k + 1] = l; N[k + 2] = -waveDZ * l;
+  }
+  // Rows of the fall slide down continuously; when one leaves, the pattern shifts by a row.
+  P = fall.P;
+  const lip = fall.lip, w = lip.length, flow = t * 5, shift = Math.floor(flow), frac = flow - shift, ox = Math.cos(FALL_A), oz = Math.sin(FALL_A);
+  for (let j = 0, k = 0; j <= FALL_ROWS; j++) {
+    const u = j === 0 ? 0 : (j - 1 + frac) / (FALL_ROWS - 1);
+    for (let i = 0; i < w; i++, k += 3) {
+      const [x, z] = lip[i], out = .75 * Math.sqrt(u) + .05 * Math.sin(i * 2 + t * 3) * u, side = (i / (w - 1) - .5) * .5 * u;
+      P[k] = x + ox * out - oz * side; P[k + 1] = wave(x, z, t, amp) * (1 - u) - 4 * u * (.35 + .65 * u); P[k + 2] = z + oz * out + ox * side;
+    }
+  }
+  smoothNormals(fall);
+  for (let j = 0, q = 0; j < FALL_ROWS; j++) for (let i = 0; i < w - 1; i++, q += 2)
+    fall.A[q] = fall.A[q + 1] = clamp(.3 + .45 * hash(i, 3) + .8 * (noise(i * .9, (j - shift) * .33) - .5), .08, .95) * Math.min(1, 1.6 * (1 - (j + frac) / FALL_ROWS));
+}
+
+const [terrain, under] = buildTerrain(), props = buildProps(), debris = buildDebris(), cloud = buildCloud(),
+      knot = buildKnot(160, 11, 2, 3, 1.15, .2), [lagoon, fall] = buildWater();
+const orb = (() => { const b = new Builder(); ico(b, 1, 0, 0, 0, 1, 1, 1, 0, [4, 2.6, 1.9], 0); return b.mesh(GLOW); })();
+// Per-instance scratch, so each cloud keeps its own screen-space data between the passes of one frame
+const clouds = [[-4.6, -2.6, 2.4, 1.1], [4.9, -3.3, -1.2, 1.35], [1.8, -4.4, -4.6, 1.3], [-2.4, 3.4, -5.6, 1.2]].map(([x, y, z, s]) =>
+  ({ x, y, z, s, mesh: { ...cloud, W: cloud.W.slice(), WN: cloud.WN.slice(), S: cloud.S.slice(), L: cloud.L.slice(), FP: cloud.FP.slice(), FN: cloud.FN.slice(), FL: cloud.FL.slice() } }));
+
+/* ───────────────────────────── framebuffer ────────────────────────────── */
+const canvas = $('view'), ctx = canvas.getContext('2d', { alpha: false });
+let W = 0, H = 0, image, CB, ZB;         // CB: Uint32 view of the ImageData. ZB: 1/w per pixel, larger is nearer, 0 is empty
+let spanL, spanR, y0 = 0, y1 = 0;         // the current triangle's pixel span on every row
+function resizeBuffers(w, h) {
+  W = canvas.width = w; H = canvas.height = h;
+  image = ctx.createImageData(w, h);
+  CB = new Uint32Array(image.data.buffer);
+  ZB = new Float32Array(w * h);
+  spanL = new Int32Array(h); spanR = new Int32Array(h);
+}
+
+/* ───────────────────────────── lighting state ─────────────────────────── */
+const NEAR = .12, FAR = 80;
+const eye = [0, 0, 0], sun = [0, 1, 0], orbP = [0, 0, 0];
+const SUN = [2.5, 2.1, 1.65], ORB = [11, 4.3, 2.1], ORB_K = 1.15, AMB_UP = [.30, .46, .52], AMB_DN = [.23, .15, .14];
+let VP, drawn = 0, offX = 0, offY = 0;
+
+// Blinn-Phong (sun + orb + hemisphere ambient + sky reflection) for a list of points. Used per vertex and per face.
+function lightPoints(P, N, n, out, mat, twoSided) {
+  const { pow, env, f0, kd } = mat;
+  for (let i = 0; i < n; i++) {
+    const k = i * 3, px = P[k], py = P[k+1], pz = P[k+2];
+    let nx = N[k], ny = N[k+1], nz = N[k+2];
+    const nl = 1 / (Math.sqrt(nx*nx + ny*ny + nz*nz) || 1); nx *= nl; ny *= nl; nz *= nl;
+    let vx = eye[0]-px, vy = eye[1]-py, vz = eye[2]-pz;
+    const vl = 1 / Math.sqrt(vx*vx + vy*vy + vz*vz); vx *= vl; vy *= vl; vz *= vl;
+    let nv = nx*vx + ny*vy + nz*vz;
+    if (nv < 0) { if (twoSided) { nx = -nx; ny = -ny; nz = -nz; nv = -nv; } else nv = 0; }
+    const h = ny * .5 + .5;
+    let dr = AMB_DN[0] + (AMB_UP[0]-AMB_DN[0])*h, dg = AMB_DN[1] + (AMB_UP[1]-AMB_DN[1])*h, db = AMB_DN[2] + (AMB_UP[2]-AMB_DN[2])*h, sr = 0, sg = 0, sb = 0;
+    let nd = nx*sun[0] + ny*sun[1] + nz*sun[2];
+    if (nd > 0) {
+      dr += SUN[0]*nd; dg += SUN[1]*nd; db += SUN[2]*nd;
+      const s = nd + nv, hh = s*s / (2.0001 + 2*(vx*sun[0] + vy*sun[1] + vz*sun[2])), sp = pow[(hh > 1 ? 1 : hh)*POW_N | 0];
+      sr = SUN[0]*sp; sg = SUN[1]*sp; sb = SUN[2]*sp;
+    }
+    let lx = orbP[0]-px, ly = orbP[1]-py, lz = orbP[2]-pz;
+    nd = nx*lx + ny*ly + nz*lz;
+    if (nd > 0) {
+      const d2 = lx*lx + ly*ly + lz*lz, il = 1 / Math.sqrt(d2), at = 1 / (1 + ORB_K*d2); nd *= il;
+      const s = nd + nv, hh = s*s / (2.0001 + 2*(vx*lx + vy*ly + vz*lz)*il), a = at*nd, sp = at*pow[(hh > 1 ? 1 : hh)*POW_N | 0];
+      dr += ORB[0]*a; dg += ORB[1]*a; db += ORB[2]*a; sr += ORB[0]*sp; sg += ORB[1]*sp; sb += ORB[2]*sp;
+    }
+    if (env > 0) {
+      const f = 1 - nv, f2 = f*f, F = env*(f0 + (1-f0)*f2*f2*f), e = ((2*nv*ny - vy)*.4999 + .5)*SKY_N | 0, q = (e < 0 ? 0 : e)*3;
+      sr += ENV[q]*F; sg += ENV[q+1]*F; sb += ENV[q+2]*F;
+    }
+    const o = i * 6;
+    out[o] = dr*kd; out[o+1] = dg*kd; out[o+2] = db*kd; out[o+3] = sr; out[o+4] = sg; out[o+5] = sb;
+  }
+}
+
+/* ───────────────────────────── triangle setup ───────────────────────────
+   Vx holds projected vertices: x, y, 1/w, then up to six attributes already
+   divided by w, which is what makes interpolation perspective-correct.      */
+const ST = 9, Vx = new Float64Array(ST * 5);
+function edge(i, j) {
+  const down = Vx[j+1] > Vx[i+1], a = down ? i : j, b = down ? j : i, ya = Vx[a+1], yb = Vx[b+1];
+  let r = Math.ceil(ya - .5), e = Math.ceil(yb - .5);
+  if (r < 0) r = 0; if (e > H) e = H;
+  if (r >= e) return;
+  const k = (Vx[b] - Vx[a]) / (yb - ya), xa = Vx[a], span = down ? spanR : spanL;
+  for (; r < e; r++) { const x = Math.ceil(xa + (r + .5 - ya)*k - .5); span[r] = x < 0 ? 0 : x > W ? W : x; }
+}
+// Pixel centres with a top-left fill rule: neighbours share edges with no gaps and no double hits.
+function spans(a, b, c) {
+  const ya = Vx[a+1], yb = Vx[b+1], yc = Vx[c+1];
+  y0 = Math.max(0, Math.ceil(Math.min(ya, yb, yc) - .5)); y1 = Math.min(H, Math.ceil(Math.max(ya, yb, yc) - .5));
+  if (y0 >= y1) return false;
+  edge(a, b); edge(b, c); edge(c, a);
+  return true;
+}
+
+/* ───────────────────────────── span fillers ───────────────────────────── */
+function fillFlat(a, b, c, color) {
+  if (!spans(a, b, c)) return;
+  const cb = CB, zb = ZB, L = spanL, Rr = spanR, ax = Vx[a], ay = Vx[a+1], bx = Vx[b]-ax, by = Vx[b+1]-ay, cx = Vx[c]-ax, cy = Vx[c+1]-ay;
+  const inv = 1 / (bx*cy - cx*by), z0 = Vx[a+2], d1 = Vx[b+2]-z0, d2 = Vx[c+2]-z0, zx = (d1*cy - d2*by)*inv, zy = (d2*bx - d1*cx)*inv;
+  for (let y = y0; y < y1; y++) {
+    const x = L[y], n = Rr[y] - x; if (n <= 0) continue;
+    let i = y*W + x, z = z0 + zx*(x + .5 - ax) + zy*(y + .5 - ay);
+    for (const e = i + n; i < e; i++) { if (z > zb[i]) { zb[i] = z; cb[i] = color; } z += zx; }
+  }
+}
+// How much a water pixel hides: grows with the depth of water between its surface and what the z-buffer holds behind it.
+const WATER_A0 = .3, WATER_K = .62, WATER_MAX = .9, FOAM_D = .13;
+
+// Interpolated colour (Gouraud). alpha: −1 opaque, −2 depth-tinted water, 0…1 fixed.
+function fillSmooth(a, b, c, alpha) {
+  if (!spans(a, b, c)) return;
+  const cb = CB, zb = ZB, T = TONE, L = spanL, Rr = spanR, ax = Vx[a], ay = Vx[a+1], bx = Vx[b]-ax, by = Vx[b+1]-ay, cx = Vx[c]-ax, cy = Vx[c+1]-ay, inv = 1 / (bx*cy - cx*by);
+  const kbx = cy*inv, kcx = -by*inv, kby = -cx*inv, kcy = bx*inv;
+  const z0 = Vx[a+2], r0 = Vx[a+3], g0 = Vx[a+4], b0 = Vx[a+5];
+  const z1 = Vx[b+2]-z0, z2 = Vx[c+2]-z0, r1 = Vx[b+3]-r0, r2 = Vx[c+3]-r0, g1 = Vx[b+4]-g0, g2 = Vx[c+4]-g0, b1 = Vx[b+5]-b0, b2 = Vx[c+5]-b0;
+  const zx = z1*kbx + z2*kcx, zy = z1*kby + z2*kcy, rx = r1*kbx + r2*kcx, ry = r1*kby + r2*kcy, gx = g1*kbx + g2*kcx, gy = g1*kby + g2*kcy, ux = b1*kbx + b2*kcx, uy = b1*kby + b2*kcy;
+  for (let y = y0; y < y1; y++) {
+    const x = L[y], n = Rr[y] - x; if (n <= 0) continue;
+    const dx = x + .5 - ax, dy = y + .5 - ay;
+    let i = y*W + x, z = z0 + zx*dx + zy*dy, r = r0 + rx*dx + ry*dy, g = g0 + gx*dx + gy*dy, u = b0 + ux*dx + uy*dy;
+    for (const e = i + n; i < e; i++, z += zx, r += rx, g += gx, u += ux) {
+      const zo = zb[i]; if (z <= zo) continue;
+      const w = 1 / z;
+      let lr = r*w, lg = g*w, lb = u*w, al = alpha;
+      if (al < -1.5) {
+        const deep = zo > 0 ? 1/zo - w : 9; al = WATER_A0 + WATER_K*deep; if (al > WATER_MAX) al = WATER_MAX;
+        if (deep < FOAM_D) { const f = 1 - deep/FOAM_D; lr += f; lg += f; lb += f; al += f*.45; }
+      }
+      const tr = T[lr <= 0 ? 0 : lr >= 4 ? TONE_MAX : lr*TONE_S | 0], tg = T[lg <= 0 ? 0 : lg >= 4 ? TONE_MAX : lg*TONE_S | 0], tb = T[lb <= 0 ? 0 : lb >= 4 ? TONE_MAX : lb*TONE_S | 0];
+      if (al < 0) { zb[i] = z; cb[i] = -16777216 | tb << 16 | tg << 8 | tr; continue; }
+      const p = cb[i], q = al*256 | 0, pr = p & 255, pg = p >> 8 & 255, pb = p >> 16 & 255;
+      cb[i] = -16777216 | pb + ((tb-pb)*q >> 8) << 16 | pg + ((tg-pg)*q >> 8) << 8 | pr + ((tr-pr)*q >> 8);
+    }
+  }
+}
+// Interpolated normal and position, the full light equation at every pixel (Phong). Same alpha rules as above.
+function fillPhong(a, b, c, alpha, mat, ar, ag, ab, twoSided) {
+  if (!spans(a, b, c)) return;
+  const cb = CB, zb = ZB, T = TONE, EN = ENV, L = spanL, Rr = spanR, ax = Vx[a], ay = Vx[a+1], bx = Vx[b]-ax, by = Vx[b+1]-ay, cx = Vx[c]-ax, cy = Vx[c+1]-ay, inv = 1 / (bx*cy - cx*by);
+  const kbx = cy*inv, kcx = -by*inv, kby = -cx*inv, kcy = bx*inv;
+  const z0 = Vx[a+2], n0 = Vx[a+3], m0 = Vx[a+4], o0 = Vx[a+5], p0 = Vx[a+6], q0 = Vx[a+7], s0 = Vx[a+8];
+  let t1 = Vx[b+2]-z0, t2 = Vx[c+2]-z0; const zx = t1*kbx + t2*kcx, zy = t1*kby + t2*kcy;
+  t1 = Vx[b+3]-n0; t2 = Vx[c+3]-n0; const nxx = t1*kbx + t2*kcx, nxy = t1*kby + t2*kcy;
+  t1 = Vx[b+4]-m0; t2 = Vx[c+4]-m0; const nyx = t1*kbx + t2*kcx, nyy = t1*kby + t2*kcy;
+  t1 = Vx[b+5]-o0; t2 = Vx[c+5]-o0; const nzx = t1*kbx + t2*kcx, nzy = t1*kby + t2*kcy;
+  t1 = Vx[b+6]-p0; t2 = Vx[c+6]-p0; const pxx = t1*kbx + t2*kcx, pxy = t1*kby + t2*kcy;
+  t1 = Vx[b+7]-q0; t2 = Vx[c+7]-q0; const pyx = t1*kbx + t2*kcx, pyy = t1*kby + t2*kcy;
+  t1 = Vx[b+8]-s0; t2 = Vx[c+8]-s0; const pzx = t1*kbx + t2*kcx, pzy = t1*kby + t2*kcy;
+
+  const pow = mat.pow, env = mat.env, f0 = mat.f0, metal = mat.metal;
+  const dr = ar*mat.kd, dg = ag*mat.kd, db = ab*mat.kd, tr0 = metal ? ar : 1, tg0 = metal ? ag : 1, tb0 = metal ? ab : 1;
+  const ex = eye[0], ey = eye[1], ez = eye[2], sx = sun[0], sy = sun[1], sz = sun[2], ox = orbP[0], oy = orbP[1], oz = orbP[2];
+  const sr = SUN[0], sg = SUN[1], sb = SUN[2], or = ORB[0], og = ORB[1], ob = ORB[2];
+  const mr = (AMB_UP[0]+AMB_DN[0])*.5, mg = (AMB_UP[1]+AMB_DN[1])*.5, mb = (AMB_UP[2]+AMB_DN[2])*.5, hr = AMB_UP[0]-mr, hg = AMB_UP[1]-mg, hb = AMB_UP[2]-mb;
+
+  for (let y = y0; y < y1; y++) {
+    const x = L[y], n = Rr[y] - x; if (n <= 0) continue;
+    const dx = x + .5 - ax, dy = y + .5 - ay;
+    let i = y*W + x, z = z0 + zx*dx + zy*dy, nX = n0 + nxx*dx + nxy*dy, nY = m0 + nyx*dx + nyy*dy, nZ = o0 + nzx*dx + nzy*dy,
+        pX = p0 + pxx*dx + pxy*dy, pY = q0 + pyx*dx + pyy*dy, pZ = s0 + pzx*dx + pzy*dy;
+    for (const e = i + n; i < e; i++, z += zx, nX += nxx, nY += nyx, nZ += nzx, pX += pxx, pY += pyx, pZ += pzx) {
+      const zo = zb[i]; if (z <= zo) continue;
+      const w = 1 / z, px = pX*w, py = pY*w, pz = pZ*w;
+      let nl = 1 / Math.sqrt(nX*nX + nY*nY + nZ*nZ), vx = ex-px, vy = ey-py, vz = ez-pz;
+      const vl = 1 / Math.sqrt(vx*vx + vy*vy + vz*vz); vx *= vl; vy *= vl; vz *= vl;
+      let nv = (nX*vx + nY*vy + nZ*vz)*nl;
+      if (nv < 0) { if (twoSided) { nl = -nl; nv = -nv; } else nv = 0; }
+      const nx = nX*nl, ny = nY*nl, nz = nZ*nl;
+      let lr = mr + hr*ny, lg = mg + hg*ny, lb = mb + hb*ny, gr = 0, gg = 0, gb = 0;
+      let nd = nx*sx + ny*sy + nz*sz;
+      if (nd > 0) {                                                     // sun, directional
+        lr += sr*nd; lg += sg*nd; lb += sb*nd;
+        const s = nd + nv, hh = s*s / (2.0001 + 2*(vx*sx + vy*sy + vz*sz)), sp = pow[(hh > 1 ? 1 : hh)*POW_N | 0];
+        gr = sr*sp; gg = sg*sp; gb = sb*sp;
+      }
+      const lx = ox-px, ly = oy-py, lz = oz-pz;
+      nd = nx*lx + ny*ly + nz*lz;
+      if (nd > 0) {                                                     // orb, point light with falloff
+        const d2 = lx*lx + ly*ly + lz*lz, il = 1 / Math.sqrt(d2), at = 1 / (1 + ORB_K*d2); nd *= il;
+        const s = nd + nv, hh = s*s / (2.0001 + 2*(vx*lx + vy*ly + vz*lz)*il), k = at*nd, sp = at*pow[(hh > 1 ? 1 : hh)*POW_N | 0];
+        lr += or*k; lg += og*k; lb += ob*k; gr += or*sp; gg += og*sp; gb += ob*sp;
+      }
+      if (env > 0) {                                                    // sky mirrored with Schlick's Fresnel
+        const f = 1 - nv, f2 = f*f, F = env*(f0 + (1-f0)*f2*f2*f), ei = ((2*nv*ny - vy)*.4999 + .5)*SKY_N | 0, q = (ei < 0 ? 0 : ei)*3;
+        gr += EN[q]*F; gg += EN[q+1]*F; gb += EN[q+2]*F;
+      }
+      lr = lr*dr + gr*tr0; lg = lg*dg + gg*tg0; lb = lb*db + gb*tb0;
+      let al = alpha;
+      if (al < -1.5) {
+        const deep = zo > 0 ? 1/zo - w : 9; al = WATER_A0 + WATER_K*deep; if (al > WATER_MAX) al = WATER_MAX;
+        if (deep < FOAM_D) { const f = 1 - deep/FOAM_D; lr += f; lg += f; lb += f; al += f*.45; }
+        al += gr*.4; if (al > 1) al = 1;                                // glints stay bright on clear water
+      }
+      const tr = T[lr <= 0 ? 0 : lr >= 4 ? TONE_MAX : lr*TONE_S | 0], tg = T[lg <= 0 ? 0 : lg >= 4 ? TONE_MAX : lg*TONE_S | 0], tb = T[lb <= 0 ? 0 : lb >= 4 ? TONE_MAX : lb*TONE_S | 0];
+      if (al < 0) { zb[i] = z; cb[i] = -16777216 | tb << 16 | tg << 8 | tr; continue; }
+      const p = cb[i], q = al*256 | 0, pr = p & 255, pg = p >> 8 & 255, pb = p >> 16 & 255;
+      cb[i] = -16777216 | pb + ((tb-pb)*q >> 8) << 16 | pg + ((tg-pg)*q >> 8) << 8 | pr + ((tr-pr)*q >> 8);
+    }
+  }
+}
+// Depth-tested line, clipped to the viewport (Liang–Barsky), `thick` pixels wide.
+function line(a, b, color, thick) {
+  let xa = Vx[a], ya = Vx[a+1], za = Vx[a+2], dx = Vx[b]-xa, dy = Vx[b+1]-ya, dz = Vx[b+2]-za, t0 = 0, t1 = 1;
+  for (let s = 0; s < 4; s++) {
+    const p = s === 0 ? -dx : s === 1 ? dx : s === 2 ? -dy : dy, q = s === 0 ? xa : s === 1 ? W - 1 - xa : s === 2 ? ya : H - 1 - ya;
+    if (p === 0) { if (q < 0) return; continue; }
+    const r = q / p; if (p < 0) { if (r > t0) t0 = r; } else if (r < t1) t1 = r;
+  }
+  if (t0 >= t1) return;
+  xa += dx*t0; ya += dy*t0; za += dz*t0; dx *= t1-t0; dy *= t1-t0; dz *= t1-t0;
+  const steep = Math.abs(dy) > Math.abs(dx), n = Math.max(1, Math.ceil(steep ? Math.abs(dy) : Math.abs(dx))), step = steep ? 1 : W;
+  dx /= n; dy /= n; dz /= n; za *= 1.006; dz *= 1.006;                  // pulled slightly forward so it wins over its own face
+  for (let k = 0; k <= n; k++, xa += dx, ya += dy, za += dz) {
+    let i = (ya | 0)*W + (xa | 0);
+    for (let t = 0; t < thick; t++, i += step) if (za > ZB[i]) CB[i] = color;
+  }
+}
+
+/* ───────────────────────────── vertex stage ───────────────────────────── */
+function transform(m, model) {
+  const { P, N, W: Q, WN, S, n } = m, e = VP, hw = W * .5, hh = H * .5;
+  if (model) {
+    for (let k = 0; k < n * 3; k += 3) {
+      const x = P[k], y = P[k+1], z = P[k+2], a = N[k], b = N[k+1], c = N[k+2], o = model;
+      Q[k] = o[0]*x + o[4]*y + o[8]*z + o[12]; Q[k+1] = o[1]*x + o[5]*y + o[9]*z + o[13]; Q[k+2] = o[2]*x + o[6]*y + o[10]*z + o[14];
+      WN[k] = o[0]*a + o[4]*b + o[8]*c; WN[k+1] = o[1]*a + o[5]*b + o[9]*c; WN[k+2] = o[2]*a + o[6]*b + o[10]*c; // uniform scale only
+    }
+  } else { Q.set(P); WN.set(N); }
+  for (let k = 0, s = 0; k < n * 3; k += 3, s += 7) {
+    const x = Q[k], y = Q[k+1], z = Q[k+2];
+    const cx = e[0]*x + e[4]*y + e[8]*z + e[12], cy = e[1]*x + e[5]*y + e[9]*z + e[13], cz = e[2]*x + e[6]*y + e[10]*z + e[14], cw = e[3]*x + e[7]*y + e[11]*z + e[15], iw = 1 / cw;
+    S[s] = hw + cx*iw*hw + offX; S[s+1] = hh - cy*iw*hh + offY; S[s+2] = iw; S[s+3] = cx; S[s+4] = cy; S[s+5] = cz; S[s+6] = cw;
+  }
+}
+function shadeMesh(m, mode) {
+  if (m.mat === GLOW) return;
+  if (mode === 2) lightPoints(m.W, m.WN, m.n, m.L, m.mat, m.twoSided);
+  if (mode === 1) {
+    const { I, W: Q, FP, FN } = m;
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t]*3, b = I[t+1]*3, c = I[t+2]*3, ux = Q[b]-Q[a], uy = Q[b+1]-Q[a+1], uz = Q[b+2]-Q[a+2], vx = Q[c]-Q[a], vy = Q[c+1]-Q[a+1], vz = Q[c+2]-Q[a+2];
+      FP[t] = (Q[a]+Q[b]+Q[c])/3; FP[t+1] = (Q[a+1]+Q[b+1]+Q[c+1])/3; FP[t+2] = (Q[a+2]+Q[b+2]+Q[c+2])/3;
+      FN[t] = uy*vz - uz*vy; FN[t+1] = uz*vx - ux*vz; FN[t+2] = ux*vy - uy*vx;
+    }
+    lightPoints(FP, FN, m.nt, m.FL, m.mat, m.twoSided);
+  }
+}
+
+/* ───────────────────────────── triangle stage ───────────────────────────
+   mode: 0 wire lines · 1 flat · 2 Gouraud · 3 Phong · 4 single colour (depth) */
+const CS = 10, clipIn = new Float64Array(CS * 3), clipOut = new Float64Array(CS * 5), face = new Float64Array(6);
+function attributes(m, mode, vi, o, out) {       // the six interpolated values of vertex vi, not yet divided by w
+  if (mode === 3) {
+    const k = vi*3; out[o] = m.WN[k]; out[o+1] = m.WN[k+1]; out[o+2] = m.WN[k+2]; out[o+3] = m.W[k]; out[o+4] = m.W[k+1]; out[o+5] = m.W[k+2];
+  } else if (mode === 2) {
+    const k = vi*6, L = m.L, r = face[0], g = face[1], b = face[2], t = m.mat.metal;
+    out[o] = L[k]*r + L[k+3]*(t ? r : 1); out[o+1] = L[k+1]*g + L[k+4]*(t ? g : 1); out[o+2] = L[k+2]*b + L[k+5]*(t ? b : 1);
+  } else { out[o] = face[3]; out[o+1] = face[4]; out[o+2] = face[5]; }
+}
+function drawTriangles(m, mode, color, thick) {
+  const { I, S, C, FL, A, mat, twoSided } = m, glow = mat === GLOW, nt = m.nt, na = mode === 3 ? 6 : 3, metal = mat.metal;
+  const blend = m.water && mode > 0 && mode < 4, order = blend ? sortBack(m) : null;
+  if (glow && mode > 0 && mode < 4) mode = 1;
+  for (let q = 0; q < nt; q++) {
+    const t = (order ? order[q] : q)*3, ia = I[t], ib = I[t+1], ic = I[t+2], a = ia*7, b = ib*7, c = ic*7;
+    // Near plane in clip space: z + w > 0
+    const inA = S[a+5] + S[a+6] > 0, inB = S[b+5] + S[b+6] > 0, inC = S[c+5] + S[c+6] > 0;
+    if (!inA && !inB && !inC) continue;
+    const whole = inA && inB && inC;
+    let area = 0;
+    if (whole) {
+      const ax = S[a], ay = S[a+1], bx = S[b], by = S[b+1], cx = S[c], cy = S[c+1];
+      area = (bx-ax)*(cy-ay) - (cx-ax)*(by-ay);
+      if (twoSided ? area === 0 : area >= 0) continue;                  // backface (screen y points down, so fronts are negative)
+      if ((ax < 0 && bx < 0 && cx < 0) || (ay < 0 && by < 0 && cy < 0) || (ax > W && bx > W && cx > W) || (ay > H && by > H && cy > H)) continue;
+    }
+    const r = C[t], g = C[t+1], u = C[t+2]; face[0] = r; face[1] = g; face[2] = u;
+    let col = color;
+    if (mode === 0) col = pack(r*2.2 + .12, g*2.2 + .12, u*2.2 + .12);
+    else if (mode === 1) {
+      const k = t*2;
+      if (glow) { face[3] = r; face[4] = g; face[5] = u; }
+      else { face[3] = FL[k]*r + FL[k+3]*(metal ? r : 1); face[4] = FL[k+1]*g + FL[k+4]*(metal ? g : 1); face[5] = FL[k+2]*u + FL[k+5]*(metal ? u : 1); }
+      if (!blend) col = pack(face[3], face[4], face[5]);
+    }
+    const needAttr = mode === 2 || mode === 3 || blend;
+    let count = 3;
+    if (whole) {
+      for (let v = 0; v < 3; v++) {
+        const vi = v === 0 ? ia : v === 1 ? ib : ic, s = vi*7, o = v*ST, iw = S[s+2];
+        Vx[o] = S[s]; Vx[o+1] = S[s+1]; Vx[o+2] = iw;
+        if (needAttr) { attributes(m, mode, vi, o + 3, Vx); for (let k = 0; k < na; k++) Vx[o+3+k] *= iw; }
+      }
+    } else {
+      count = clipNear(m, mode, ia, ib, ic, needAttr ? na : 0);
+      if (count < 3) continue;
+      area = (Vx[ST]-Vx[0])*(Vx[2*ST+1]-Vx[1]) - (Vx[2*ST]-Vx[0])*(Vx[ST+1]-Vx[1]);
+      if (count === 4) area += (Vx[2*ST]-Vx[0])*(Vx[3*ST+1]-Vx[1]) - (Vx[3*ST]-Vx[0])*(Vx[2*ST+1]-Vx[1]);
+      if (twoSided ? area === 0 : area >= 0) continue;
+    }
+    drawn += count - 2;
+    if (mode === 0) { for (let k = 0; k < count; k++) line(k*ST, (k + 1) % count*ST, col, thick); continue; }
+    const alpha = !blend ? -1 : A ? A[t / 3] : -2;
+    for (let k = 1; k < count - 1; k++) {
+      const v1 = (area < 0 ? k + 1 : k)*ST, v2 = (area < 0 ? k : k + 1)*ST;
+      if (mode === 3) fillPhong(0, v1, v2, alpha, mat, r, g, u, twoSided);
+      else if (mode === 2 || blend) fillSmooth(0, v1, v2, alpha);
+      else fillFlat(0, v1, v2, col);
+    }
+  }
+}
+// Sutherland–Hodgman against the near plane: three vertices in, up to four projected into Vx.
+function clipNear(m, mode, ia, ib, ic, na) {
+  const S = m.S, hw = W*.5, hh = H*.5; let n = 0;
+  for (let v = 0; v < 3; v++) {
+    const vi = v === 0 ? ia : v === 1 ? ib : ic, s = vi*7, o = v*CS;
+    clipIn[o] = S[s+3]; clipIn[o+1] = S[s+4]; clipIn[o+2] = S[s+5]; clipIn[o+3] = S[s+6];
+    if (na) attributes(m, mode, vi, o + 4, clipIn);
+  }
+  for (let v = 0; v < 3; v++) {
+    const a = v*CS, b = (v + 1) % 3*CS, da = clipIn[a+2] + clipIn[a+3], db = clipIn[b+2] + clipIn[b+3];
+    if (da > 0) { for (let k = 0; k < 4 + na; k++) clipOut[n*CS+k] = clipIn[a+k]; n++; }
+    if (da > 0 !== db > 0) {                       // always cut from the inside vertex, so a shared edge is cut identically
+      const i = da > 0 ? a : b, j = da > 0 ? b : a, t = Math.max(da, db) / (Math.max(da, db) - Math.min(da, db));
+      for (let k = 0; k < 4 + na; k++) clipOut[n*CS+k] = clipIn[i+k] + (clipIn[j+k] - clipIn[i+k])*t;
+      n++;
+    }
+  }
+  for (let v = 0; v < n; v++) {
+    const s = v*CS, o = v*ST, iw = 1 / clipOut[s+3];
+    Vx[o] = hw + clipOut[s]*iw*hw + offX; Vx[o+1] = hh - clipOut[s+1]*iw*hh + offY; Vx[o+2] = iw;
+    for (let k = 0; k < na; k++) Vx[o+3+k] = clipOut[s+4+k]*iw;
+  }
+  return n;
+}
+function sortBack(m) {                             // translucent faces go farthest first
+  const { I, S, nt } = m, key = m.key || (m.key = new Float32Array(nt)), order = m.order || (m.order = Uint16Array.from({ length: nt }, (_, i) => i));
+  for (let t = 0; t < nt; t++) key[t] = S[I[t*3]*7+6] + S[I[t*3+1]*7+6] + S[I[t*3+2]*7+6];
+  return order.sort((a, b) => key[b] - key[a]);
+}
+
+/* ───────────────────────────── sky, glows, depth view ─────────────────── */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16);
+function paintSky(view, tanY) {
+  const uy = view[5], fwdY = -view[6], k = tanY * 2 / H;
+  for (let y = 0, i = 0; y < H; y++) {
+    const s = (H*.5 + offY - y - .5)*k, e = ((fwdY + uy*s) / Math.sqrt(1 + s*s)*.5 + .5)*SKY_N, q = Math.min(SKY_N - 1, Math.max(0, e | 0)), f = e - q, o = q*3;
+    const r = SKY[o] + (SKY[o+3]-SKY[o])*f, g = SKY[o+1] + (SKY[o+4]-SKY[o+1])*f, b = SKY[o+2] + (SKY[o+5]-SKY[o+2])*f, d = (y & 3)*4;
+    const p0 = dith(r, g, b, BAYER[d]), p1 = dith(r, g, b, BAYER[d+1]), p2 = dith(r, g, b, BAYER[d+2]), p3 = dith(r, g, b, BAYER[d+3]);
+    const end = i + W, end4 = end - 3;
+    for (; i < end4; i += 4) { CB[i] = p0; CB[i+1] = p1; CB[i+2] = p2; CB[i+3] = p3; }
+    if (i < end) CB[i++] = p0; if (i < end) CB[i++] = p1; if (i < end) CB[i++] = p2;
+  }
+}
+const dith = (r, g, b, t) => -16777216 | (b + t | 0) << 16 | (g + t | 0) << 8 | (r + t | 0);
+// Additive round glow at a projected point; hidden wherever the z-buffer holds something nearer.
+function glow(x, y, z, w, radius, r, g, b, core) {
+  const e = VP, cx = e[0]*x + e[4]*y + e[8]*z + e[12]*w, cy = e[1]*x + e[5]*y + e[9]*z + e[13]*w, cw = e[3]*x + e[7]*y + e[11]*z + e[15]*w;
+  if (cw < NEAR) return;
+  const sx = W*.5*(1 + cx/cw) + offX, sy = H*.5*(1 - cy/cw) + offY, pr = radius*focal/cw, iz = w ? 1/cw : 0, ir = 1/(pr*pr);
+  const xa = Math.max(0, Math.ceil(sx - pr)), xb = Math.min(W, Math.ceil(sx + pr)), ya = Math.max(0, Math.ceil(sy - pr)), yb = Math.min(H, Math.ceil(sy + pr));
+  for (let v = ya; v < yb; v++) for (let u = xa, i = v*W + xa; u < xb; u++, i++) {
+    const d = ((u + .5 - sx)**2 + (v + .5 - sy)**2)*ir;
+    if (d >= 1 || ZB[i] > iz) continue;
+    let k = 1 - d; k = k*k*k; if (d < core) k = 3;
+    const p = CB[i], nr = (p & 255) + r*k, ng = (p >> 8 & 255) + g*k, nb = (p >> 16 & 255) + b*k;
+    CB[i] = -16777216 | (nb > 255 ? 255 : nb) << 16 | (ng > 255 ? 255 : ng) << 8 | (nr > 255 ? 255 : nr);
+  }
+}
+let focal = 1;                                     // pixels per unit at distance 1
+function paintDepth(dist) {                        // white is near, dark is far, blank is empty
+  const near = Math.max(NEAR, dist - 5.2), k = 235 / (dist + 6.5 - near), n = W*H;
+  for (let i = 0; i < n; i++) {
+    const z = ZB[i]; if (z === 0) { CB[i] = 0xff000000; continue; }
+    let v = 255 - (1/z - near)*k; v = v < 20 ? 20 : v > 255 ? 255 : v | 0;
+    CB[i] = -16777216 | v << 16 | v << 8 | v;
+  }
+}
+
+/* ───────────────────────────── camera and input ───────────────────────── */
+const HOME = { yaw: .62, pitch: .36, dist: 14.5 }, cam = { ...HOME }, aim = { ...HOME };   // cam eases towards aim
+const MIN_D = 2.2, MAX_D = 32, touches = new Map();
+let velX = 0, velY = 0, moved = 0, downAt = 0, lastTap = null, second = false, pinch = null, multi = false;
+const orbit = (dx, dy) => { aim.yaw -= dx * .0075; aim.pitch = clamp(aim.pitch + dy * .0065, -.75, 1.45); };
+const zoom = k => { aim.dist = clamp(aim.dist * k, MIN_D, MAX_D); };
+function resetCamera() {
+  Object.assign(aim, HOME); velX = velY = 0;
+  aim.yaw += Math.round((cam.yaw - HOME.yaw) / (Math.PI * 2)) * Math.PI * 2;               // unwind the short way
+}
+const gap = () => { const [a, b] = [...touches.values()]; return Math.max(12, Math.hypot(a.x - b.x, a.y - b.y)); };
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && e.button) return;
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp }); velX = velY = 0;
+  if (touches.size === 1) {
+    moved = 0; downAt = e.timeStamp; multi = false;
+    second = !!lastTap && e.timeStamp - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40; // timed release to press, as Android does
+  } else multi = true;
+  pinch = touches.size === 2 ? { gap: gap(), dist: aim.dist } : null;
+});
+canvas.addEventListener('pointermove', e => {
+  const p = touches.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y, dt = Math.max(1, e.timeStamp - p.t);
+  p.x = e.clientX; p.y = e.clientY; p.t = e.timeStamp;
+  if (touches.size === 1) {
+    moved += Math.hypot(dx, dy);
+    if (moved < 6) return;                                                                 // a resting thumb is not a drag
+    orbit(dx, dy); velX = mix(velX, dx / dt, .4); velY = mix(velY, dy / dt, .4);
+  } else if (pinch) aim.dist = clamp(pinch.dist * pinch.gap / gap(), MIN_D, MAX_D);
+});
+function release(e) {
+  const p = touches.get(e.pointerId); if (!p) return;
+  touches.delete(e.pointerId);
+  pinch = touches.size === 2 ? { gap: gap(), dist: aim.dist } : null;
+  if (touches.size) return;                                                                // the finger left down carries on orbiting, with no jump
+  const still = e.timeStamp - p.t > 60;
+  if (e.type === 'pointerup' && !multi && !still && moved >= 6) orbit(clamp(velX, -3, 3) * 90, clamp(velY, -3, 3) * 60);
+  if (e.type === 'pointerup' && !multi && moved < 6 && e.timeStamp - downAt < 280) {
+    if (second) { resetCamera(); lastTap = null; }
+    else lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+  } else lastTap = null;
+}
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, release);
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0016)); }, { passive: false });
+canvas.addEventListener('keydown', e => {
+  const k = { ArrowLeft: () => orbit(24, 0), ArrowRight: () => orbit(-24, 0), ArrowUp: () => orbit(0, 24), ArrowDown: () => orbit(0, -24),
+    '+': () => zoom(.9), '=': () => zoom(.9), '-': () => zoom(1.1), '0': resetCamera }[e.key];
+  if (k) { k(); e.preventDefault(); }
+});
+// Older iOS ignores parts of touch-action and overscroll-behavior, so block page pan and page zoom directly as well.
+document.addEventListener('touchmove', e => { if (!e.target.closest('#panel') || e.touches.length > 1) e.preventDefault(); }, { passive: false });
+for (const n of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu']) document.addEventListener(n, e => e.preventDefault(), { passive: false });
+
+/* ───────────────────────────── bottom sheet ───────────────────────────── */
+const sheet = $('sheet'), grip = $('grip'), panel = $('panel'), opt = { shade: 3, res: .5, depth: false, speed: 1, wave: 1, fov: 42 };
+let drag = null, dragged = false;
+function setSheet(open) { sheet.classList.toggle('open', open); grip.setAttribute('aria-expanded', open); panel.inert = !open; }
+grip.addEventListener('pointerdown', e => {
+  grip.setPointerCapture(e.pointerId); dragged = false;
+  const m = new DOMMatrix(getComputedStyle(sheet).transform);
+  drag = { y: e.clientY, from: m.m42, max: panel.offsetHeight - parseFloat(getComputedStyle(sheet).scrollMarginBottom), last: e.clientY, v: 0 };
+});
+grip.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const d = e.clientY - drag.y; drag.v = mix(drag.v, e.clientY - drag.last, .5); drag.last = e.clientY;
+  if (!dragged && Math.abs(d) < 6) return;
+  dragged = true; sheet.classList.add('drag'); drag.at = clamp(drag.from + d, 0, drag.max); sheet.style.transform = `translateY(${drag.at}px)`;
+});
+const endDrag = () => {
+  if (!drag) return;
+  sheet.classList.remove('drag'); sheet.style.transform = '';
+  if (dragged) setSheet(Math.abs(drag.v) > 2 ? drag.v < 0 : drag.at < drag.max / 2);
+  drag = null;
+};
+grip.addEventListener('pointerup', endDrag); grip.addEventListener('pointercancel', endDrag);
+grip.addEventListener('click', () => { if (dragged) dragged = false; else setSheet(!sheet.classList.contains('open')); });
+sheet.addEventListener('keydown', e => { if (e.key === 'Escape') { setSheet(false); grip.focus(); } });
+
+const show = { speed: v => v.toFixed(1) + '×', wave: v => v.toFixed(1) + '×', fov: v => v + '°' };
+function readControls() {
+  opt.shade = +document.querySelector('[name=shade]:checked').value;
+  opt.res = +document.querySelector('[name=res]:checked').value;
+  opt.depth = $('depth').checked;
+  for (const id in show) {
+    const el = $(id); opt[id] = +el.value; $(id + '-o').textContent = show[id](opt[id]);
+    el.style.setProperty('--p', (el.value - el.min) / (el.max - el.min) * 100 + '%');
+  }
+}
+panel.addEventListener('input', readControls);
+readControls();
+
+/* ───────────────────────────── viewport ─────────────────────────────────
+   devW × devH is the canvas box in real device pixels, so 1x maps one
+   framebuffer pixel to one screen pixel with no resampling blur.            */
+let devW = 1, devH = 1;
+const measure = new ResizeObserver(([en]) => {
+  const d = en.devicePixelContentBoxSize?.[0], r = devicePixelRatio || 1;
+  devW = Math.round(en.contentRect.width * r); devH = Math.round(en.contentRect.height * r);
+  // The browser's own snapped size is exact; ignore it where it leaves out the pixel ratio (device emulation does).
+  if (d && Math.abs(d.inlineSize - devW) < 3 && Math.abs(d.blockSize - devH) < 3) { devW = d.inlineSize; devH = d.blockSize; }
+});
+try { measure.observe(canvas, { box: 'device-pixel-content-box' }); } catch { measure.observe(canvas); }
+{ const b = canvas.getBoundingClientRect(), r = devicePixelRatio || 1; devW = Math.round(b.width * r); devH = Math.round(b.height * r); }
+
+/* ───────────────────────────── frame ──────────────────────────────────── */
+let clock = 0, orbA = 2.2, sunA = .2, panX = 0, panY = 0, last = 0;
+const stat = { t: 0, n: 0, ms: 0 };
+function render(dt) {
+  const w = Math.max(16, Math.round(devW * opt.res)), h = Math.max(16, Math.round(devH * opt.res));
+  if (w !== W || h !== H) { resizeBuffers(w, h); $('px').textContent = `${w} × ${h}`; }
+
+  // Motion
+  clock += dt; orbA += dt * opt.speed * .75; sunA += dt * opt.speed * .09;
+  const ease = 1 - Math.exp(-dt * 13);
+  cam.yaw += (aim.yaw - cam.yaw) * ease; cam.pitch += (aim.pitch - cam.pitch) * ease; cam.dist *= Math.pow(aim.dist / cam.dist, ease);
+
+  // Slide the picture into the part of the screen the open sheet leaves free
+  const box = sheet.getBoundingClientRect(), vw = innerWidth, vh = canvas.clientHeight || innerHeight, covered = clamp((vh - box.top) / vh, 0, 1), side = box.width < vw * .6 && vw > vh;
+  const open = sheet.classList.contains('open') || drag ? 1 : 0;
+  panX += ((side ? -open * box.width / vw * .5 : 0) - panX) * ease; panY += ((side ? 0 : -open * Math.max(0, covered * .5 - 22 / vh)) - panY) * ease;
+  offX = panX * W; offY = panY * H;
+
+  // Camera. The field of view spans the shorter side, so the island fits in portrait and landscape alike.
+  const tanS = Math.tan(opt.fov * Math.PI / 360), tanY = tanS * Math.max(1, H / W), cp = Math.cos(cam.pitch);
+  const target = [0, .55, 0], back = cam.dist * (1 - panY * 1.1);  // step back a little while the sheet is up
+  eye[0] = target[0] + Math.sin(cam.yaw) * cp * back; eye[1] = target[1] + Math.sin(cam.pitch) * back; eye[2] = target[2] + Math.cos(cam.yaw) * cp * back;
+  const view = M4.lookAt(eye, target, [0, 1, 0]);
+  VP = M4.mul(M4.perspective(tanY, W / H, NEAR, FAR), view); focal = H * .5 / tanY;
+
+  // Lights: the sun drifts round the sky, the orb circles the island, lifting over the peak and dipping to the lagoon
+  sun[0] = Math.cos(sunA) * .82; sun[1] = .57; sun[2] = Math.sin(sunA) * .82;
+  orbP[0] = Math.cos(orbA) * 2.9; orbP[1] = 2.15 + .95 * Math.cos(orbA - Math.atan2(-1.6, -1.9)); orbP[2] = Math.sin(orbA) * 2.9;
+
+  // Scene
+  animateWater(lagoon, fall, clock, opt.wave * .075);
+  const bob = Math.sin(clock * .9) * .12;
+  const list = [
+    [knot, M4.mul(M4.translate(0, 3.45 + bob, 0), M4.mul(M4.rotY(clock * .55), M4.rotX(.45 + Math.sin(clock * .3) * .3)))],
+    [props, null], [terrain, null], [under, null],
+    [debris, M4.mul(M4.translate(0, -bob, 0), M4.rotY(clock * .05))],
+    [orb, M4.mul(M4.translate(orbP[0], orbP[1], orbP[2]), M4.scale(.16, .16, .16))],
+    ...clouds.map((c, i) => [c.mesh, M4.mul(M4.translate(c.x + Math.sin(clock * .07 + i) * .8, c.y, c.z), M4.mul(M4.rotY(i * 1.3), M4.scale(c.s, c.s, c.s)))])
+  ];
+  const sea = [[lagoon, null], [fall, null]];
+
+  drawn = 0; ZB.fill(0);
+  const mode = opt.depth ? 4 : opt.shade;
+  if (mode === 0) CB.fill(0xff241d08); else if (mode !== 4) paintSky(view, tanY);
+  for (const [m, model] of list) { transform(m, model); if (mode < 3) shadeMesh(m, mode); }
+  for (const [m, model] of sea) { transform(m, model); if (mode < 3) shadeMesh(m, mode); }
+
+  if (mode === 0) {                                // hidden-line wireframe: lay down depth first, then the edges
+    const thick = Math.max(1, Math.round(W / vw * .6));
+    for (const [m] of list) drawTriangles(m, 4, 0xff241d08);
+    drawn = 0;
+    for (const [m] of [...list, ...sea]) drawTriangles(m, 0, 0, thick);
+  } else {
+    list.sort((a, b) => a[0].S[6] - b[0].S[6]);    // rough front-to-back order, so the z-test skips hidden pixels early
+    for (const [m] of list) drawTriangles(m, mode, 0xffffffff);
+    if (mode !== 4) glow(sun[0], sun[1], sun[2], 0, .34, 150, 110, 80, .012);
+    const behind = eye[0] * Math.cos(FALL_A) + eye[2] * Math.sin(FALL_A) < 0;    // which water body is farther away
+    for (const [m] of behind ? [sea[1], sea[0]] : sea) drawTriangles(m, mode, 0xffffffff);
+  }
+  if (mode === 4) paintDepth(back); else glow(orbP[0], orbP[1], orbP[2], 1, .95, 190, 84, 46, 0);
+  ctx.putImageData(image, 0, 0);
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const gapMs = last ? now - last : 16; last = now;
+  const t = performance.now();
+  render(Math.min(.1, gapMs / 1000));
+  stat.ms += performance.now() - t; stat.n++;
+  if (!stat.t) stat.t = now;
+  if (now - stat.t >= 400 && stat.n > 1) {
+    $('fps').textContent = Math.round((stat.n - (stat.first ? 0 : 1)) * 1000 / (now - stat.t)); stat.first = true;
+    $('ms').textContent = (stat.ms / stat.n).toFixed(1);
+    $('tris').textContent = drawn > 999 ? (drawn / 1000).toFixed(1) + 'k' : drawn;
+    stat.t = now; stat.n = 0; stat.ms = 0;
+  }
+}
+document.addEventListener('visibilitychange', () => { last = 0; stat.t = stat.n = stat.ms = 0; stat.first = false; });
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
