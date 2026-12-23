@@ -48,7 +48,7 @@ class SourceDataTest {
         println("DATA packs ${c.packs}")
         val written = Briefs.parse(File("src/main/assets/briefs.txt").readText())
         assertTrue("briefs for unknown files: ${written.keys.filter { c.byLink(it) == null }}", written.keys.all { c.byLink(it) != null })
-        println("DATA top 600 without a brief: ${c.topRated(false).take(600).filter { it.link !in written }.map { it.link }}")
+        println("DATA top 800 without a brief: ${c.topRated(false).take(800).filter { it.link !in written }.map { it.link }}")
         println("DATA kinds ${all.groupingBy { Kind.of(it.tags) }.eachCount()}")
         println("DATA lines on automatic briefs ${all.groupingBy { Briefs.auto(it, null).lines.size }.eachCount()}")
         println("DATA unnamed ${all.filter { it.name.isEmpty() }.groupingBy { it.series }.eachCount()}")
