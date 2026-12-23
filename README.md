@@ -1,6 +1,18 @@
 # General Android Apps
 
-Two Android apps (Kotlin + Jetpack Compose), each its own module.
+Three Android apps (Kotlin + Jetpack Compose), each its own module.
+
+## Blackfile — a reader for the SCP Wiki (`:blackfile`)
+
+An unofficial, searchable database of about 10,000 SCP files, with their pictures.
+
+- **Catalogue:** downloaded once (about 8 MB) and refreshed weekly. Search by number, name, tag or author; filter by class, series or files with pictures; sort by rating, date or name.
+- **Files:** each article is laid out natively, with pictures, captions, tables, tabs, collapsible sections and tappable footnotes. Links to other files open in the app.
+- **Pictures:** full-screen viewer with swipe and pinch zoom. Files that have no picture get a contour plate generated from their number, in their class colour.
+- **Offline:** opened files are kept, and whole series can be downloaded as text.
+- **Reading:** dark and paper themes, text size, saved files, file of the day, random file. Files the wiki tags as adult are hidden unless turned on in settings.
+
+No wiki content is stored in this repository; the app reads it from the [SCP Data API](https://scp-data.tedivm.com/) and the [SCP Wiki](https://scp-wiki.wikidot.com/), where it is shared under CC BY-SA 3.0. Every file shows its author, credits and a link to the original. The screenshots in `blackfile/screenshots/` use made-up sample files.
 
 ## Bestiary — a field guide to the strange (`:bestiary`)
 
@@ -20,10 +32,13 @@ Paints the real sky above a place. The sun, moon, stars and twilight colours are
 ## Build
 
 ```
+./gradlew :blackfile:assembleDebug         # Blackfile APK
 ./gradlew :bestiary:assembleDebug          # Bestiary APK
 ./gradlew :app:assembleDebug               # Lumen APK
 ./gradlew testDebugUnitTest                # physics/astronomy tests + screenshot tests
 ./gradlew :bestiary:recordRoborazziDebug   # re-render screenshots (Robolectric)
 ```
 
-Fonts: Fraunces and Manrope, SIL Open Font License.
+`BLACKFILE_DATA=<folder>` and `BLACKFILE_LIVE=1` also run Blackfile's readers over real API files and the live sites.
+
+Fonts: Fraunces, Manrope, Barlow, IBM Plex Serif and IBM Plex Mono, SIL Open Font License.

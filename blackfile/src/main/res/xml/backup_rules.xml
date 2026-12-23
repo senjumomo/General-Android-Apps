@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Back up saved files and settings; the catalogue and articles can be downloaded again. -->
+<full-backup-content>
+    <include domain="sharedpref" path="." />
+</full-backup-content>
