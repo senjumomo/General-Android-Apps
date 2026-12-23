@@ -122,7 +122,7 @@ fun SettingsScreen(library: Library, catalog: Catalog, back: () -> Unit) {
             item {
                 Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
                     Text(
-                        "Blackfile is an unofficial reader. It is not made or endorsed by the SCP Wiki. Articles belong to their authors and are shared under CC BY-SA 3.0. The catalogue comes from the SCP Data API. The short summaries on 400 of the cards were written for this app; the others open with the article's own words.",
+                        "Blackfile is an unofficial reader. It is not made or endorsed by the SCP Wiki. Articles belong to their authors and are shared under CC BY-SA 3.0. The catalogue comes from the SCP Data API. The short summaries on 600 of the cards were written for this app; the others open with the article's own words.",
                         color = p.dim, style = Type.label,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
