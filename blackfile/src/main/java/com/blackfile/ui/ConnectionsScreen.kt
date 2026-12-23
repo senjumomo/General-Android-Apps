@@ -59,18 +59,22 @@ private const val OUTER = 10
 /** The row at the foot of a file: what it is tied to, or failing that, what it resembles. */
 @Composable
 fun ConnectionsScreen(library: Library, catalog: Catalog, link: String, back: () -> Unit, file: (String) -> Unit, centre: (String) -> Unit) {
-    val p = palette
     val entry = catalog.byLink(link)
-    val links = remember(catalog, entry, library.bodyLinks[link], library.showMature) { entry?.let { library.connections(catalog, it) }.orEmpty() }
+    if (entry == null) MissingFile(back) else Within(entry) { Connections(library, catalog, entry, back, file, centre) }
+}
+
+@Composable
+private fun Connections(library: Library, catalog: Catalog, entry: Entry, back: () -> Unit, file: (String) -> Unit, centre: (String) -> Unit) {
+    val p = palette
+    val links = remember(catalog, entry, library.bodyLinks[entry.link], library.showMature) { library.connections(catalog, entry) }
     val similar by produceState(emptyList<Entry>(), catalog, entry, library.showMature) {
-        value = if (entry == null) emptyList() else withContext(Dispatchers.Default) { catalog.connections.similar(entry, library.showMature) }
+        value = withContext(Dispatchers.Default) { catalog.connections.similar(entry, library.showMature) }
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(p.ground).statusBarsPadding()) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             GlyphButton(Icons.Back, "Back", p.ink, onClick = back)
             Text("Connected files", Modifier.padding(start = 6.dp), color = p.ink, style = Type.section)
         }
-        if (entry == null) { Message("Not in the catalogue", "This file may have been removed from the wiki."); return@Column }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
             item(key = "title") {
                 Column(Modifier.padding(horizontal = 20.dp)) {

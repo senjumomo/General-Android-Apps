@@ -45,4 +45,4 @@ Paints the real sky above a place. The sun, moon, stars and twilight colours are
 
 `BLACKFILE_DATA=<folder>` and `BLACKFILE_LIVE=1` also run Blackfile's readers over real API files and the live sites.
 
-Fonts: Fraunces, Manrope, Barlow, IBM Plex Serif and IBM Plex Mono, SIL Open Font License.
+Fonts: Fraunces, Manrope, Barlow, Big Shoulders, IBM Plex Serif and IBM Plex Mono, SIL Open Font License.

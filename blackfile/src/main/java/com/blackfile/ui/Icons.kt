@@ -37,6 +37,7 @@ object Icons {
     val Saved = icon("saved", MARK, fill = MARK)
     val Settings = icon("settings", "M4,8 H11 M17,8 H20 M4,16 H7 M13,16 H20 M14,5.4 A2.6,2.6 0 1 0 14,10.6 A2.6,2.6 0 1 0 14,5.4 M10,13.4 A2.6,2.6 0 1 0 10,18.6 A2.6,2.6 0 1 0 10,13.4")
     val Back = icon("back", "M20,12 H4.5 M11,5.5 L4.5,12 L11,18.5")
+    val Next = icon("next", "M4,12 H19.5 M13,5.5 L19.5,12 L13,18.5", width = 2.2f)
     val Close = icon("close", "M6,6 L18,18 M18,6 L6,18")
     val Filter = icon("filter", "M4,7 H20 M7,12 H17 M10,17 H14")
     val Share = icon("share", "M12,15 V4 M8,7.5 L12,3.8 L16,7.5 M5,12.5 V18.5 A1.5,1.5 0 0 0 6.5,20 H17.5 A1.5,1.5 0 0 0 19,18.5 V12.5")
@@ -55,7 +56,7 @@ object Icons {
 fun symbol(kind: Kind): ImageVector = symbols.getValue(kind)
 
 private val symbols: Map<Kind, ImageVector> by lazy {
-    fun s(kind: Kind, path: String) = kind to icon(kind.label, path, width = 1.15f)
+    fun s(kind: Kind, path: String) = kind to icon(kind.label, path, width = 1.7f)
     mapOf(
         s(Kind.Humanoid, "M12,3 A3.6,4.1 0 1 0 12,11.2 A3.6,4.1 0 1 0 12,3 M4.5,21 V19 C4.5,15.6 7.6,14 12,14 C16.4,14 19.5,15.6 19.5,19 V21"),
         s(Kind.Creature, "M12,12.2 C9.2,12.2 6.4,15.6 6.4,18 C6.4,19.7 7.7,20.6 9.2,20.6 C10.4,20.6 11,20 12,20 C13,20 13.6,20.6 14.8,20.6 C16.3,20.6 17.6,19.7 17.6,18 C17.6,15.6 14.8,12.2 12,12.2 Z M4.6,9.6 A1.7,2.2 0 1 0 4.6,14 A1.7,2.2 0 1 0 4.6,9.6 M9,3.8 A1.8,2.6 0 1 0 9,9 A1.8,2.6 0 1 0 9,3.8 M15,3.8 A1.8,2.6 0 1 0 15,9 A1.8,2.6 0 1 0 15,3.8 M19.4,9.6 A1.7,2.2 0 1 0 19.4,14 A1.7,2.2 0 1 0 19.4,9.6"),

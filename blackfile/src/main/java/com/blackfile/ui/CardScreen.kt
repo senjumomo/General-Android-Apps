@@ -1,5 +1,7 @@
 package com.blackfile.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.CompositionLocalProvider
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -103,7 +104,9 @@ fun CardScreen(library: Library, catalog: Catalog, link: String, deck: () -> Lis
     LaunchedEffect(pager.settledPage) { current = cards[pager.settledPage].link }
 
     HorizontalPager(pager, Modifier.fillMaxSize().background(palette.ground), beyondViewportPageCount = 1, key = { cards[it].link }) { i ->
-        CardPage(library, catalog, cards[i], pager.settledPage == i, back, { part(cards[i].link, it) }) { links(cards[i].link) }
+        Within(cards[i]) {
+            CardPage(library, catalog, cards[i], pager.settledPage == i, { pager.currentPage - i + pager.currentPageOffsetFraction }, back, { part(cards[i].link, it) }) { links(cards[i].link) }
+        }
     }
 }
 
@@ -114,7 +117,7 @@ fun MissingFile(back: () -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadd
 }
 
 @Composable
-private fun CardPage(library: Library, catalog: Catalog, entry: Entry, active: Boolean, back: () -> Unit, part: (Part) -> Unit, links: () -> Unit) {
+private fun CardPage(library: Library, catalog: Catalog, entry: Entry, active: Boolean, drift: () -> Float, back: () -> Unit, part: (Part) -> Unit, links: () -> Unit) {
     val p = palette
     val locked = library.isLocked(entry)
     val written = entry.link in library.briefs
@@ -146,7 +149,7 @@ private fun CardPage(library: Library, catalog: Catalog, entry: Entry, active: B
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val scroll = rememberScrollState()
             CardFace(
-                entry, brief, maxHeight, Modifier.fillMaxWidth().verticalScroll(scroll), least = 260.dp, above = 64.dp, hidden = locked, onPicture = { viewing = entry.cover },
+                entry, brief, maxHeight, Modifier.fillMaxWidth().verticalScroll(scroll), least = 280.dp, above = 64.dp, hidden = locked, drift = drift, onPicture = { viewing = entry.cover },
                 words = when {
                     locked -> {
                         {
@@ -177,6 +180,7 @@ private fun CardPage(library: Library, catalog: Catalog, entry: Entry, active: B
             )
             val scrolled = scroll.value > 420
             val tint = if (scrolled) p.ink else OnPhoto
+            if (active) PastPicture(scrolled)
             Row(Modifier.fillMaxWidth().background(if (scrolled) p.ground else Color.Transparent).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlyphButton(Icons.Back, "Back", tint, onClick = back)
                 Text(if (scrolled) entry.id else "", Modifier.weight(1f).padding(start = 4.dp), color = tint, style = Type.section, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -186,13 +190,14 @@ private fun CardPage(library: Library, catalog: Catalog, entry: Entry, active: B
         if (!locked) Column(Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
             val logs = done?.facts?.incidents?.size
             Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-                PartButton(Icons.Lock, "How it's contained", Modifier.weight(1f)) { part(Part.Contained) }
+                PartButton(Icons.Lock, "Containment", Modifier.weight(1f)) { part(Part.Contained) }
                 PartButton(Icons.Alert, if (logs == 0) "No incidents" else "Incidents", Modifier.weight(1f), logs?.takeIf { it > 0 }, logs != 0) { part(Part.Incidents) }
+                PartButton(Icons.Links, if (connected == 0) "Similar files" else "Connections", Modifier.weight(1f), connected?.takeIf { it > 0 }, onClick = links)
             }
-            Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-                PartButton(Icons.Links, if (connected == 0) "Similar files" else "Connected files", Modifier.weight(1f), connected?.takeIf { it > 0 }, onClick = links)
-                PartButton(Icons.Page, "Full article", Modifier.weight(1f)) { part(Part.Article) }
-            }
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(CardShape).background(p.of(entry.objectClass)).clickable(role = Role.Button) { part(Part.Article) }.padding(12.dp),
+                Alignment.Center,
+            ) { Text("Read the full article", color = OnClass, style = Type.label.copy(fontWeight = FontWeight.SemiBold)) }
         }
     }
     viewing?.let { url ->
@@ -216,13 +221,18 @@ fun ShareAndSave(library: Library, entry: Entry, tint: Color) {
 @Composable
 private fun PartButton(icon: ImageVector, label: String, modifier: Modifier, count: Int? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val p = palette
-    Row(
-        modifier.fillMaxHeight().heightIn(min = 54.dp).clip(CardShape).background(p.raised).clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier.fillMaxHeight().heightIn(min = 64.dp).clip(CardShape).background(p.raised).clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        Arrangement.SpaceBetween,
     ) {
-        Glyph(icon, p.dim, size = 20.dp)
-        Spacer(Modifier.size(10.dp))
-        Text(label, Modifier.weight(1f), color = if (enabled) p.ink else p.dim, style = Type.label.copy(fontSize = Type.small.fontSize * 1.08f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (count != null) Text(count.grouped(), Modifier.padding(start = 6.dp), color = p.dim, style = Type.small)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Glyph(icon, if (enabled) p.ink else p.dim, size = 20.dp)
+            if (count != null) Text(count.grouped(), color = p.ink, style = Type.small)
+        }
+        Text(label, Modifier.padding(top = 5.dp), color = if (enabled) p.ink else p.dim, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** Steeps everything inside in the file's class colour. */
+@Composable
+fun Within(entry: Entry, content: @Composable () -> Unit) = CompositionLocalProvider(LocalPalette provides palette.within(entry.objectClass), content = content)

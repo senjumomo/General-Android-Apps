@@ -93,12 +93,18 @@ class ScreenshotTest {
 
     private fun waitFor(text: String) = compose.waitUntil(8000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
-    @Test fun home() { show(Samples.library()); waitFor("What it does"); shoot("01_home") }
+    @Test fun home() { show(Samples.library()); waitFor("wheat field"); shoot("01_home") }
 
     @Test fun homeClasses() {
-        show(Samples.library()); waitFor("What it does")
+        show(Samples.library()); waitFor("wheat field")
         compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Series"))
         shoot("02_home_classes")
+    }
+
+    @Test fun homeOnPaper() {
+        show(Samples.library().also { it.choose(Look.Paper) }); waitFor("wheat field"); shoot("20_home_paper")
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Series"))
+        shoot("21_home_paper_classes")
     }
 
     @Test fun browse() { show(Samples.library(), Screen.Browse, query = Query(sort = Sort.Rating)); waitFor("Loud Snow"); shoot("03_browse") }
@@ -138,10 +144,10 @@ class ScreenshotTest {
     @Test fun adultCardIsClosed() {
         val library = Samples.library()
         show(library, Screen.File("scp-90009")); waitFor("Marked as adult")
-        compose.onAllNodesWithText("Full article").filter(isDisplayedOnScreen()).assertCountEquals(0)
+        compose.onAllNodesWithText("Read the full article").filter(isDisplayedOnScreen()).assertCountEquals(0)
         compose.onNodeWithText("Open it").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("Full article").filter(isDisplayedOnScreen()).assertCountEquals(1)
+        compose.onAllNodesWithText("Read the full article").filter(isDisplayedOnScreen()).assertCountEquals(1)
     }
 
     /** Swipe on, open a part, come back: still on the card that was swiped to. */
@@ -150,7 +156,7 @@ class ScreenshotTest {
         show(library, Screen.File("scp-90001", Deck.Number)); waitFor("two hundred")
         compose.onRoot().performTouchInput { swipeLeft() }
         waitFor("Seventeen umbrellas"); compose.waitForIdle()
-        compose.onAllNodesWithText("How it's contained").filterToOne(isDisplayedOnScreen()).performClick()
+        compose.onAllNodesWithText("Containment").filterToOne(isDisplayedOnScreen()).performClick()
         waitFor("SCP-90002, Seventeen")
         compose.onNodeWithContentDescription("Back").performClick()
         waitFor("Seventeen umbrellas"); compose.waitForIdle()
@@ -166,7 +172,7 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = "w360dp-h640dp-xxhdpi") fun smallPhone() { show(Samples.library(), Screen.File("scp-90001")); waitFor("two hundred"); shoot("18_small_phone") }
 
-    @Test @Config(qualifiers = "w360dp-h640dp-xxhdpi") fun smallPhoneHome() { show(Samples.library()); waitFor("What it does"); shoot("19_small_phone_home") }
+    @Test @Config(qualifiers = "w360dp-h640dp-xxhdpi") fun smallPhoneHome() { show(Samples.library()); waitFor("wheat field"); shoot("19_small_phone_home") }
 
     @Test fun settings() { show(Samples.library(), Screen.Settings); waitFor("Catalogue"); shoot("09_settings") }
 

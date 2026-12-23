@@ -1,5 +1,16 @@
 package com.blackfile.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -88,6 +99,7 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
     var focusSearch by rememberSaveable { mutableStateOf(false) }
     val states = rememberSaveableStateHolder()
     val p = palette
+    val past = remember { mutableStateMapOf<String, Boolean>() }
 
     fun open(link: String, deck: Deck = Deck.Number, seed: Long = 0) { stack = stack + Screen.File(link, deck, seed) }
     fun near(link: String) = open(link)
@@ -120,7 +132,8 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
             label = "screen",
         ) { shown ->
             val screen = shown.last()
-            states.SaveableStateProvider("${shown.size}/${encode(screen)}") {
+            val key = "${shown.size}/${encode(screen)}"
+            CompositionLocalProvider(LocalPast provides { v -> past[key] = v }) { states.SaveableStateProvider(key) {
                 when (screen) {
                     Screen.Home -> HomeScreen(library, catalog, { link, deck, seed -> open(link, deck, seed) }, ::browse) { stack = stack + Screen.Settings }
                     Screen.Browse -> BrowseScreen(library, catalog, query, { query = it }, focusSearch, { focusSearch = false }) { open(it, Deck.Found) }
@@ -135,11 +148,12 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
                         browse(Query(tag = it, sort = Sort.Rating))
                     }
                 }
-            }
+            } }
         }
         val current = stack.last()
+        val overPicture = (current == Screen.Home || current is Screen.File || current is Screen.Detail && current.part == Part.Article) && past["${stack.size}/${encode(current)}"] != true
+        StatusIcons(light = p.dark || overPicture)
         if (!current.deep && current != Screen.Settings) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
             Row(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding(), Arrangement.SpaceEvenly) {
                 Tab("Files", Icons.Files, current == Screen.Home) { tab(Screen.Home) }
                 Tab("Browse", Icons.Search, current == Screen.Browse) { tab(Screen.Browse) }
@@ -157,10 +171,28 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
 private fun androidx.compose.foundation.layout.RowScope.Tab(label: String, icon: ImageVector, on: Boolean, onClick: () -> Unit) {
     val c = if (on) palette.ink else palette.dim
     Column(
-        Modifier.weight(1f).selectable(on, role = Role.Tab, onClick = onClick).padding(top = 10.dp, bottom = 8.dp),
+        Modifier.weight(1f).selectable(on, role = Role.Tab, onClick = onClick).padding(top = 8.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Glyph(icon, c)
+        Box(Modifier.size(58.dp, 30.dp).clip(CircleShape).background(if (on) palette.ink else Color.Transparent), Alignment.Center) { Glyph(icon, if (on) palette.ground else c, size = 22.dp) }
         Text(label, Modifier.padding(top = 3.dp), color = c, style = Type.small)
+    }
+}
+
+/** Screens that open on a picture say here when it has scrolled out from under the status bar. */
+val LocalPast = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
+
+@Composable
+fun PastPicture(past: Boolean) {
+    val tell = LocalPast.current
+    LaunchedEffect(past) { tell(past) }
+}
+
+@Composable
+private fun StatusIcons(light: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(light) {
+        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !light
     }
 }

@@ -1,7 +1,17 @@
 package com.blackfile.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,96 +60,110 @@ fun HomeScreen(library: Library, catalog: Catalog, open: (String, Deck, Long) ->
     val drawn = remember(catalog, mature) { catalog.illustrated(mature).take(20) }
     val recent = library.recent.mapNotNull(catalog::byLink)
 
-    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
-    // What is left under the title and the search box, with a sliver of the next section showing.
-    val room = (maxHeight - 188.dp).coerceIn(500.dp, 720.dp)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Blackfile", color = p.ink, style = Type.screen)
-                GlyphButton(Icons.Settings, "Settings", p.ink, onClick = settings)
+    val list = rememberLazyListState()
+    val density = LocalDensity.current
+    val past by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 380.dp.toPx() } } }
+    PastPicture(past)
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The top of the next section shows below the hero, so it is plain that the page goes on.
+        val hero = (maxHeight - 76.dp).coerceIn(480.dp, 760.dp)
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 32.dp)) {
+            item {
+                Box {
+                    if (deck.isNotEmpty()) TodaysDeck(library, deck, hero) { open(it.link, Deck.Today, day) }
+                    val tint = if (deck.isEmpty()) p.ink else OnPhoto
+                    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Blackfile", Modifier.weight(1f), color = tint, style = Type.section)
+                        GlyphButton(Icons.Search, "Search ${files(catalog.entries.size)}", tint) { browse(Query(), true) }
+                        GlyphButton(Icons.Settings, "Settings", tint, onClick = settings)
+                    }
+                }
+            }
+            if (recent.isNotEmpty()) {
+                item { Section("Recently opened") }
+                item { Cards(recent, 136, 176) { open(it, Deck.Recent, 0) } }
+            }
+            item { Section("Top rated", action = "See all") { browse(Query(sort = Sort.Rating), false) } }
+            item { Cards(top, 176, 248) { open(it, Deck.Top, 0) } }
+            item { Section("By class") }
+            item { Classes(catalog) { browse(Query(classes = setOf(it), sort = Sort.Rating), false) } }
+            if (drawn.isNotEmpty()) {
+                item { Section("Illustrated", action = "See all") { browse(Query(tag = "illustrated", sort = Sort.Rating), false) } }
+                item { Cards(drawn, 248, 248) { open(it, Deck.Drawn, 0) } }
+            }
+            item { Section("Series") }
+            items(catalog.series.chunked(2)) { pair ->
+                Pair(pair) { s, m -> SeriesTile(s, m) { browse(Query(series = s.key), false) } }
             }
         }
-        item {
-            Row(
-                Modifier.padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth().clip(CardShape).background(p.raised)
-                    .clickable(role = Role.Button) { browse(Query(), true) }.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Glyph(Icons.Search, p.dim, size = 20.dp)
-                Text("Search ${files(catalog.entries.size)}", Modifier.padding(start = 12.dp), color = p.dim, style = Type.label)
-            }
-        }
-        if (deck.isNotEmpty()) item { TodaysDeck(library, deck, room) { open(it.link, Deck.Today, day) } }
-        if (recent.isNotEmpty()) {
-            item { Section("Recently opened") }
-            item { Cards(recent, 132, 172) { open(it, Deck.Recent, 0) } }
-        }
-        item { Section("Top rated", action = "See all") { browse(Query(sort = Sort.Rating), false) } }
-        item { Cards(top, 168, 224) { open(it, Deck.Top, 0) } }
-        item { Section("By class") }
-        item { Classes(catalog) { browse(Query(classes = setOf(it), sort = Sort.Rating), false) } }
-        if (drawn.isNotEmpty()) {
-            item { Section("Illustrated", action = "See all") { browse(Query(tag = "illustrated", sort = Sort.Rating), false) } }
-            item { Cards(drawn, 220, 220) { open(it, Deck.Drawn, 0) } }
-        }
-        item { Section("Series") }
-        items(catalog.series, key = { it.key }) { s -> SeriesRow(s) { browse(Query(series = s.key), false) } }
-    }
+        if (past) Box(Modifier.fillMaxWidth().background(p.ground).statusBarsPadding())
     }
 }
 
-/** The day's cards, one at a time, with the edges of the ones either side showing. */
+/** The day's files, one filling the screen at a time. */
 @Composable
 private fun TodaysDeck(library: Library, deck: List<Entry>, height: Dp, open: (Entry) -> Unit) {
     val pager = rememberPagerState { deck.size }
-    HorizontalPager(
-        pager, contentPadding = PaddingValues(horizontal = 20.dp), pageSpacing = 10.dp, beyondViewportPageCount = 1,
-        verticalAlignment = Alignment.Top, key = { deck[it].link },
-    ) { i ->
+    HorizontalPager(pager, beyondViewportPageCount = 1, key = { deck[it].link }) { i ->
         val e = deck[i]
-        CardFace(
-            e, library.brief(e, null), height,
-            Modifier.height(height).clip(CardShape).background(palette.raised).clickable(onClickLabel = "Open the file", role = Role.Button) { open(e) },
-            least = 150.dp,
-        )
+        val brief = library.brief(e, null)
+        CoverWithTitle(
+            e, brief.kind, Modifier.fillMaxWidth().height(height).clickable(onClickLabel = "Open the file", role = Role.Button) { open(e) },
+            above = 72.dp, below = 300.dp, floor = LocalDark.ground.takeIf { palette.dark } ?: floorOf(e),
+            most = (height * 0.2f).coerceIn(88.dp, 128.dp), drift = { pager.currentPage - i + pager.currentPageOffsetFraction },
+        ) {
+            if (brief.hook.isNotEmpty()) Text(brief.hook, Modifier.padding(top = 8.dp), color = OnPhoto.copy(alpha = 0.86f), style = Type.label.copy(fontSize = 17.sp, lineHeight = 24.sp), maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 18.dp, bottom = if (palette.dark) 6.dp else 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Open the file", color = LocalDark.of(e.objectClass), style = Type.label.copy(fontWeight = FontWeight.SemiBold))
+                Glyph(Icons.Next, LocalDark.of(e.objectClass), Modifier.padding(start = 6.dp), 18.dp)
+            }
+        }
     }
 }
 
 @Composable
 private fun Cards(list: List<Entry>, w: Int, h: Int, open: (String) -> Unit) =
-    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(list, key = { it.link }) { e -> FileCard(e, width = w.dp, height = h.dp) { open(e.link) } }
     }
 
-/** One bar per class, sized by how many files carry it. */
+/** A solid block of each class colour, cut with the same rings as the plates. */
 @Composable
 private fun Classes(catalog: Catalog, pick: (ObjectClass) -> Unit) {
-    val p = palette
     val shown = ObjectClass.browsable.mapNotNull { c -> catalog.classCounts[c]?.let { c to it } }
-    val most = shown.maxOfOrNull { it.second } ?: 1
-    Column(Modifier.padding(horizontal = 12.dp)) {
-        for ((c, n) in shown) {
-            Column(Modifier.fillMaxWidth().clip(CardShape).clickable(role = Role.Button) { pick(c) }.padding(horizontal = 8.dp, vertical = 9.dp)) {
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text(c.label, color = p.ink, style = Type.label)
-                    Text(n.grouped(), color = p.dim, style = Type.label)
-                }
-                Box(Modifier.padding(top = 7.dp).fillMaxWidth((n.toFloat() / most).coerceAtLeast(0.012f)).height(5.dp).background(p.of(c)))
+    Column {
+        for (pair in shown.chunked(2)) Pair(pair) { (c, n), m ->
+            val color = palette.of(c)
+            val outline = remember(c) { Outline(c.name) }
+            Column(
+                m.height(92.dp).clip(CardShape).background(color).drawBehind {
+                    val at = Offset(size.width * 0.96f, size.height * 0.92f)
+                    for (i in 3 downTo 1) drawPath(outline.ring(at, size.height * 0.3f * i, i), lerp(color, Color.Black, 0.30f - 0.065f * i))
+                }.clickable(role = Role.Button) { pick(c) }.padding(horizontal = 14.dp, vertical = 11.dp),
+                Arrangement.SpaceBetween,
+            ) {
+                Text(c.label, color = OnClass, style = Type.section, maxLines = 1)
+                Text(files(n), color = OnClass, style = Type.small)
             }
         }
     }
 }
 
+/** Two things side by side, or one keeping to its half. */
 @Composable
-private fun SeriesRow(s: SeriesInfo, onClick: () -> Unit) {
+private fun <T> Pair(pair: List<T>, tile: @Composable (T, Modifier) -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
+        pair.forEach { tile(it, Modifier.weight(1f)) }
+        if (pair.size == 1) Spacer(Modifier.weight(1f))
+    }
+
+@Composable
+private fun SeriesTile(s: SeriesInfo, modifier: Modifier, onClick: () -> Unit) {
     val p = palette
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 13.dp),
-        Arrangement.SpaceBetween, Alignment.CenterVertically,
-    ) {
-        Text(s.label, color = p.ink, style = Type.label)
-        Text(s.range ?: s.count.grouped(), color = p.dim, style = Type.label)
+    Column(modifier.clip(CardShape).background(p.raised).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(s.label, color = p.ink, style = Type.rowNumber, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(s.range ?: files(s.count), Modifier.padding(top = 3.dp), color = p.dim, style = Type.small, maxLines = 1)
     }
 }
 
@@ -148,7 +172,7 @@ private fun SeriesRow(s: SeriesInfo, onClick: () -> Unit) {
 fun SetupScreen(library: Library) {
     val p = palette
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(28.dp), Arrangement.Center) {
-        Text("Blackfile", color = p.ink, style = Type.number)
+        Text("Blackfile", color = p.ink, style = Type.screen.copy(fontSize = 84.sp, lineHeight = 84.sp))
         Spacer(Modifier.height(14.dp))
         when (val s = library.sync) {
             is Sync.Failed -> {

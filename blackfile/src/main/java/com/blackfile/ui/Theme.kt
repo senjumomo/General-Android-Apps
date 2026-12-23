@@ -1,5 +1,6 @@
 package com.blackfile.ui
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -19,7 +20,8 @@ import com.blackfile.R
 import com.blackfile.data.Look
 import com.blackfile.data.ObjectClass
 
-val Condensed = FontFamily(Font(R.font.barlow_condensed_500, FontWeight.Medium), Font(R.font.barlow_condensed_600, FontWeight.SemiBold))
+/** For numbers and headings only: tall, heavy and close-set, like the stencilling on a crate. */
+val Display = FontFamily(Font(R.font.big_shoulders_800, FontWeight.ExtraBold))
 val Barlow = FontFamily(Font(R.font.barlow_400, FontWeight.Normal), Font(R.font.barlow_500, FontWeight.Medium), Font(R.font.barlow_600, FontWeight.SemiBold))
 val Serif = FontFamily(
     Font(R.font.plex_serif_400, FontWeight.Normal),
@@ -29,20 +31,20 @@ val Serif = FontFamily(
 )
 val Mono = FontFamily(Font(R.font.plex_mono_400))
 
-/** The interface is ink and paper; the only colour comes from an object's class. */
+/** The interface is ink on black or white. All colour comes from an object's class, and inside a file it takes over: see [within]. */
 @Immutable
 data class Palette(val dark: Boolean, val ground: Color, val raised: Color, val line: Color, val ink: Color, val dim: Color) {
     fun of(c: ObjectClass): Color = if (dark) when (c) {
-        ObjectClass.Safe -> Color(0xFF74C08F)
-        ObjectClass.Euclid -> Color(0xFFE8B84A)
-        ObjectClass.Keter -> Color(0xFFE5604C)
-        ObjectClass.Thaumiel -> Color(0xFF8FBDEB)
-        ObjectClass.Apollyon -> Color(0xFFD9558A)
-        ObjectClass.Archon -> Color(0xFFA592E6)
-        ObjectClass.Esoteric -> Color(0xFF4DB9B4)
-        ObjectClass.Pending -> Color(0xFFC79B78)
-        ObjectClass.Neutralized -> Color(0xFF94A09A)
-        else -> Color(0xFFA9ABA3)
+        ObjectClass.Safe -> Color(0xFF4FCF82)
+        ObjectClass.Euclid -> Color(0xFFFFB92E)
+        ObjectClass.Keter -> Color(0xFFFF5340)
+        ObjectClass.Thaumiel -> Color(0xFF6CB0FF)
+        ObjectClass.Apollyon -> Color(0xFFF4478F)
+        ObjectClass.Archon -> Color(0xFF9C80FF)
+        ObjectClass.Esoteric -> Color(0xFF27C9C0)
+        ObjectClass.Pending -> Color(0xFFDE9660)
+        ObjectClass.Neutralized -> Color(0xFF9BA8A2)
+        else -> Color(0xFFB3B6AE)
     } else when (c) {
         ObjectClass.Safe -> Color(0xFF2B7A4B)
         ObjectClass.Euclid -> Color(0xFF8F6400)
@@ -55,26 +57,34 @@ data class Palette(val dark: Boolean, val ground: Color, val raised: Color, val 
         ObjectClass.Neutralized -> Color(0xFF59645E)
         else -> Color(0xFF62645D)
     }
+
+    /** The same palette steeped in a class colour, for everything inside one file. */
+    fun within(c: ObjectClass): Palette = of(c).let { k ->
+        if (dark) copy(ground = lerp(Color(0xFF090A0A), k, 0.09f), raised = lerp(Color(0xFF101212), k, 0.19f), line = lerp(Color(0xFF1B1E1D), k, 0.27f), dim = lerp(Color(0xFFA3A8A5), k, 0.22f))
+        else copy(ground = lerp(Color.White, k, 0.09f), raised = lerp(Color.White, k, 0.19f), line = lerp(Color.White, k, 0.32f), dim = lerp(Color(0xFF50544F), k, 0.25f))
+    }
 }
 
-private val DarkPalette = Palette(true, Color(0xFF0F1211), Color(0xFF1A1E1C), Color(0xFF2C322F), Color(0xFFE9E5DA), Color(0xFF979D96))
-private val PaperPalette = Palette(false, Color(0xFFF3F1EA), Color(0xFFE7E4DA), Color(0xFFCFCBBE), Color(0xFF1B1E1C), Color(0xFF62665F))
+val DarkPalette = Palette(true, Color(0xFF0B0C0C), Color(0xFF191B1B), Color(0xFF2B2E2E), Color(0xFFF3F4F2), Color(0xFF9A9F9D))
+private val PaperPalette = Palette(false, Color(0xFFF6F7F6), Color(0xFFE7E9E8), Color(0xFFCDD1CF), Color(0xFF131515), Color(0xFF5C615F))
 
 val LocalPalette = staticCompositionLocalOf { DarkPalette }
 val palette: Palette @Composable get() = LocalPalette.current
 
 /** Text over photographs is always light, whichever theme is on. */
-val OnPhoto = Color(0xFFF4F1E8)
+val OnPhoto = Color(0xFFF7F8F6)
+
+/** Text on a block of solid class colour. */
+val OnClass: Color @Composable get() = if (palette.dark) Color(0xFF0B0C0C) else Color.White
 
 object Type {
-    val number = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.SemiBold, fontSize = 76.sp, lineHeight = 70.sp, letterSpacing = (-0.01).em)
-    val screen = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 42.sp)
-    val section = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.SemiBold, fontSize = 25.sp, lineHeight = 28.sp)
-    val cardNumber = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 30.sp)
+    val screen = TextStyle(fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 46.sp, lineHeight = 46.sp)
+    val section = TextStyle(fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 29.sp, lineHeight = 31.sp)
+    val rowNumber = TextStyle(fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 27.sp, lineHeight = 27.sp)
     val title = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 28.sp)
     val label = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp)
     val small = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, lineHeight = 18.sp)
-    val hook = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Normal, fontSize = 19.sp, lineHeight = 27.sp)
+    val hook = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 20.sp, lineHeight = 27.sp)
     val body = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Normal, fontSize = 16.5.sp, lineHeight = 27.sp)
 }
 

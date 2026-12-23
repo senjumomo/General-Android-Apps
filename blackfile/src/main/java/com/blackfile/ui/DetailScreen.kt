@@ -1,5 +1,6 @@
 package com.blackfile.ui
 
+import androidx.compose.foundation.layout.Spacer
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
@@ -61,15 +62,21 @@ import java.time.format.FormatStyle
 /** The rest of a file, one part to a screen. */
 enum class Part(val title: String) { Contained("How it's contained"), Incidents("Incidents and logs"), Article("Full article") }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun DetailScreen(
     library: Library, catalog: Catalog, link: String, part: Part, back: () -> Unit, open: (String) -> Unit, full: () -> Unit, browseTag: (String) -> Unit,
 ) {
+    val entry = catalog.byLink(link)
+    if (entry == null) MissingFile(back) else Within(entry) { Details(library, catalog, entry, part, back, open, full, browseTag) }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun Details(
+    library: Library, catalog: Catalog, entry: Entry, part: Part, back: () -> Unit, open: (String) -> Unit, full: () -> Unit, browseTag: (String) -> Unit,
+) {
     val p = palette
     val context = LocalContext.current
-    val entry = catalog.byLink(link)
-    if (entry == null) { MissingFile(back); return }
 
     var attempt by remember { mutableIntStateOf(0) }
     var load by remember { mutableStateOf<Load>(Load.Busy) }
@@ -129,7 +136,7 @@ fun DetailScreen(
     Box(Modifier.fillMaxSize().background(p.ground)) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 40.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
             if (part == Part.Article) {
-                item(key = "hero") { CoverWithTitle(entry, library.kind(entry), Modifier.fillMaxWidth().height(330.dp), above = 64.dp) { entry.cover?.let { viewing = it } } }
+                item(key = "hero") { CoverWithTitle(entry, library.kind(entry), Modifier.fillMaxWidth().height(400.dp), above = 64.dp, onPicture = { entry.cover?.let { viewing = it } }) { Spacer(Modifier.height(if (p.dark) 0.dp else 16.dp)) } }
                 item(key = "facts") { About(entry, facts) }
                 if (pictures.size > 1 && article != null) item(key = "strip") { PictureStrip(pictures) { viewing = it } }
             } else item(key = "title") {
@@ -187,6 +194,7 @@ fun DetailScreen(
             if (load is Load.Done || part == Part.Article) item(key = "source") { Box(Modifier.padding(top = 24.dp)) { Source(entry, { attempt++ }) { web(it) } } }
         }
 
+        PastPicture(pastHero)
         val barColor by animateColorAsState(if (pastHero) p.ground else Color.Transparent, label = "bar")
         val tint = if (pastHero) p.ink else OnPhoto
         val scrolled = part == Part.Article && pastHero || part != Part.Article && list.firstVisibleItemIndex > 0
