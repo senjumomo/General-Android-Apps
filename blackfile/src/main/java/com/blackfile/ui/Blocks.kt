@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -101,12 +102,13 @@ private fun styled(runs: List<TextRun>, reader: Reader, linkLine: Color): Annota
 }
 
 @Composable
-fun RichText(runs: List<TextRun>, reader: Reader, modifier: Modifier = Modifier, style: TextStyle = Type.body, align: Align = Align.Start) {
+fun RichText(runs: List<TextRun>, reader: Reader, modifier: Modifier = Modifier, style: TextStyle = Type.body, align: Align = Align.Start, maxLines: Int = Int.MAX_VALUE, onCut: ((Boolean) -> Unit)? = null) {
     val p = palette
     val text = remember(runs, p, reader.scale) { styled(runs, reader, p.dim) }
     Text(
         text, modifier.fillMaxWidth(), color = p.ink,
         style = style.copy(fontSize = style.fontSize * reader.scale, lineHeight = style.lineHeight * reader.scale),
+        maxLines = maxLines, overflow = TextOverflow.Ellipsis, onTextLayout = { onCut?.invoke(it.hasVisualOverflow) },
         textAlign = when (align) { Align.Start -> TextAlign.Start; Align.Center -> TextAlign.Center; Align.End -> TextAlign.End },
     )
 }

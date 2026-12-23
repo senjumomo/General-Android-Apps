@@ -44,16 +44,21 @@ sealed interface Screen {
     data object Saved : Screen
     data object Settings : Screen
     data class File(val link: String) : Screen
+    data class Links(val link: String) : Screen
 }
+
+/** Screens reached by following something, rather than by a tab. */
+private val Screen.deep get() = this is Screen.File || this is Screen.Links
 
 private fun encode(s: Screen) = when (s) {
     Screen.Home -> "home"; Screen.Browse -> "browse"; Screen.Saved -> "saved"; Screen.Settings -> "settings"
     is Screen.File -> "file/${s.link}"
+    is Screen.Links -> "links/${s.link}"
 }
 
 private fun decode(s: String): Screen = when (s) {
     "home" -> Screen.Home; "browse" -> Screen.Browse; "saved" -> Screen.Saved; "settings" -> Screen.Settings
-    else -> Screen.File(s.removePrefix("file/"))
+    else -> if (s.startsWith("links/")) Screen.Links(s.removePrefix("links/")) else Screen.File(s.removePrefix("file/"))
 }
 
 private val stackSaver = listSaver<List<Screen>, String>({ it.map(::encode) }, { it.map(::decode) })
@@ -91,8 +96,8 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
             stack,
             Modifier.weight(1f),
             transitionSpec = {
-                val deeper = targetState.last() is Screen.File && targetState.size > initialState.size
-                val shallower = initialState.last() is Screen.File && targetState.size < initialState.size
+                val deeper = targetState.last().deep && targetState.size > initialState.size
+                val shallower = initialState.last().deep && targetState.size < initialState.size
                 when {
                     deeper -> (slideInHorizontally(tween(260)) { it / 6 } + fadeIn(tween(220))) togetherWith fadeOut(tween(160))
                     shallower -> fadeIn(tween(220)) togetherWith (slideOutHorizontally(tween(220)) { it / 6 } + fadeOut(tween(160)))
@@ -109,12 +114,13 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
                     Screen.Browse -> BrowseScreen(library, catalog, query, { query = it }, focusSearch, { focusSearch = false }, ::open)
                     Screen.Saved -> SavedScreen(library, catalog, ::open)
                     Screen.Settings -> SettingsScreen(library, catalog, ::back)
-                    is Screen.File -> FileScreen(library, catalog, screen.link, ::back, ::open) { browse(Query(tag = it, sort = Sort.Rating)) }
+                    is Screen.Links -> ConnectionsScreen(library, catalog, screen.link, ::back, ::open) { stack = stack + Screen.Links(it) }
+                    is Screen.File -> FileScreen(library, catalog, screen.link, ::back, ::open, { stack = stack + Screen.Links(screen.link) }) { browse(Query(tag = it, sort = Sort.Rating)) }
                 }
             }
         }
         val current = stack.last()
-        if (current !is Screen.File && current != Screen.Settings) {
+        if (!current.deep && current != Screen.Settings) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
             Row(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding(), Arrangement.SpaceEvenly) {
                 Tab("Files", Icons.Files, current == Screen.Home) { tab(Screen.Home) }

@@ -53,7 +53,9 @@ import androidx.compose.ui.unit.dp
 import com.blackfile.data.Article
 import com.blackfile.data.Block
 import com.blackfile.data.Catalog
+import com.blackfile.data.Connections
 import com.blackfile.data.Entry
+import com.blackfile.data.Facts
 import com.blackfile.data.Library
 import com.blackfile.data.flatten
 import kotlinx.coroutines.CancellationException
@@ -69,7 +71,7 @@ private sealed interface Load {
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Unit, open: (String) -> Unit, browseTag: (String) -> Unit) {
+fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Unit, open: (String) -> Unit, map: () -> Unit, browseTag: (String) -> Unit) {
     val p = palette
     val context = LocalContext.current
     val entry = catalog.byLink(link)
@@ -94,7 +96,7 @@ fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Uni
         if (!allowed) return@LaunchedEffect
         load = Load.Busy
         load = try {
-            Load.Done(library.article(entry, fresh = attempt > 0)).also { library.opened(entry) }
+            Load.Done(library.article(entry, fresh = attempt > 0)).also { library.opened(entry); library.bodyLinks[entry.link] = Connections.linksIn(it.article) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -112,6 +114,7 @@ fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Uni
 
     val article = (load as? Load.Done)?.article
     val rows = remember(article, opened, tabs) { article?.let { flatten(it.blocks, opened.toSet(), tabs) }.orEmpty() }
+    val facts = remember(article) { article?.let(Facts::of) }
     val creditRows = remember(article, opened) {
         val credits = article?.credits.orEmpty()
         if (credits.isEmpty()) emptyList()
@@ -158,6 +161,10 @@ fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Uni
                     }
                 }
                 is Load.Done -> {
+                    if (facts != null && !facts.isEmpty) {
+                        item(key = "brief") { FactsCard(entry, facts, opened.toSet(), reader, ::toggle) }
+                        item(key = "full") { Text("Full file", Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp), color = p.ink, style = Type.section) }
+                    }
                     items(rows, key = { it.key }, contentType = { it.block::class }) { SelectionContainer { BlockRow(it, reader) } }
                     if (creditRows.isNotEmpty()) {
                         item(key = "gap") { Box(Modifier.height(28.dp)) }
@@ -167,6 +174,7 @@ fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Uni
                     }
                 }
             }
+            if (allowed) item(key = "links") { ConnectionsRow(library, catalog, entry, open, map) }
             if (entry.topics.isNotEmpty()) item(key = "topics") {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 28.dp)) {
                     Text("Filed under", Modifier.padding(bottom = 12.dp), color = p.ink, style = Type.section)

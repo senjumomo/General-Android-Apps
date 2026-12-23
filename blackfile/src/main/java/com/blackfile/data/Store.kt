@@ -12,7 +12,7 @@ class Store(private val dir: File) {
     fun saveCatalog(entries: List<Entry>) = write(catalogFile) { w ->
         w.append(FORMAT).append('\n')
         for (e in entries) {
-            listOf(e.id, e.link, e.number.toString(), e.series, e.name, e.rating.toString(), e.tags.joinToString(SEP), e.images.joinToString(SEP), e.author, e.created, e.pack, e.url)
+            listOf(e.id, e.link, e.number.toString(), e.series, e.name, e.rating.toString(), e.tags.joinToString(SEP), e.images.joinToString(SEP), e.author, e.created, e.pack, e.url, e.refs.joinToString(SEP))
                 .joinTo(w, "\t") { it.replace('\t', ' ').replace('\n', ' ') }
             w.append('\n')
         }
@@ -23,11 +23,11 @@ class Store(private val dir: File) {
         return runCatching {
             GZIPInputStream(catalogFile.inputStream()).bufferedReader().useLines { lines ->
                 val it = lines.iterator()
-                if (!it.hasNext() || it.next() != FORMAT) return null
+                if (!it.hasNext() || it.next() !in READABLE) return null
                 val out = ArrayList<Entry>(11_000)
                 for (line in it) {
                     val f = line.split('\t')
-                    out += Entry(f[0], f[1], f[2].toInt(), f[3], f[4], f[5].toInt(), list(f[6]), list(f[7]), f[8], f[9], f[10], f[11])
+                    out += Entry(f[0], f[1], f[2].toInt(), f[3], f[4], f[5].toInt(), list(f[6]), list(f[7]), f[8], f[9], f[10], f[11], list(f.getOrElse(12) { "" }))
                 }
                 out
             }
@@ -59,7 +59,9 @@ class Store(private val dir: File) {
     }
 
     private companion object {
-        const val FORMAT = "blackfile-catalog-1"
+        const val FORMAT = "blackfile-catalog-2"
+        /** Version 1 had no connections. It still opens, and [Library.start] then updates it. */
+        val READABLE = setOf("blackfile-catalog-1", FORMAT)
         const val SEP = "\u001F"
     }
 }

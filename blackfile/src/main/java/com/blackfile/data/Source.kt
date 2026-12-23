@@ -26,7 +26,7 @@ object ApiFormat {
 
     private fun readEntry(r: JsonReader, key: String, names: Map<String, String>): Entry? {
         var link = ""; var number = 0; var series = ""; var rating = 0; var author = ""; var created = ""; var pack = ""; var url = ""
-        var tags = emptyList<String>(); var images = emptyList<String>()
+        var tags = emptyList<String>(); var images = emptyList<String>(); var refs = emptyList<String>()
         r.beginObject()
         while (r.hasNext()) when (r.nextName()) {
             "link" -> link = r.string()
@@ -39,12 +39,13 @@ object ApiFormat {
             "url" -> url = r.string()
             "tags" -> tags = r.strings()
             "images" -> images = r.strings()
+            "references" -> refs = r.strings()
             else -> r.skipValue()
         }
         r.endObject()
         if (link.isEmpty()) return null
         return Entry(key, link, number, series, names[link].orEmpty(), rating, tags, ImageUrls.clean(images), author, created, pack,
-            url.ifEmpty { ArticleParser.BASE + link })
+            url.ifEmpty { ArticleParser.BASE + link }, Connections.meaningful(link, number, refs))
     }
 
     /** The files themselves are titled only by number; their names live in the wiki's series lists. */

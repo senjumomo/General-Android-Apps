@@ -42,6 +42,8 @@ data class Entry(
     /** The content file this article ships in, used for offline packs. */
     val pack: String,
     val url: String,
+    /** Page names of the files this one mentions. */
+    val refs: List<String> = emptyList(),
 ) {
     val objectClass = ObjectClass.of(tags)
     val cover: String? get() = images.firstOrNull()
@@ -71,6 +73,8 @@ class Catalog(all: List<Entry>) {
     private val byLink = entries.associateBy { it.link }
 
     fun byLink(link: String): Entry? = byLink[link.lowercase().removePrefix("adult:")]
+
+    val connections by lazy { Connections(this) }
 
     val classCounts: Map<ObjectClass, Int> by lazy { entries.groupingBy { it.objectClass }.eachCount() }
 

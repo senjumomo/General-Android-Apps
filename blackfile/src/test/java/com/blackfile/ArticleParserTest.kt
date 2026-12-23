@@ -21,7 +21,7 @@ class ArticleParserTest {
         assertEquals(Block.Image("https://scp-wiki.wdfiles.com/local--files/scp-90001/tower.jpg", "The tower at low fog, facing the wheat."), a.images.single())
 
     @Test fun keepsInlineStylesLinksAndFootnotes() {
-        val p = a.blocks.filterIsInstance<Block.Para>()[1].runs
+        val p = a.blocks.filterIsInstance<Block.Para>().first { it.runs.plain().startsWith("Special Containment") }.runs
         assertTrue(p.any { it.text == "two" && it.style.italic })
         assertTrue(p.any { it.text == "refused" && it.style.strike })
         assertEquals("https://scp-wiki.wikidot.com/scp-90003", p.single { it.style.href != null }.style.href)

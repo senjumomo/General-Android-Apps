@@ -95,10 +95,10 @@ class ScreenshotTest {
 
     @Test fun nothingFound() { show(Samples.library(), Screen.Browse, query = Query("zeppelin", setOf(ObjectClass.Keter))); waitFor("No files match"); shoot("04_no_results") }
 
-    @Test fun file() { show(Samples.library(), Screen.File("scp-90001")); waitFor("Clearance"); shoot("05_file") }
+    @Test fun file() { show(Samples.library(), Screen.File("scp-90001")); waitFor("Description"); shoot("05_file") }
 
     @Test fun fileText() {
-        show(Samples.library(), Screen.File("scp-90001")); waitFor("Clearance")
+        show(Samples.library(), Screen.File("scp-90001")); waitFor("Description")
         val list = compose.onAllNodes(hasScrollAction()).onFirst()
         list.performScrollToNode(hasText("Survey log"))
         compose.onNodeWithText("Survey log").performClick()
@@ -107,7 +107,7 @@ class ScreenshotTest {
     }
 
     @Test fun filePlateOnPaper() {
-        show(Samples.library().also { it.choose(Look.Paper) }, Screen.File("scp-90008")); waitFor("Clearance"); shoot("07_file_plate_paper")
+        show(Samples.library().also { it.choose(Look.Paper) }, Screen.File("scp-90008")); waitFor("Description"); shoot("07_file_plate_paper")
     }
 
     @Test fun fileOffline() { show(Samples.library(offline = true), Screen.File("scp-90003")); waitFor("offline"); shoot("08_file_offline") }
@@ -115,4 +115,23 @@ class ScreenshotTest {
     @Test fun settings() { show(Samples.library(), Screen.Settings); waitFor("Catalogue"); shoot("09_settings") }
 
     @Test fun firstLaunchWithoutNetwork() { show(Samples.library(filled = false)); waitFor("Try again"); shoot("10_first_launch_failed") }
+
+    @Test fun fileFacts() {
+        show(Samples.library(), Screen.File("scp-90001")); waitFor("Description")
+        val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToNode(hasText("Full file"))
+        shoot("11_quick_facts")
+    }
+
+    @Test fun fileConnections() {
+        show(Samples.library(), Screen.File("scp-90001")); waitFor("Description")
+        val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToNode(hasText("Open map"))
+        list.performScrollToNode(hasText("Filed under"))
+        shoot("12_connections")
+    }
+
+    @Test fun connectionMap() { show(Samples.library(), Screen.Links("scp-90001")); waitFor("Mention each other"); shoot("13_connection_map") }
+
+    @Test fun crowdedMap() { show(Samples.library(files = Samples.crowded), Screen.Links("scp-90001")); waitFor("top rated first"); shoot("14_crowded_map") }
 }

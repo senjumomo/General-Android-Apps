@@ -14,23 +14,27 @@ import java.nio.file.Files
 
 /** Made-up files for the tests and screenshots. None of this text comes from the wiki. */
 object Samples {
-    private fun e(n: Int, name: String, cls: String, rating: Int, tags: String = "", images: Int = 0) = Entry(
+    private fun e(n: Int, name: String, cls: String, rating: Int, tags: String = "", images: Int = 0, refs: List<Int> = emptyList()) = Entry(
         "SCP-$n", "scp-$n", n, "series-${n / 1000 + 1}", name, rating, listOf("scp", cls) + tags.split(' ').filter { it.isNotEmpty() },
         List(images) { "https://sample.test/$n-$it.jpg" }, "Test Author", "2024-03-0${n % 9 + 1}", "content_series-${n / 1000 + 1}.json", "https://scp-wiki.wikidot.com/scp-$n",
+        refs.map { "scp-$it" },
     )
 
     val entries = listOf(
-        e(90001, "The Lighthouse That Waits Inland", "euclid", 812, "building illustrated location temporal", 3),
+        e(90001, "The Lighthouse That Waits Inland", "euclid", 812, "building illustrated location temporal", 3, listOf(90003, 90004, 90006, 91010)),
         e(90002, "Seventeen Borrowed Umbrellas", "safe", 640, "artifact weather"),
-        e(90003, "A Tide With No Sea", "keter", 1204, "aquatic illustrated phenomenon", 1),
-        e(90004, "Night Bus, Route Nought", "euclid", 555, "vehicle", 1),
-        e(90005, "Minutes of the Empty Meeting", "thaumiel", 431, "document"),
+        e(90003, "A Tide With No Sea", "keter", 1204, "aquatic illustrated phenomenon", 1, listOf(90001, 90008)),
+        e(90004, "Night Bus, Route Nought", "euclid", 555, "vehicle", 1, listOf(91010)),
+        e(90005, "Minutes of the Empty Meeting", "thaumiel", 431, "document", refs = listOf(90001, 90009)),
         e(90006, "Orchard of Second Guesses", "neutralized", 388, "plant illustrated", 1),
         e(90007, "The Quiet Kiln", "esoteric-class", 296, "artifact"),
-        e(90008, "Loud Snow", "apollyon", 977, "weather"),
+        e(90008, "Loud Snow", "apollyon", 977, "weather", refs = listOf(90001)),
         e(90009, "Unlisted Test File", "safe", 12, "_adult"),
         e(91010, "Clockmaker's Remainder", "archon", 120, "temporal", 1),
     )
+
+    /** One file that twenty others mention, for the crowded map. */
+    val crowded = entries + (1..20).map { e(92000 + it * 3, "Echo Number $it", listOf("safe", "euclid", "keter", "archon", "thaumiel")[it % 5], 500 - it * 9, "echo", it % 2, listOf(90001, 92000 + (it % 20 + 1) * 3)) }
 
     val html = """
         <html><body><div id="page-content">
@@ -46,8 +50,13 @@ object Samples {
         <div class="scp-image-block block-right" style="width:300px;"><img src="http://scp-wiki.wikidot.com/local--files/scp-90001/tower.jpg" class="image"/>
           <div class="scp-image-caption"><p>The tower at low fog, facing the wheat.</p></div></div>
         <p><strong>Item #:</strong> SCP-90001</p>
-        <p><strong>Containment:</strong> The lamp is lit at dusk by <em>two</em> keepers who have never met.<sup class="footnoteref"><a class="footnoteref" href="javascript:;" id="footnoteref-1">1</a></sup> Boats are to be <span style="text-decoration: line-through;">refused</span> logged. See <a href="/scp-90003">SCP-90003</a>.</p>
+        <p><strong>Object Class:</strong> Euclid</p>
+        <p><strong>Assigned Site:</strong> Relay Station 9</p>
+        <p><strong>Special Containment Procedures:</strong> The lamp is lit at dusk by <em>two</em> keepers who have never met.<sup class="footnoteref"><a class="footnoteref" href="javascript:;" id="footnoteref-1">1</a></sup> Boats are to be <span style="text-decoration: line-through;">refused</span> logged. See <a href="/scp-90003">SCP-90003</a>.</p>
         <p><strong>Description:</strong> A lighthouse, forty metres tall, standing in farmland some two hundred kilometres from the coast. On clear nights its beam falls on water.</p>
+        <p><strong>SCP-90001-1:</strong> The water. It has never been reached on foot, though it can be heard from the gallery most nights between two and four.</p>
+        <p>The structure casts no shadow at noon and two shadows at dusk, neither of which points away from the sun. Surveyors agree on its height but not on its position.</p>
+        <p><strong>Discovery:</strong> Reported by a farmer as an obstruction.</p>
         <ul><li>The nearest road ends one field short.</li><li>The logbook is always one day ahead.</li></ul>
         <blockquote><p><strong>Keeper A:</strong> Did you hear a horn?</p><p><strong>Keeper B:</strong> I was going to ask you.</p></blockquote>
         <div class="collapsible-block"><div class="collapsible-block-folded"><a class="collapsible-block-link" href="javascript:;">+ Survey log</a></div>
@@ -66,10 +75,10 @@ object Samples {
         override fun page(link: String): String = if (offline) throw java.net.UnknownHostException() else html
     }
 
-    fun library(filled: Boolean = true, offline: Boolean = false): Library {
+    fun library(filled: Boolean = true, offline: Boolean = false, files: List<Entry> = entries): Library {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = Store(Files.createTempDirectory("blackfile").toFile())
-        if (filled) store.saveCatalog(entries)
+        if (filled) store.saveCatalog(files)
         val prefs = context.getSharedPreferences("t${System.nanoTime()}", 0)
         prefs.edit().putLong("updated", System.currentTimeMillis()).commit()
         return Library(store, FakeSource(offline), prefs, CoroutineScope(Dispatchers.Main.immediate)).also { it.start() }

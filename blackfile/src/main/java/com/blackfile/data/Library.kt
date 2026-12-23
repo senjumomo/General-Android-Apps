@@ -40,6 +40,9 @@ class Library(
     var updatedAt by mutableStateOf(prefs.getLong("updated", 0)); private set
     val packs = mutableStateMapOf<String, Pack>().apply { prefs.getStringSet("packs", null)?.forEach { put(it, Pack.Ready) } }
 
+    /** Links found in articles opened this session, by page name. */
+    val bodyLinks = mutableStateMapOf<String, List<String>>()
+
     var saved by mutableStateOf(readList("saved")); private set
     var recent by mutableStateOf(readList("recent")); private set
     var look by mutableStateOf(if (prefs.getString("look", "") == "Paper") Look.Paper else Look.Dark); private set
@@ -51,7 +54,8 @@ class Library(
             val entries = withContext(Dispatchers.IO) { store.loadCatalog() }
             if (entries != null) catalog = Catalog(entries)
             loading = false
-            if (entries == null || System.currentTimeMillis() - updatedAt > WEEK) refresh()
+            val outdated = entries != null && entries.none { it.refs.isNotEmpty() }
+            if (entries == null || outdated || System.currentTimeMillis() - updatedAt > WEEK) refresh()
         }
     }
 
@@ -129,6 +133,8 @@ class Library(
         packs.keys.filter { packs[it] !is Pack.Loading }.forEach { packs.remove(it) }
         prefs.edit().remove("packs").apply()
     }
+
+    fun connections(c: Catalog, e: Entry) = c.connections.of(e, bodyLinks[e.link].orEmpty(), showMature)
 
     fun isSaved(e: Entry) = e.link in saved
     fun toggleSaved(e: Entry) { saved = if (isSaved(e)) saved - e.link else listOf(e.link) + saved; writeList("saved", saved) }

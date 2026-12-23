@@ -8,6 +8,8 @@ An unofficial, searchable database of about 10,000 SCP files, with their picture
 
 - **Catalogue:** downloaded once (about 8 MB) and refreshed weekly. Search by number, name, tag or author; filter by class, series or files with pictures; sort by rating, date or name.
 - **Files:** each article is laid out natively, with pictures, captions, tables, tabs, collapsible sections and tappable footnotes. Links to other files open in the app.
+- **Quick facts:** description, containment, reading time and header details are lifted out of each article and shown first. Oddly formatted files go straight to the full text.
+- **Connections:** which files mention which, as a list and as a map you can move through. Links to the previous and next file in a series are not counted. Files with none show others with similar tags.
 - **Pictures:** full-screen viewer with swipe and pinch zoom. Files that have no picture get a contour plate generated from their number, in their class colour.
 - **Offline:** opened files are kept, and whole series can be downloaded as text.
 - **Reading:** dark and paper themes, text size, saved files, file of the day, random file. Files the wiki tags as adult are hidden unless turned on in settings.
