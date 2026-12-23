@@ -120,7 +120,7 @@ class ScreenshotTest {
         val library = Samples.library()
         Samples.entries.take(3).forEach(library::opened)
         show(library); waitFor("Clearance level 1")
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Recently opened"))
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Clearance level 1", substring = true))
         shoot("23_home_after_reading")
     }
 
