@@ -4,6 +4,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.CompositionLocalProvider
 import android.content.Intent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +64,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+/** How many files the home screen puts out each day. */
+const val TODAY = 7
+
 /** What the cards either side of a file are. Named rather than listed, so it can be worked out again after a restart. */
 enum class Deck { Number, Today, Top, Drawn, Found, Saved, Recent, Random }
 
@@ -64,7 +74,7 @@ fun Deck.cards(seed: Long, library: Library, catalog: Catalog, query: Query): Li
     val mature = library.showMature
     return when (this) {
         Deck.Number -> catalog.entries.filter { mature || !it.mature }
-        Deck.Today -> catalog.deck(seed, library.briefs.keys, mature)
+        Deck.Today -> catalog.deck(seed, library.briefs.keys, mature).take(TODAY)
         Deck.Top -> catalog.topRated(mature)
         Deck.Drawn -> catalog.illustrated(mature)
         Deck.Found -> catalog.search(query, mature)
@@ -216,7 +226,14 @@ fun ShareAndSave(library: Library, entry: Entry, tint: Color) {
         context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     val saved = library.isSaved(entry)
-    GlyphButton(if (saved) Icons.Saved else Icons.Save, if (saved) "Remove from saved" else "Save", tint) { library.toggleSaved(entry) }
+    val haptics = LocalHapticFeedback.current
+    val pop = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    GlyphButton(if (saved) Icons.Saved else Icons.Save, if (saved) "Remove from saved" else "Save", tint, Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
+        library.toggleSaved(entry)
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (!saved) scope.launch { pop.snapTo(0.6f); pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 500f)) }
+    }
 }
 
 @Composable

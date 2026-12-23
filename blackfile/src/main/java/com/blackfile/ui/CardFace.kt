@@ -85,7 +85,7 @@ fun CardFace(
                         )
                     }
                 }
-                Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(9.dp)) { brief.lines.forEach { (k, v) -> Line(k, v, palette.of(entry.objectClass)) } }
+                Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) { brief.lines.forEach { (k, v) -> Line(k, v, palette.of(entry.objectClass)) } }
             }
         },
         modifier,

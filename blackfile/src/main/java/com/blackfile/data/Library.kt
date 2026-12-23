@@ -59,6 +59,8 @@ class Library(
 
     var saved by mutableStateOf(readList("saved")); private set
     var recent by mutableStateOf(readList("recent")); private set
+    /** Every file ever opened. Starts from the recent list, for readers who were here before it was kept. */
+    var read by mutableStateOf((readList("read") + recent).toSet()); private set
     var look by mutableStateOf(if (prefs.getString("look", "") == "Paper") Look.Paper else Look.Dark); private set
     var textScale by mutableFloatStateOf(prefs.getFloat("text", 1f)); private set
     var showMature by mutableStateOf(prefs.getBoolean("mature", false)); private set
@@ -192,7 +194,10 @@ class Library(
 
     fun isSaved(e: Entry) = e.link in saved
     fun toggleSaved(e: Entry) { saved = if (isSaved(e)) saved - e.link else listOf(e.link) + saved; writeList("saved", saved) }
-    fun opened(e: Entry) { recent = (listOf(e.link) + (recent - e.link)).take(20); writeList("recent", recent) }
+    fun opened(e: Entry) {
+        recent = (listOf(e.link) + (recent - e.link)).take(20); writeList("recent", recent)
+        if (e.link !in read) { read = read + e.link; writeList("read", read.toList()) }
+    }
     fun choose(l: Look) { look = l; prefs.edit().putString("look", l.name).apply() }
     fun chooseTextScale(s: Float) { textScale = s; prefs.edit().putFloat("text", s).apply() }
     fun chooseMature(on: Boolean) { showMature = on; prefs.edit().putBoolean("mature", on).apply() }

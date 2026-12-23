@@ -14,7 +14,7 @@ An unofficial, searchable database of about 10,000 SCP files, with their picture
 - **Connections:** which files mention which, as a list and as a map you can move through. Links to the previous and next file in a series are not counted. Files with none show others with similar tags.
 - **Pictures:** full-screen viewer with swipe and pinch zoom. Files that have no picture get a symbol for the kind of thing they are, on contour lines generated from their number, in their class colour.
 - **Offline:** opened files are kept, and whole series can be downloaded as text.
-- **Reading:** dark and paper themes, text size, saved files, random files. Files the wiki tags as adult are hidden unless turned on in settings.
+- **Reading:** dark and paper themes, text size, saved files, random files. Seven picks a day on the home screen, and a clearance level that rises as you open files. Files the wiki tags as adult are hidden unless turned on in settings.
 
 No wiki articles or pictures are stored in this repository; the app reads them from the [SCP Data API](https://scp-data.tedivm.com/) and the [SCP Wiki](https://scp-wiki.wikidot.com/), where they are shared under CC BY-SA 3.0. The 1,000 short summaries in `briefs.txt` are original wording that describes those articles, and are offered under the same licence. Every file shows its author, credits and a link to the original. The screenshots in `blackfile/screenshots/` use made-up sample files.
 

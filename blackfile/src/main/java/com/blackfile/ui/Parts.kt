@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -201,11 +203,14 @@ private fun Digits(entry: Entry, numbered: Boolean, digits: String, most: Dp, wi
 }
 
 @Composable
-fun FileCard(entry: Entry, modifier: Modifier = Modifier, width: Dp = 168.dp, height: Dp = 224.dp, onClick: () -> Unit) {
+fun FileCard(entry: Entry, modifier: Modifier = Modifier, width: Dp = 168.dp, height: Dp = 224.dp, read: Boolean = false, onClick: () -> Unit) {
     val floor = lerp(Color(0xFF090A0A), LocalDark.of(entry.objectClass), 0.09f)
     Box(modifier.size(width, height).clip(CardShape).clickable(role = Role.Button, onClick = onClick)) {
         Cover(entry, Modifier.fillMaxSize(), below = 88.dp)
         Box(Modifier.fillMaxSize().background(fadeTo(floor)))
+        if (read) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).clip(CircleShape).background(Color(0xCC090A0A)), Alignment.Center) {
+            Glyph(Icons.Check, OnPhoto, size = 16.dp, label = "Read")
+        }
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 13.dp)) {
             BigNumber(entry, 62.dp, width = width - 28.dp)
             if (entry.name.isNotEmpty()) {
@@ -219,10 +224,10 @@ fun FileCard(entry: Entry, modifier: Modifier = Modifier, width: Dp = 168.dp, he
 val LocalDark = DarkPalette
 
 @Composable
-fun FileRow(entry: Entry, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun FileRow(entry: Entry, modifier: Modifier = Modifier, read: Boolean = false, onClick: () -> Unit) {
     val p = palette
     Row(
-        modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 9.dp),
+        modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(entry, Modifier.size(80.dp).clip(CardShape))
@@ -233,7 +238,10 @@ fun FileRow(entry: Entry, modifier: Modifier = Modifier, onClick: () -> Unit) {
             }
             if (entry.name.isNotEmpty()) Text(entry.name, Modifier.padding(top = 2.dp), color = p.ink.copy(alpha = 0.82f), style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Text(signed(entry.rating), Modifier.padding(start = 12.dp), color = p.dim, style = Type.small)
+        Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
+            Text(signed(entry.rating), color = p.dim, style = Type.small)
+            if (read) Glyph(Icons.Check, p.of(entry.objectClass), Modifier.padding(top = 4.dp), 16.dp, label = "Read")
+        }
     }
 }
 
@@ -265,11 +273,11 @@ fun ActionButton(text: String, modifier: Modifier = Modifier, quiet: Boolean = f
 
 @Composable
 fun Section(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 30.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 32.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(title, color = palette.ink, style = Type.section)
         if (action != null) {
             Text(action, Modifier.clip(CardShape).clickable(role = Role.Button, onClick = onAction).padding(12.dp), color = palette.dim, style = Type.small)
-        } else Spacer(Modifier.height(42.dp))
+        } else Spacer(Modifier.height(40.dp))
     }
 }
 
@@ -282,3 +290,13 @@ fun Message(title: String, body: String, modifier: Modifier = Modifier, actions:
         actions()
     }
 }
+
+/** Rings like a plate's with one symbol in the middle, for screens with nothing else to show. */
+@Composable
+fun Emblem(icon: ImageVector, color: Color, ground: Color, modifier: Modifier = Modifier) =
+    Box(modifier.size(160.dp).drawWithCache {
+        val outline = Outline(icon.name)
+        val centre = Offset(size.width / 2, size.height / 2)
+        val rings = (4 downTo 1).map { i -> outline.ring(centre, size.width * (0.14f + 0.08f * i), i) to lerp(ground, color, 0.34f - 0.065f * i) }
+        onDrawBehind { for ((path, fill) in rings) drawPath(path, fill) }
+    }, Alignment.Center) { Glyph(icon, color, size = 48.dp) }

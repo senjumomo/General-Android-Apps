@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import com.blackfile.data.Catalog
 import com.blackfile.data.Library
 import com.blackfile.data.ObjectClass
@@ -112,7 +113,7 @@ fun BrowseScreen(
                     if (query.filterCount > 0) ActionButton("Clear filters", quiet = true) { change(Query(text = query.text, sort = query.sort)) }
                 }
             }
-            items(results, key = { it.link }) { e -> FileRow(e) { open(e.link) } }
+            items(results, key = { it.link }) { e -> FileRow(e, read = e.link in library.read) { open(e.link) } }
         }
     }
     if (filters) Filters(catalog, query, results.size, change) { filters = false }
@@ -147,11 +148,20 @@ private fun Filters(catalog: Catalog, query: Query, count: Int, change: (Query) 
 }
 
 @Composable
-fun SavedScreen(library: Library, catalog: Catalog, open: (String) -> Unit) {
+fun SavedScreen(library: Library, catalog: Catalog, browse: () -> Unit, random: () -> Unit, open: (String) -> Unit) {
     val saved = library.saved.mapNotNull(catalog::byLink)
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { Text("Saved", Modifier.padding(horizontal = 20.dp, vertical = 14.dp), color = palette.ink, style = Type.screen) }
-        if (saved.isEmpty()) item { Message("Nothing saved yet", "Tap the bookmark on any file to keep it here.") }
-        items(saved, key = { it.link }) { e -> FileRow(e) { open(e.link) } }
+        if (saved.isEmpty()) item {
+            val p = palette
+            Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Emblem(Icons.Save, p.ink, p.ground)
+                Text("Nothing saved yet", Modifier.padding(top = 24.dp), color = p.ink, style = Type.section)
+                Text("Tap the bookmark on any file to keep it here.", Modifier.padding(top = 8.dp, bottom = 32.dp), color = p.dim, style = Type.label, textAlign = TextAlign.Center)
+                ActionButton("Browse files", Modifier.fillMaxWidth(), onClick = browse)
+                ActionButton("Open a random one", Modifier.fillMaxWidth().padding(top = 8.dp), quiet = true, onClick = random)
+            }
+        }
+        items(saved, key = { it.link }) { e -> FileRow(e, read = e.link in library.read) { open(e.link) } }
     }
 }

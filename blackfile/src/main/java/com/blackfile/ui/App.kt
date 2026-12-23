@@ -112,6 +112,10 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
         Box(Modifier.fillMaxSize().background(p.ground)) { if (!library.loading) SetupScreen(library) }
         return
     }
+    fun random() {
+        val seed = System.nanoTime()
+        catalog.shuffled(seed, library.showMature).firstOrNull()?.let { open(it.link, Deck.Random, seed) }
+    }
 
     BackHandler(stack.size > 1) { back() }
 
@@ -135,9 +139,9 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
             val key = "${shown.size}/${encode(screen)}"
             CompositionLocalProvider(LocalPast provides remember(key) { { v: Boolean -> past[key] = v } }) { states.SaveableStateProvider(key) {
                 when (screen) {
-                    Screen.Home -> HomeScreen(library, catalog, { link, deck, seed -> open(link, deck, seed) }, ::browse) { stack = stack + Screen.Settings }
+                    Screen.Home -> HomeScreen(library, catalog, { link, deck, seed -> open(link, deck, seed) }, ::browse, ::random) { stack = stack + Screen.Settings }
                     Screen.Browse -> BrowseScreen(library, catalog, query, { query = it }, focusSearch, { focusSearch = false }) { open(it, Deck.Found) }
-                    Screen.Saved -> SavedScreen(library, catalog) { open(it, Deck.Saved) }
+                    Screen.Saved -> SavedScreen(library, catalog, { tab(Screen.Browse) }, ::random) { open(it, Deck.Saved) }
                     Screen.Settings -> SettingsScreen(library, catalog, ::back)
                     is Screen.Links -> ConnectionsScreen(library, catalog, screen.link, ::back, ::near) { stack = stack + Screen.Links(it) }
                     is Screen.File -> CardScreen(
@@ -158,10 +162,7 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
             Row(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding(), Arrangement.SpaceEvenly) {
                 Tab("Files", Icons.Files, current == Screen.Home) { tab(Screen.Home) }
                 Tab("Browse", Icons.Search, current == Screen.Browse) { tab(Screen.Browse) }
-                Tab("Random", Icons.Random, false) {
-                    val seed = System.nanoTime()
-                    catalog.shuffled(seed, library.showMature).firstOrNull()?.let { open(it.link, Deck.Random, seed) }
-                }
+                Tab("Random", Icons.Random, false, ::random)
                 Tab("Saved", if (current == Screen.Saved) Icons.Saved else Icons.Save, current == Screen.Saved) { tab(Screen.Saved) }
             }
         }

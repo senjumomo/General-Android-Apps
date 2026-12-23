@@ -107,6 +107,25 @@ class ScreenshotTest {
         shoot("21_home_paper_classes")
     }
 
+    @Test fun endOfToday() {
+        show(Samples.library()); waitFor("wheat field")
+        repeat(7) {
+            compose.onAllNodes(hasScrollAction())[1].performTouchInput { swipeLeft() }
+            compose.waitForIdle()
+        }
+        waitFor("A new set arrives"); shoot("22_end_of_today")
+    }
+
+    @Test fun homeAfterReading() {
+        val library = Samples.library()
+        Samples.entries.take(3).forEach(library::opened)
+        show(library); waitFor("Clearance level 1")
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Recently opened"))
+        shoot("23_home_after_reading")
+    }
+
+    @Test fun nothingSaved() { show(Samples.library(), Screen.Saved); waitFor("Nothing saved yet"); shoot("24_saved_empty") }
+
     @Test fun browse() { show(Samples.library(), Screen.Browse, query = Query(sort = Sort.Rating)); waitFor("Loud Snow"); shoot("03_browse") }
 
     @Test fun nothingFound() { show(Samples.library(), Screen.Browse, query = Query("zeppelin", setOf(ObjectClass.Keter))); waitFor("No files match"); shoot("04_no_results") }
