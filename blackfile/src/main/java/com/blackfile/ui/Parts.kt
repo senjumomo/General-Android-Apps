@@ -1,5 +1,11 @@
 package com.blackfile.ui
 
+import coil3.BitmapImage
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.runtime.remember
@@ -11,7 +17,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -47,10 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import com.blackfile.data.Kind
 import coil3.compose.AsyncImage
 import com.blackfile.data.Entry
@@ -78,11 +79,11 @@ class Outline(link: String) {
     private val twist = (rnd.nextFloat() - 0.5f) * 1.8f
 
     /** One closed ring. Higher [layer]s are turned a little further, so the rings never run parallel. */
-    fun ring(centre: Offset, radius: Float, layer: Int) = Path().apply {
-        val steps = 96
+    fun ring(centre: Offset, radius: Float, layer: Int, steps: Int = 96) = Path().apply {
         for (s in 0 until steps) {
             val a = 2 * PI.toFloat() * s / steps
-            val k = 1 + waves.sumOf { (n, amp, ph) -> (amp * sin(n * a + ph + twist * layer / 2f)).toDouble() }.toFloat()
+            var k = 1f
+            for ((n, amp, ph) in waves) k += amp * sin(n * a + ph + twist * layer / 2f)
             val x = centre.x + radius * k * cos(a); val y = centre.y + radius * k * sin(a)
             if (s == 0) moveTo(x, y) else lineTo(x, y)
         }
@@ -96,32 +97,36 @@ class Outline(link: String) {
  */
 @Composable
 fun Plate(entry: Entry, modifier: Modifier = Modifier, above: Dp = 0.dp, below: Dp = 0.dp, marked: Boolean = true) {
-    val art = rememberVectorPainter(symbol(LocalKind.current(entry)))
+    val art = symbol(LocalKind.current(entry))
     val color = LocalDark.of(entry.objectClass)
     val deep = lerp(Color(0xFF070808), color, 0.10f)
-    val tint = ColorFilter.tint(deep)
-    Box(modifier.clipToBounds().background(deep).drawWithCache {
+    // Kept as a texture once drawn, so that scrolling moves it and does not paint it again.
+    Box(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; clip = true }.background(deep).drawWithCache {
         val room = (size.height - above.toPx() - below.toPx()).coerceAtLeast(size.height * 0.36f)
         val c = Offset(size.width / 2, above.toPx() + room / 2)
         val side = minOf(size.width * 0.46f, room * 0.6f, 210.dp.toPx())
         val outline = Outline(entry.link)
-        val sheets = 7
+        // A thumbnail has no room to show more than a few.
+        val small = size.maxDimension < 130.dp.toPx()
+        val sheets = if (small) 5 else 7
         val core = side * 0.74f
         val reach = maxOf(hypot(size.width, size.height) * 0.62f, core * 1.6f)
         // Widest first. The step between sheets grows outwards, which reads as depth.
         val rings = List(sheets) { n ->
             val t = 1f - n / (sheets - 1f)
             val fill = if (t < 0.02f) lerp(color, Color.White, 0.10f) else lerp(color, deep, (0.16f + 0.84f * t).coerceAtMost(0.95f))
-            outline.ring(c, core + (reach - core) * t * (0.55f + 0.45f * t), sheets - n) to fill
+            outline.ring(c, core + (reach - core) * t * (0.55f + 0.45f * t), sheets - n, if (small) 40 else 96) to fill
         }
         val drop = (side * 0.035f).coerceIn(1.5f, 7.dp.toPx())
         onDrawBehind {
             for ((path, fill) in rings) {
-                // Each sheet's edge casts a shadow down into the one below it.
+                // Each sheet is set a little lower than its shadow, which then shows along the upper edge.
                 drawPath(path, lerp(fill, Color.Black, 0.5f))
-                clipPath(path) { translate(0f, drop) { drawPath(path, fill) } }
+                translate(0f, drop) { drawPath(path, fill) }
             }
-            if (marked) translate(c.x - side / 2, c.y - side / 2) { with(art) { draw(Size(side, side), colorFilter = tint) } }
+            if (marked) translate(c.x - side / 2, c.y - side / 2) {
+                scale(side / SYMBOL, Offset.Zero) { drawPath(art, deep, style = symbolStroke) }
+            }
         }
     })
 }
@@ -132,8 +137,12 @@ fun Cover(entry: Entry, modifier: Modifier = Modifier, above: Dp = 0.dp, below: 
     Box(modifier) {
         // Some pictures are see-through; the symbol steps aside for them, and the paper stays.
         var loaded by remember(entry.cover, hidden) { mutableStateOf(false) }
-        Plate(entry, Modifier.fillMaxSize(), above, below, marked = !loaded)
-        entry.cover?.takeIf { !hidden }?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onSuccess = { loaded = true }) }
+        // Solid ones cover the plate completely, so once they have faded in it is not drawn at all.
+        var solid by remember(entry.cover, hidden) { mutableStateOf(false) }
+        var covered by remember(entry.cover, hidden) { mutableStateOf(false) }
+        if (solid) LaunchedEffect(Unit) { delay(400); covered = true }
+        if (!covered) Plate(entry, Modifier.fillMaxSize(), above, below, marked = !loaded)
+        entry.cover?.takeIf { !hidden }?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onSuccess = { loaded = true; solid = (it.result.image as? BitmapImage)?.bitmap?.hasAlpha() == false }) }
     }
 }
 
@@ -156,16 +165,24 @@ fun fadeTo(floor: Color) = Brush.verticalGradient(0.25f to floor.copy(alpha = 0f
 
 /** A file's number set as large as the width allows, up to [most]. Long names that are not numbers wrap instead. */
 @Composable
-fun BigNumber(entry: Entry, most: Dp, modifier: Modifier = Modifier) {
+fun BigNumber(entry: Entry, most: Dp, modifier: Modifier = Modifier, width: Dp? = null) {
     val numbered = entry.id.startsWith("SCP-")
     val digits = entry.id.removePrefix("SCP-")
-    BoxWithConstraints(modifier.clearAndSetSemantics { contentDescription = entry.id }) {
+    val marked = modifier.clearAndSetSemantics { contentDescription = entry.id }
+    // Measuring first costs a second pass, so places that know their width say so.
+    if (width != null) Box(marked) { Digits(entry, numbered, digits, most, width) }
+    else BoxWithConstraints(marked) { Digits(entry, numbered, digits, most, maxWidth) }
+}
+
+@Composable
+private fun Digits(entry: Entry, numbered: Boolean, digits: String, most: Dp, width: Dp) {
+    run {
         val density = LocalDensity.current
         // Sized in dp: it already fills the line, so a larger text setting has nowhere to take it.
         fun size(d: Dp) = with(density) { d.toSp() }
         if (numbered && digits.length <= 9) {
             // The digits are about half as wide as they are tall, and the prefix takes the room of one more.
-            val big = minOf(most, maxWidth / (digits.length * 0.5f + 0.42f))
+            val big = minOf(most, width / (digits.length * 0.5f + 0.42f))
             // Trimmed to the digits themselves, which have no tails, so that the lines around them can sit close.
             Row(Modifier.layout { m, c ->
                 val row = m.measure(c)
@@ -190,7 +207,7 @@ fun FileCard(entry: Entry, modifier: Modifier = Modifier, width: Dp = 168.dp, he
         Cover(entry, Modifier.fillMaxSize(), below = 88.dp)
         Box(Modifier.fillMaxSize().background(fadeTo(floor)))
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 14.dp, vertical = 13.dp)) {
-            BigNumber(entry, 62.dp)
+            BigNumber(entry, 62.dp, width = width - 28.dp)
             if (entry.name.isNotEmpty()) {
                 Text(entry.name, Modifier.padding(top = 2.dp), color = OnPhoto.copy(alpha = 0.88f), style = Type.small, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }

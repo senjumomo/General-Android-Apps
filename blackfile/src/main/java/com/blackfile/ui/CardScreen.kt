@@ -1,5 +1,6 @@
 package com.blackfile.ui
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.CompositionLocalProvider
 import android.content.Intent
@@ -178,7 +179,7 @@ private fun CardPage(library: Library, catalog: Catalog, entry: Entry, active: B
                     }
                 },
             )
-            val scrolled = scroll.value > 420
+            val scrolled by remember { derivedStateOf { scroll.value > 420 } }
             val tint = if (scrolled) p.ink else OnPhoto
             if (active) PastPicture(scrolled)
             Row(Modifier.fillMaxWidth().background(if (scrolled) p.ground else Color.Transparent).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -235,4 +236,6 @@ private fun PartButton(icon: ImageVector, label: String, modifier: Modifier, cou
 
 /** Steeps everything inside in the file's class colour. */
 @Composable
-fun Within(entry: Entry, content: @Composable () -> Unit) = CompositionLocalProvider(LocalPalette provides palette.within(entry.objectClass), content = content)
+fun Within(entry: Entry, content: @Composable () -> Unit) = palette.let { p ->
+    CompositionLocalProvider(LocalPalette provides remember(p, entry.objectClass) { p.within(entry.objectClass) }, content = content)
+}

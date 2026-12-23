@@ -1,0 +1,3 @@
+# Compile the app's own code ahead of time, so that the first scrolls after installing are not interpreted.
+HSPLcom/blackfile/**->**(**)**
+Lcom/blackfile/**;

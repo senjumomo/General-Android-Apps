@@ -25,7 +25,7 @@ class BlackfileApp : Application(), SingletonImageLoader.Factory {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
-            .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", "Blackfile/1.5 (Android)").build()) }
+            .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", "Blackfile/1.5.1 (Android)").build()) }
             .build()
     }
 

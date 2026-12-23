@@ -197,7 +197,7 @@ private fun Details(
         PastPicture(pastHero)
         val barColor by animateColorAsState(if (pastHero) p.ground else Color.Transparent, label = "bar")
         val tint = if (pastHero) p.ink else OnPhoto
-        val scrolled = part == Part.Article && pastHero || part != Part.Article && list.firstVisibleItemIndex > 0
+        val scrolled by remember { derivedStateOf { if (part == Part.Article) pastHero else list.firstVisibleItemIndex > 0 } }
         Row(Modifier.fillMaxWidth().background(barColor).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             GlyphButton(Icons.Back, "Back", tint, onClick = back)
             Text(if (scrolled) entry.id else "", Modifier.weight(1f).padding(start = 4.dp), color = tint, style = Type.section, maxLines = 1, overflow = TextOverflow.Ellipsis)

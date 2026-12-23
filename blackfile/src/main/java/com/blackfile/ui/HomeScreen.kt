@@ -7,7 +7,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -58,7 +58,7 @@ fun HomeScreen(library: Library, catalog: Catalog, open: (String, Deck, Long) ->
     val deck = remember(catalog, library.briefs, mature) { catalog.deck(day, library.briefs.keys, mature) }
     val top = remember(catalog, mature) { catalog.topRated(mature).take(20) }
     val drawn = remember(catalog, mature) { catalog.illustrated(mature).take(20) }
-    val recent = library.recent.mapNotNull(catalog::byLink)
+    val recent = remember(catalog, library.recent) { library.recent.mapNotNull(catalog::byLink) }
 
     val list = rememberLazyListState()
     val density = LocalDensity.current
@@ -137,9 +137,10 @@ private fun Classes(catalog: Catalog, pick: (ObjectClass) -> Unit) {
             val color = palette.of(c)
             val outline = remember(c) { Outline(c.name) }
             Column(
-                m.height(92.dp).clip(CardShape).background(color).drawBehind {
+                m.height(92.dp).clip(CardShape).background(color).drawWithCache {
                     val at = Offset(size.width * 0.96f, size.height * 0.92f)
-                    for (i in 3 downTo 1) drawPath(outline.ring(at, size.height * 0.3f * i, i), lerp(color, Color.Black, 0.30f - 0.065f * i))
+                    val rings = (3 downTo 1).map { i -> outline.ring(at, size.height * 0.3f * i, i) to lerp(color, Color.Black, 0.30f - 0.065f * i) }
+                    onDrawBehind { for ((path, shade) in rings) drawPath(path, shade) }
                 }.clickable(role = Role.Button) { pick(c) }.padding(horizontal = 14.dp, vertical = 11.dp),
                 Arrangement.SpaceBetween,
             ) {

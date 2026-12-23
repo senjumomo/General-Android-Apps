@@ -1,5 +1,8 @@
 package com.blackfile.ui
 
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -53,10 +56,14 @@ object Icons {
 }
 
 /** One plain symbol per kind of thing, drawn large where a file has no picture. Not likenesses of anything in the files. */
-fun symbol(kind: Kind): ImageVector = symbols.getValue(kind)
+fun symbol(kind: Kind): Path = symbols.getValue(kind)
 
-private val symbols: Map<Kind, ImageVector> by lazy {
-    fun s(kind: Kind, path: String) = kind to icon(kind.label, path, width = 1.7f)
+/** Symbols are drawn on a square this many units across. */
+const val SYMBOL = 24f
+val symbolStroke = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+private val symbols: Map<Kind, Path> by lazy {
+    fun s(kind: Kind, path: String) = kind to PathParser().parsePathString(path).toPath()
     mapOf(
         s(Kind.Humanoid, "M12,3 A3.6,4.1 0 1 0 12,11.2 A3.6,4.1 0 1 0 12,3 M4.5,21 V19 C4.5,15.6 7.6,14 12,14 C16.4,14 19.5,15.6 19.5,19 V21"),
         s(Kind.Creature, "M12,12.2 C9.2,12.2 6.4,15.6 6.4,18 C6.4,19.7 7.7,20.6 9.2,20.6 C10.4,20.6 11,20 12,20 C13,20 13.6,20.6 14.8,20.6 C16.3,20.6 17.6,19.7 17.6,18 C17.6,15.6 14.8,12.2 12,12.2 Z M4.6,9.6 A1.7,2.2 0 1 0 4.6,14 A1.7,2.2 0 1 0 4.6,9.6 M9,3.8 A1.8,2.6 0 1 0 9,9 A1.8,2.6 0 1 0 9,3.8 M15,3.8 A1.8,2.6 0 1 0 15,9 A1.8,2.6 0 1 0 15,3.8 M19.4,9.6 A1.7,2.2 0 1 0 19.4,14 A1.7,2.2 0 1 0 19.4,9.6"),

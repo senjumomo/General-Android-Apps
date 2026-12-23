@@ -1,5 +1,6 @@
 package com.blackfile.ui
 
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +75,7 @@ fun BrowseScreen(
     LaunchedEffect(found) {
         if (shownFor != found.first.toString()) { shownFor = found.first.toString(); list.scrollToItem(0) }
     }
-    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) focusManager.clearFocus() }
+    LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (it) focusManager.clearFocus() } }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {

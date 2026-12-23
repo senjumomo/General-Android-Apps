@@ -115,7 +115,7 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
 
     BackHandler(stack.size > 1) { back() }
 
-    CompositionLocalProvider(LocalKind provides library::kind) { Column(Modifier.fillMaxSize().background(p.ground)) {
+    CompositionLocalProvider(LocalKind provides remember(library) { library::kind }) { Column(Modifier.fillMaxSize().background(p.ground)) {
         AnimatedContent(
             stack,
             Modifier.weight(1f),
@@ -133,7 +133,7 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
         ) { shown ->
             val screen = shown.last()
             val key = "${shown.size}/${encode(screen)}"
-            CompositionLocalProvider(LocalPast provides { v -> past[key] = v }) { states.SaveableStateProvider(key) {
+            CompositionLocalProvider(LocalPast provides remember(key) { { v: Boolean -> past[key] = v } }) { states.SaveableStateProvider(key) {
                 when (screen) {
                     Screen.Home -> HomeScreen(library, catalog, { link, deck, seed -> open(link, deck, seed) }, ::browse) { stack = stack + Screen.Settings }
                     Screen.Browse -> BrowseScreen(library, catalog, query, { query = it }, focusSearch, { focusSearch = false }) { open(it, Deck.Found) }
@@ -151,8 +151,9 @@ fun BlackfileUi(library: Library, start: List<Screen> = listOf(Screen.Home), sta
             } }
         }
         val current = stack.last()
-        val overPicture = (current == Screen.Home || current is Screen.File || current is Screen.Detail && current.part == Part.Article) && past["${stack.size}/${encode(current)}"] != true
-        StatusIcons(light = p.dark || overPicture)
+        val overPicture = (current == Screen.Home || current is Screen.File || current is Screen.Detail && current.part == Part.Article)
+        val here = "${stack.size}/${encode(current)}"
+        StatusIcons { p.dark || overPicture && past[here] != true }
         if (!current.deep && current != Screen.Settings) {
             Row(Modifier.fillMaxWidth().background(p.ground).navigationBarsPadding(), Arrangement.SpaceEvenly) {
                 Tab("Files", Icons.Files, current == Screen.Home) { tab(Screen.Home) }
@@ -189,7 +190,9 @@ fun PastPicture(past: Boolean) {
 }
 
 @Composable
-private fun StatusIcons(light: Boolean) {
+private fun StatusIcons(lit: () -> Boolean) {
+    // Read in here, so that only this is run again when it changes.
+    val light = lit()
     val view = LocalView.current
     LaunchedEffect(light) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
