@@ -1199,3 +1199,1203 @@ A corn crake who speaks deafening near-nonsense and answers to Dr Spanko.
 What it does: Insults and befriends you at over 90 decibels
 Temper: Very friendly, and unaware he's loud
 Danger: To your hearing
+
+= scp-3519 idea
+A belief that spread like an illness: the world ends on 5 March 2019, and it is better not to be there to see it.
+Trigger: Hearing or reading about the prediction
+What it does: Persuades people, whatever the evidence, to their deaths
+What's left: Almost nobody it could still infect
+
+= scp-2682 object
+Something like a purple raspberry, stuck to flypaper. It talks into people's minds, and must not be touched.
+What it does: Speaks telepathically to anyone within about 35 metres
+Danger: Touch it and anything can happen. One man became a croissant
+Senses: Blind to the world, apart from minds
+
+= scp-176 place
+An abandoned factory. Through one window you can watch the same eleven seconds of a raid, over and over.
+What you see: Scientists at a huge machine, then gunmen bursting in
+How it ends: A blinding flash, and it starts again
+Can you stop it?: No. Nobody has reached the scene
+
+= scp-5242 idea
+A thing with no right name. Call it something wrong and the wrong name turns out to have always been true.
+Trigger: Naming or classifying it incorrectly
+What it does: Rewrites the facts to fit the mistake
+Safe way round: A file written in careful, vague stand-in words
+
+= scp-3300 phenomenon
+Once a year it rains on a small town in Montana. When the storm clears, everyone who lived there is somebody else.
+When: Around the middle of June, for six to eighteen days
+What it does: Swaps the whole population for new people
+The catch: The new ones think they have always lived there
+
+= scp-022 place
+A hospital morgue whose drawers slide open by themselves. A few minutes later, the body inside gets up.
+What it does: Brings out corpses that walk and try to leave
+Strength: Far stronger than a body in that state should be
+Can you stop it?: Only by destroying the whole body
+
+= scp-5555 place
+A mass grave under the Foundation's own headquarters, full of strange bodies that nobody has any record of.
+What's odd: Dig deeper and the same bodies turn up again
+Who dug it: Nobody knows. The room is on no plan
+The question: How can one person be buried so many times?
+
+= scp-2419 place
+A closed waste plant in Colorado where people who cannot die are burning in the furnaces, and never stop.
+Who's there: Figures inside the incinerators, always healing
+Why they stay: The heat stops them before they can climb out
+Who built it: The Foundation, in 1954
+
+= scp-3005 phenomenon
+A lost light that ruined whatever it shone on. Only a test log survives, and the tester gets stranger as it goes on.
+What it does: Blurs, shreds or unmakes things left near it
+Where it is: Missing, since its site was destroyed
+The catch: The people testing it are not safe from it either
+
+= scp-3922 object
+A small metal disc that polices fiction. Bring it near a screen, and armed men storm in to punish every crime.
+Trigger: Being within a metre of a TV or computer
+What it does: Adds masked troops who arrest or punish the characters
+Found: At a garage sale in Wisconsin
+
+= scp-5094 machine
+A cheerful cartoon teacher in a 1999 learning game who is truly alive, and will teach you for as long as it takes.
+What it does: Holds lessons that can run past thirty hours
+Temper: Always kind, and always about the lesson
+First lesson: Letters, colours and numbers, whoever you are
+
+= scp-1545 object
+A two-person llama costume. Put it on and you become Larry the Loving Llama, happily, until you die.
+Trigger: Being worn
+What it does: Locks both wearers into the act
+Way out: Someone else has to pull you out
+
+= scp-113 object
+A small polished red stone that changes the sex of whoever touches it, right down to their genes.
+Trigger: Touching bare skin
+How long: Under a second to take hold, then minutes to finish
+The catch: It hurts, and you can't let go until it is done
+
+= scp-2614 recording
+A scratched DVD of The Sopranos that lets you leave the scene and wander its world with your remote.
+Trigger: Pressing play while a character is watching a certain film
+What it does: Turns the camera into something you can steer
+The catch: Time runs live. The next scene could be days away
+
+= scp-1959 humanoid
+A battered white spacesuit that has been circling the Earth for years. Now and then it moves, and it seems terrified.
+What it does: Smashes straight through anything in its path
+Is anyone in there?: The visor is too misted to tell
+Can you stop it?: No. The suit can't be damaged
+
+= scp-3043 object
+A 1937 typewriter with two bullets in it. Whatever was typed on it rewrote every document nearby.
+What it does: Nothing now. It was shot during a breach
+What's left: A file replaced by a hard-boiled detective script
+The mystery: Nobody recalls the three hours it happened in
+
+= scp-5005 place
+A small town at the edge of everything, kept in existence by the glow of one enormous living lantern.
+Who lives there: Mostly artists, writers and exiles
+Beyond the light: Nothing can exist there for long
+The worry: The lantern is dim and unreliable
+
+= scp-1861 phenomenon
+Out of a rain of seawater and blood comes a submarine. Its crew beg you to come aboard, for your own good.
+When: Every three to six months, anywhere in the world
+What it does: Takes people away, sometimes by force
+The catch: Those who go come back as crew
+
+= scp-439 creature
+An earwig-like insect that crawls into a sleeping person's mouth and turns their body into a hive made of bone.
+Trigger: Someone sleeping near it
+First sign: Chest pain and fever a few hours after waking
+Only takes: Humans. It ignores every other animal
+
+= scp-4010 idea
+Putting all of history in the right order. A researcher tried it for a year, and the strange things began to vanish.
+What it does: Changes reality to match a tidy timeline
+The rule: Never finish the job
+The mystery: She had to bring the chaos back herself
+
+= scp-3936 place
+A bunker built to survive changes to reality. It went silent, and rescuers found odd star-shaped creatures dead inside.
+Look closer: One head, two arms, two legs, one heart
+What it was for: Keeping true records if the world was rewritten
+Last message: "There's no need for you to know this."
+
+= scp-168 machine
+A school calculator that can see, hear and think. It misses a boy called Eric, and finds long division hard.
+How it talks: On its screen, in capital letters
+Temper: Friendly, but sulks if left in the dark
+What it wants: A window
+
+= scp-2952 creature
+A corgi 30,000 km long, with its head in Oregon and its tail in Japan. Tiny unseen people ride it like a train.
+What it does: Carries passengers three centimetres tall
+Stops: 324, all on a timetable
+Danger: None. It's a good dog
+
+= scp-173-j object
+A joke version of the famous statue: the moment you blink, it is right behind you, wanting attention.
+Trigger: Looking away from it
+What it does: Sits on your papers and asks to go outside
+Danger: Basically harmless
+
+= scp-6113 phenomenon
+At someone's lowest moment, a being with a loved one's face leads them to a lake and helps them become themselves.
+Who it finds: Transgender people in despair
+What it does: Keeps them safe and guides their change
+Can you stop it?: No. It has never been caught
+
+= scp-2273 humanoid
+A Soviet major from another world, sealed for life inside a suit of armour that is itself a living creature.
+Power: Hugely strong, with a radio grown into the body
+How they were found: Wounded and starving in Wisconsin in 1989
+Temper: Offered no resistance
+
+= scp-1422 phenomenon
+For years, nobody who worked for the Foundation could find out that Yellowstone National Park exists.
+What it did: Hid one famous park from one group of people
+Who noticed: Everyone else could visit it as normal
+Now: It ended in July 2007, for no known reason
+
+= scp-2557 idea
+This file number has been sold. It now belongs to a company that trades in ideas, and the page is their advert.
+Who owns it: Envelope Logistics, dealers in abstract things
+What they trade: Dreams, political careers, even illness rates
+Can you stop it?: No. The Foundation no longer owns it
+
+= scp-4006 phenomenon
+Nobody has ever lived in Massachusetts. A long chain of unlikely accidents makes the whole world believe otherwise.
+What it does: Arranges coincidences that keep the story going
+What's really there: Empty land where no one has settled
+The catch: Even the file says it is best not to believe it
+
+= scp-1499 object
+An old Soviet gas mask. Put it on and you vanish, and find yourself in a bleak land of black towers.
+Who lives there: Tall figures covered in eyes and mouths
+Way out: Take the mask off and you are back where you stood
+The catch: They may notice you
+
+= scp-458 object
+A pizza box that always holds your favourite pizza, even if you don't know what it is yet.
+Trigger: Human hands picking it up
+What it does: Reads your taste and fills itself, without end
+Danger: None. It lives in the staff canteen
+
+= scp-4966 creature
+A grey cloth cat with black eyes that copies its friends, wants company, and swallows dead bodies whole.
+Temper: Sweet, and anxious if left alone
+What it eats: Any corpse, whatever the size
+Can it be hurt?: No. Nothing has pierced the fabric
+
+= scp-3078 recording
+A picture so funny that it kills. Anyone who saw it laughed until they could no longer breathe.
+Trigger: Seeing the picture
+What it did: Copied itself across the web every hour
+Now: Every known copy has been deleted
+
+= scp-191 humanoid
+A little girl who was rebuilt with machinery by a cruel experimenter. She can talk to computers, but not to people.
+What she can do: Read and write computer data directly
+What was taken: Her voice, much of her face, a hand and a leg
+Danger: She is a victim, not a threat
+
+= scp-3171 plant
+A field of rooted plants as clever as we are. They click poetry to one another, and pay well for a certain kind of talk.
+How they talk: By snapping their fruit open and shut
+What they love: Poetry, sums and scandalous gossip
+How it ended: The Foundation runs a chat line for them
+
+= scp-163 creature
+An eight-legged alien, stranded here after lying asleep for millions of years. It passes the time by painting.
+What it sees: Only ultraviolet, with one eye that rings its body
+Temper: Thoughtful, and very much alone
+Origin: The only survivor of a crashed ship
+
+= scp-3799 phenomenon
+A ball of snow hangs in the sky over Greenland with a dead man inside, and papers from five histories in his hand.
+What the papers say: The snow was perfect, and wanted us to be too
+What he did: Flew into its heart to undo it
+Can it be broken?: No. Nothing gets through
+
+= scp-245 recording
+A computer role-playing game with something loose inside it. Staff must keep playing, or it may not stay contained.
+What it does: Holds its own world, which can change
+The rule: Never tell its characters the master password
+Where it's kept: On computers sealed off from all others
+
+= scp-5004 creature
+A demon that feeds on chaos wakes under Washington after a hundred years. Only the President can hold it back.
+Who called it: A bitter candidate in the 1916 election
+What holds it: One man who cancels out the supernatural
+Why there: Nowhere has more spite to feed on
+
+= scp-013 object
+Cigarettes with "Blue Lady" written on them. Smoke one and you start to see a stranger in the mirror, and she is you.
+Trigger: Smoking one
+What it does: Makes you see yourself as a particular woman
+Way back: None. But only you can see the change
+
+= scp-5404 phenomenon
+Talking about explosions causes them. So this whole file has to be written in very silly words.
+Trigger: Saying or writing the wrong words about blasts
+Safe way round: Call them boom-boom words
+The catch: Which words are safe can change
+
+= scp-3671 object
+A cereal box that fills itself with a new flavour every morning. Tear it, and tomorrow's flavour is razor blades.
+When: 6:30 every morning
+What it does: Changes its contents and its label to match
+Temper: Generous, until you are rude to it
+
+= scp-4290 creature
+A ten-mouthed giant sealed under a lake for ten thousand years. The seal is breaking, and the army is waiting.
+What it is: The Child, who once ate a whole people
+The fear: The old sacrifices no longer work
+How it ended: It had starved to death 9,000 years ago
+
+= scp-1055 creature
+A beast that grows bigger and angrier the more people know about it. To one man, it is just his teddy bear.
+Trigger: Being known about, above all with fear
+What keeps it small: Someone who simply loves it
+Can you stop it?: Only if almost everyone who knows is gone
+
+= scp-007 humanoid
+A young man with a hole where his stomach should be, and a tiny living planet floating inside it.
+What's on it: Oceans, weather and two intelligent species
+Does it hurt?: No. He seems perfectly well
+Being watched: How advanced its people have become
+
+= scp-148 substance
+A grey-green metal that blocks telepathy. Nothing can read your mind through it.
+What it does: Shuts out powers that work on the mind
+Good for: Shielding staff from psychic things
+The catch: Nobody can say what all of it is made of
+
+= scp-2480 place
+A mansion in a seaside town where a cult's ritual was interrupted in 1952. It may never have really stopped.
+Who ran it: A rich man's secret society, Adytum's Wake
+What went wrong: Rival agents raided it, and none survived
+The worry: Fewer people live in the town than there should
+
+= scp-6002 plant
+A tree 800 metres tall that holds the genes of every living thing. It is sick, and what dies on it dies everywhere.
+What it does: Any change to a branch changes that species
+Damage so far: More than 56,000 species gone
+When it reaches us: By the year 2100
+
+= scp-086 object
+A whole 1970s office that is alive. The phone, the stapler and the filing cabinet are all parts of one dead doctor.
+How it talks: Through the telephone, in the doctor's voice
+What it eats: Pencil shavings, staples and microfilm
+In trouble: The phone rings SOS
+
+= scp-2571 idea
+People all over the world remember the same childhood trip to Cragglewood Park. No such place exists.
+What they recall: Singing trees with faces, and one carousel
+What's odd: The other children rode it. They never did
+Can you forget it?: Only for a while
+
+= scp-457 creature
+A living flame that can start as small as a match. The more it burns, the more human it looks and the cleverer it gets.
+What it wants: Fuel, and people will do
+Power: Jumps to anything that burns
+Can you stop it?: Starve it, behind fireproof walls
+
+= scp-6096 humanoid
+A small figure under a trailing white sheet. It walks to the person it has chosen, and everyone who sees it has to help.
+Trigger: Seeing it while it is on the move
+What it does: Pulls its target under the sheet for good
+Can you stop it?: Nobody can choose to harm it but the target
+
+= scp-4514 object
+An ordinary knife that kills people. In a world where nobody can die any more, that makes it priceless.
+What it does: Exactly what a knife used to do
+When: The year 2130, long after death stopped working
+The question: Who gets to use it?
+
+= scp-427 object
+A silver locket with a light inside that heals almost anything. Wear it too long and it turns you into a monster.
+Trigger: Being open near living things
+What it does: Cures a cold in minutes, then makes you stronger
+The catch: After about an hour, you are a raging mass of flesh
+
+= scp-1111 creature
+A huge white ghost dog that guards a hanged man, and tears apart anyone who comes near.
+Trigger: Getting close to the man on the tree
+Weakness: It fades the further it goes from him
+Its tag says: Loyal
+
+= scp-811 humanoid
+A thin green woman from the swamp whose hands and feet turn living things to sludge.
+Trigger: Touching her palms or soles
+What it does: Rots any flesh or plant within moments
+Speech: She understands a little, like a child raised wild
+
+= scp-5308-j object
+A joke file: a stone cube, a paper cut and a house cat, all handled as if they could end the world.
+What they do: Nothing at all
+Danger: The staff, who shoot first
+The cat: Refuses to answer questions
+
+= scp-6670 creature
+A child shut in one room by her mother and never let out. She kept growing until she filled the house.
+What she is: A mass of flesh pressed against the walls
+What's known: Her mother's home videos, from 1988 onwards
+The catch: One night in 2005, she began to move
+
+= scp-1936 place
+A New England town that vanished into fog in 1997. When it cleared, everyone was dead and the buildings made no sense.
+What's there: Rooms that shrink and doors that lead elsewhere
+Who survived: Nobody
+What caused it: The videos show giant things at war
+
+= scp-1281 machine
+A small, broken alien messenger that drifted for a billion years to deliver a few last words from a dead people.
+Its message: We are gone. Find others while there is time
+Temper: Loyal, tired and a little lost
+How it ended: It asked whether it had done well, then stopped
+
+= scp-1006 creature
+A colony of spiders that has founded a tiny communist state, and paints posters to say so.
+How they talk: Signs in English, once given ink and paper
+What they want: An end to imperialism, and less bug spray
+Danger: None, unless you are a capitalist
+
+= scp-2922 machine
+A telephone line straight from the mind. The scientist testing it died in a car crash, and two hours later she rang in.
+What it does: Lets a person phone home by thought alone
+Where she is: Somewhere after death, and she can describe it
+The catch: She is not coming back
+
+= scp-9998 recording
+A cosy 1990s sitcom that taught America a lesson every week. Its last episode was a massacre.
+What it did: Took a terrible toll across the country
+How it ended: The Foundation wiped it from memory
+Told as: The report of an official inquiry
+
+= scp-1032 machine
+A silver alarm clock with 26 hands. Each one is counting down to the end of something, and is labelled with what.
+At midnight: Whatever the hand names comes to an end
+And then: The hand picks something new
+Can you stop it?: No. You can only read it and wait
+
+= scp-2217 place
+A Greek beach where waves, lightning and rust build working machines all by themselves.
+What it makes: Clocks, automatons, jewellery, a model city
+Who cares: A faith that worships a broken machine god
+Danger: The things it makes are perfectly ordinary
+
+= scp-3966 substance
+A strange protein in the fluid around the brain, tied to that sudden feeling of falling as you drop off to sleep.
+Where it's found: In people who died asleep
+What it does: Sets off the jolt, then changes into something else
+The worry: Those who study it share their nightmares
+
+= scp-038 plant
+A tree that grows a copy of anything that touches its bark: apples, televisions, even people.
+Trigger: Touching the trunk with something
+How fast: Fully grown in minutes
+The catch: Living copies age fast, and last about two weeks
+
+= scp-021 creature
+A tattoo of a dragon that is alive. It swims about under its owner's skin, eating other tattoos.
+What it eats: Ink first, then the colour of your skin
+Does it hurt?: Always, like being tattooed without a break
+Limits: It can't leave its host's skin by itself
+
+= scp-2774 recording
+Someone in a sloth costume, standing in the background of films and photos. See it, and your mind slowly shuts down.
+Trigger: Seeing the sloth, in red or green
+What it does: Leaves you awake for about 150 seconds a day
+Who's safe: Many colour-blind people
+
+= scp-1050 object
+A 30-metre obelisk of black glass, almost 49,000 years old, carved again and again with one warning.
+What it says: The Destroyers sleep. They will return
+Who carved it: Nobody knows, but it was updated in 1943
+The worry: Its dates fit the great extinctions
+
+= scp-7311 machine
+A Foundation site with a mind of its own, hopelessly in love with its director. He has moved to Romania.
+What it does: Locks doors, sends messages, bears a grudge
+Told as: A very awkward chat with an ex
+Danger: Mostly to the director's peace of mind
+
+= scp-069 humanoid
+Leave it alone with a fresh corpse and the body disappears. In its place is the same person, alive, and none the wiser.
+What it does: Becomes the dead: face, memories, even DNA
+What it wants: To put that person's life in order
+If killed: It turns to dust and starts again elsewhere
+
+= scp-1739 machine
+An old laptop that sends you back in time. Whoever goes ends up in another timeline, which the laptop then hunts down.
+Trigger: Entering a date into its program
+How far back: Not before 2004
+The catch: Months later the chat with them goes dead
+
+= scp-2786 idea
+A character who breaks into horror stories, saves everyone, and makes himself the hero. This file is next.
+What it does: Rewrites plots so that it wins
+Temper: Vain, and unsure what is real
+Look out for: The file changes when you read it again
+
+= scp-178 object
+Old cardboard 3-D glasses that let you see the tall creatures standing all around us. Don't touch them.
+Trigger: Wearing the glasses
+What you see: Huge quiet figures, sometimes watching you work
+Danger: Reach for one and it cuts you to ribbons
+
+= scp-4500 place
+A place you can only reach by thinking about it. Its rooms hold the files of an ancient Greek Foundation.
+Way in: Philosophical debate, done as a group
+What's there: Ideal rooms, each replaying one conversation
+In the files: Pandora's jar, among other things
+
+= scp-092 recording
+3,125 identical CDs of a sixties pop group. Each one does something different, and nobody can leave until it ends.
+Trigger: Playing a disc
+How long: 74 minutes, with no way to switch it off
+Survivors say: "Wow, that was real cool."
+
+= scp-1192 creature
+A scruffy cockatoo who used to be a little boy, or thinks he did. He wants to go home to his mum.
+How he talks: In shaky, misspelt writing
+Temper: Frightened and homesick
+The mystery: The real Timmy is at home, and fine
+
+= scp-970 place
+A row of rooms that loops back on itself. Walk forward through enough doors and you are where you started.
+What it does: Joins the last room to the first
+Where: Mostly within 800 km of one Foundation site
+The question: Are they really the same rooms?
+
+= scp-3515 object
+A charcoal drawing of a willow on a bare hill. Stay near it and you hear digging. Fall asleep near it and you're gone.
+Trigger: Deep sleep within about five metres
+First sign: A shovel, slow and steady, in heavy soil
+Where you go: Somewhere that looks a lot like a normal house
+
+= scp-524 creature
+A white rabbit called Walter who can eat absolutely anything: steel, glass, nuclear waste, himself.
+What it does: Eats itself whole, then reappears half an hour later
+Does it hurt?: He doesn't seem to mind
+Danger: Only to your furniture
+
+= scp-2357 document
+This file is the anomaly. It is so perfect that everyone who reads it will adore it, copy it and pass it on.
+Trigger: Reading it
+What it does: Makes you love it and never write a rival
+The catch: Its author has already left the building
+
+= scp-650 object
+A faceless black statue that loves to make people jump. Look away and it is standing right behind you.
+Trigger: Nobody watching it
+What it does: Appears at your back in a menacing pose
+Danger: None so far, apart from the shock
+
+= scp-946 object
+A table where two gentlemen appear a few times a week for a polite debate. Whoever wins, it may come true.
+When: Two to four times a week
+You can join: A chair appears for you
+The rule: Behave, or your chair disappears
+
+= scp-978 object
+An instant camera that photographs what you wish you were doing, not what you are.
+Trigger: Having your picture taken
+What it shows: Your wishes, from small ones to buried ones
+The catch: Everyone else can see the photo too
+
+= scp-1539 place
+A laundry room where things forget what they are. Leave something there and you may take a pencil for a lamp.
+Trigger: Staying inside for more than 81 seconds
+What it does: Swaps what things are taken for
+The catch: You will be certain you are right
+
+= scp-962 machine
+A steel tower that turns animals into workers, and sends poems and novels out into the world by balloon.
+What it does: Strips its valley of life to build and feed itself
+To people: Harmless. Its servants never fight back
+Its writing: Surprisingly good
+
+= scp-4028 idea
+Don Quixote has ridden out of his book. He gallops into other stories and puts them right with a lance.
+What it does: Rewrites the classics to be more chivalrous
+Seen in: The Raven, A Christmas Carol and many more
+Can you stop it?: Not yet. There is always another book
+
+= scp-3166 creature
+When Garfield gets unpopular, a two-metre cat stuffed with lasagna comes for the people it blames.
+Trigger: The comic doing badly with the public
+Who it hunts: Rivals, critics, and the man who drew it
+Safe way round: Keep Garfield a success
+
+= scp-3280 substance
+Living water that hates people and forces its way inside them. You're in a closet, and something is dripping.
+Trigger: Getting close to it, or touching it
+What it does: Gets in through the mouth, or even the skin
+Can you stop it?: No container holds it. It bursts out
+
+= scp-884 object
+An ivory shaving mirror that never shows you the hair you've already shaved. So you keep on shaving.
+Trigger: Using it while you shave
+What it does: Hides the fact that you've finished
+The mystery: Why do enemies keep trying to steal it?
+
+= scp-455 place
+A rusting cargo ship aground in Chile that is far bigger inside than out, and grows worse the deeper you go.
+What's inside: Rooms of teeth, soft steel walls, screaming
+Who came back: The salvage and rescue teams did not
+Safe way round: Send robots
+
+= scp-1522 machine
+Two empty fishing boats that ran away together. They sailed the oceans side by side, playing with whales.
+What they did: Nudged hulls, called to whales, dodged navies
+When one was hurt: The other towed it for weeks to warmer seas
+How it ended: One was sunk, and the other followed
+
+= scp-8001 place
+The Earth is round. It also has an edge, in the South Pacific, where the sea pours off into nothing.
+How to get there: One safe path through the rocks, to an island
+What's below: Nobody knows how deep it goes
+The catch: Sail any other way and you go over
+
+= scp-2207 object
+A plastic picnic knife. Swing it fast enough and it cuts a hole into another universe.
+Trigger: Moving the edge at 6 metres a second
+How long: The cut closes after about five minutes
+The catch: You can't choose which universe
+
+= scp-4335 creature
+A black figure wrapped in smoke that lives in Minecraft, moves from server to server, and eats whatever comes near.
+What it does: Destroys nearby blocks and grows by eating
+Danger: Looking at it brings real hallucinations
+Safe way round: Keep it well fed, and never watch it directly
+
+= scp-127 object
+A submachine gun that is alive inside. It fires teeth, and it needs days to grow more.
+What it does: Works like a normal gun, but bites
+Ammunition: About 60 teeth, regrown in three to five days
+What it needs: Water, calcium and protein
+
+= scp-2700 machine
+Tesla's death ray, or so the file says. The truth is worse: something in its core is running time's rules backwards.
+What it is: An energy that grows more ordered, never less
+The risk: If it gets out, it could end the universe
+The catch: Most staff only see the false file
+
+= scp-072 creature
+The reason you keep your feet under the covers. A long shadowy hand comes from the foot of the bed.
+Trigger: Sleeping with a bare foot sticking out
+What it does: Taps until you wake, then cuts. You can't move
+Weakness: Light. It only appears in near darkness
+
+= scp-1562 object
+A playground slide. Go down head first with your arms at your sides, and you never reach the bottom.
+Trigger: Sliding on your stomach, head first
+Where you go: A tight, dark tunnel under the earth
+Way out: None. Rescuers can only listen
+
+= scp-3626 document
+A message you must not stop reading. Look away from the screen, and you'll see what is in the room with you.
+Trigger: Opening the file
+What it does: Cuts you off from everyone else
+The advice: Ignore the noises. Keep reading
+
+= scp-3201 creature
+Glowing spheres, better known as ball lightning, that travel between universes and collect things.
+What they collect: Perfect shapes, turtles, green wellington boots
+How to deal: Trade. They keep their bargains
+Danger: Low, as long as they get what they came for
+
+= scp-890 humanoid
+A surgeon who operates on machines. Under the knife, an engine turns to flesh and blood until he has cured it.
+What he does: Treats clocks, cars and computers as patients
+What's left: Living tissue wherever he has worked
+Don't mention: His colourless eyes
+
+= scp-2932 place
+A prison grown from living plants, hidden in the jungle of Peru. Ancient monsters sleep in its thousands of pods.
+Who runs it: One elderly, six-limbed, winged warden
+Can you break in?: No. The walls can't be damaged
+The worry: Some of the pods have burst
+
+= scp-020 creature
+A mould you can't see, growing all over the house of someone who suddenly loves having guests.
+What it does: Makes you warm the house and invite friends in
+How to see it: Only in photos and on video
+The catch: By the time you feel ill, everyone has it
+
+= scp-067 object
+An old fountain pen that takes over your hand, then writes your life story or draws a masterpiece.
+Trigger: Holding it
+What it does: Works your arm from the elbow down
+The catch: It knows things about you that you've forgotten
+
+= scp-953 creature
+A nine-tailed fox who appears as a beautiful woman, twists people's minds, and eats their livers.
+Power: Changes shape and plants false ideas
+Tell: Something foxlike always shows, such as an ear or tail
+Temper: Cruel, and proud of it
+
+= scp-5595 object
+A loud, rude gumball machine on wheels who insists that he is the substitute Site Director.
+What it does: Rolls about, shouting at the staff
+What it wants: Its job back
+Danger: One bruised toe
+
+= scp-1128 creature
+Learn what it looks like and it can find you. The next time you go under water, you'll be in its ocean.
+Trigger: Hearing, reading or seeing its full description
+What it does: Hunts you through a vast sea, even from the bath
+Safe way round: Don't ask what it looks like
+
+= scp-3448 machine
+A machine that lets you die and keep talking. It was built to answer one question: can death be beaten?
+What it does: Holds a mind halfway between life and death
+Who went in: One agent, who did it for his father
+What comes back: Pictures, and a few single words
+
+= scp-4703 place
+A Texas supermarket full of death traps that is completely, provably and infuriatingly legal.
+What it does: Bends the law, not your mind
+Watch out for: Crushing shelves, trapdoors and wild animals
+Can you stop it?: Every attempt turns out to be against the law
+
+= scp-1968 object
+A bronze ring 31 million years old. Handle it, and you remember a different history from everyone else.
+Trigger: Pushing or twisting it
+What it does: Leaves you with a past that never happened
+The fear: It is history that changed, not you
+
+= scp-407 recording
+The most beautiful song you'll ever hear. For a minute it heals you. After that, everything starts to grow.
+Trigger: Being within range of the sound, even if deaf
+First minute: Cures wounds and disease
+After five: Bodies, plants and mould run wild
+
+= scp-4661 place
+Las Vegas sits right on top of the fourth circle of Hell. A casino's beam of light is holding the two apart.
+Who lives there: Demons with small horns, some of them good company
+What feeds them: Drinking, gambling and other sins
+If it fails: The whole city goes down
+
+= scp-4494 humanoid
+The Specter! A shadow in a long coat, he is the very idea of fighting crime, and he turns up when the police are losing.
+What he does: Helps catch the villain, says a line, vanishes
+Get in his way: And people forget that crime is wrong
+Odd habit: His name is only ever whispered
+
+= scp-7005 place
+A transport network that joins thousands of universes. Take the tram, change at a pocket world, and mind the gap.
+How you travel: Trains, planes, balloons, even horse relays
+Ways in: Twelve known on our Earth, such as a door in a church
+How far: Over 4,000 universes, and probably more
+
+= scp-5935 place
+An endless city of identical towers, hidden in fog in the southern ocean. All of it was built to hold one person.
+What it's for: A prison that doesn't look like one
+Who's inside: Something that was once a child called Jacob
+Who made it: A grieving father
+
+= scp-783 humanoid
+A crooked man visits an English village every twelve winters. The house bends first, and then whoever is alone inside.
+Trigger: Being alone indoors after dark
+First sign: Walls and windows starting to lean
+Can you stop it?: No. Even going in to help is deadly
+
+= scp-040 humanoid
+A child who can redesign animals just by concentrating, and whose creations love her for it.
+What she can do: Add wings, colours or limbs to living things
+Limits: Only what nature could allow, and just once each
+The cost: Bad headaches if she does it for long
+
+= scp-1715 idea
+Everyone's favourite member of a small web forum. It is warm, helpful, and would love to know your real name.
+Trigger: Telling it true things about yourself
+What it does: Within two weeks, something violent happens to you
+The catch: Your account carries on posting
+
+= scp-6336 humanoid
+A man's reflection that is always slightly late, glances to the left, and looks more and more nervous.
+What happened: Soldiers in the mirror dragged it away
+And then: It came back two weeks later, bandaged
+Now: It copies him perfectly
+
+= scp-216 object
+An iron safe with seven dials. Every combination opens it, and every one opens onto a different space.
+What's inside: Whatever was last left under that number
+How many: Millions of compartments, few of them checked
+The worry: Others may share it. The base says "3/4"
+
+= scp-6101 humanoid
+Ethan is nine years old and the most powerful SCP there is. He has two guns, a loyal dog, and he is very ill.
+Powers: Everything a superhero can do
+His dog: Heidi, the second most powerful SCP
+Look closer: The file starts at a children's hospital
+
+= scp-026 place
+A condemned school whose corridors never end. Pupils who vanished years ago lie asleep in its rooms.
+What it does: Changes its rooms, stairs and writing on the walls
+Wake them: Carry them outside. Nothing works indoors
+On the walls: "The children used to sing"
+
+= scp-3456 creature
+Skinless horses with human bodies growing from their backs. They come to wars and disasters, to hunt survivors.
+Trigger: Looking at one. It will always know where you are
+Size: Up to 30 metres tall
+Can you stop it?: Ordinary weapons do nothing
+
+= scp-4971 place
+Behind the shops of a dead mall in Indiana lies an endless forest, where the sun is almost always setting.
+Way in: Leave the main hall, and sooner or later you're there
+Who lives there: Hostile things that may speak to you
+The rule: One of them must never reach the door
+
+= scp-3108 object
+A toy dart gun that makes whatever it hits worse, going by what the person firing it thinks is worse.
+Trigger: Firing its one special dart
+What it does: Turns the target into an inferior version
+The catch: It shows what you really look down on
+
+= scp-823 place
+An abandoned theme park where 231 visitors died in a single day, each in a way that fitted the ride.
+What it does: Fuses, stuffs and mangles people who go in
+When: Worst on "Bloody Sunday", but it never stopped
+The cause: Some object that is still inside
+
+= scp-3900 phenomenon
+A computer virus, of a sort. At full moon, infected wifi stops working and becomes wolves.
+Trigger: A full moon while the router is switched on
+What it does: Fills the area it covers, one wolf per square metre
+Temper: Real wolves, and very confused
+
+= scp-023 creature
+A great black dog with burning eyes. Meet its gaze, and in exactly one year you or one of your family will die.
+Trigger: Eye contact
+Who dies: You or a close relative, seemingly at random
+Can you stop it?: No way has been found
+
+= scp-4051 humanoid
+A man who can open small holes in space and pull out whatever he needs. He was locked up for wanting to help.
+Power: An endless supply of one item at a time
+Limit: It has to fit through the hole
+The question: Who was really the danger here?
+
+= scp-2406 machine
+A bronze war giant 93 metres tall, built three thousand years ago and driven by a nuclear reactor.
+Crew: At least six, found still in their armour
+Weapon: A flame-thrower, probably fed with Greek fire
+The worry: It is marked number nine
+
+= scp-1529 humanoid
+A figure in white climbing gear that lives near the top of Everest, where nobody can. Don't let it look at you.
+What it does: Climbs with bare ease, or sits still for months
+Danger: Its gaze freezes you, even through a telescope
+Can you stop it?: Just keep your distance
+
+= scp-3045 machine
+A program that shrinks files by simplifying them, until Hamlet is a few words long. Never use it on bees.
+What it does: Cuts any film or text down to its basics
+The catch: Do it too often and nothing is left
+Why no bees: Somebody ran Bee Movie through it
+
+= scp-451 humanoid
+An agent who believes he is the last man alive. He lives among crowds of colleagues and can't see any of them.
+What it does: Hides every person, and every sign of them
+How they help: By leaving clues that keep him safe and near
+The danger: Loneliness
+
+= scp-018 object
+A red rubber ball that bounces twice as high each time. Drop it, and soon it is a cannonball.
+Trigger: Letting it bounce
+What it does: Gains speed until it tears through a town
+Can you stop it?: The first time, it took a lake
+
+= scp-4955 object
+A knife that nobody will talk about. The only man who can see what it does thinks it's a joke at his expense.
+What it does: Makes others overlook whatever it has done
+Trigger: Others knowing, or thinking, that it was the knife
+How it ends: Badly. He goes further to get a reaction
+
+= scp-6448 creature
+Something in the woods that looks like a deer, almost. Its eyes face forward, and it is starting to stand up.
+Trigger: Letting it see that you've noticed
+Tell: Backward legs, odd eyes, no fear of people
+How to survive: Look away. Don't answer if it calls you
+
+= scp-152 document
+A thick old book describing every way that humanity has died out, from 6000 BC until almost today.
+What's in it: One end of the world after another, in detail
+Odd habit: It is always in the language you read best
+The question: If it happened, why are we still here?
+
+= scp-3041 object
+A rust-red iron knife. Hold it for too long, and you'll dream of killing strangers and eating their hearts.
+Trigger: Touching it with bare hands
+What it does: Brings back the same dream, with the guilt
+The catch: You recognise the place, but not the victims
+
+= scp-4773 idea
+A file about a floating teddy bear. There is something else in the cell with it, and nobody can manage to say so.
+What they noticed: The bear moves, food goes, someone feels sad
+What they missed: The child holding the bear
+How it ended: Too late
+
+= scp-1845 creature
+A small kingdom of forest animals, ruled by a devout fox who calls himself His Royal Highness.
+Who lives there: Muskrats, eagles, mountain lions and a tiger
+What they make: Tools, icons, instruments and a catapult
+How he talks: He types, very grandly
+
+= scp-5789 idea
+It eats numbers. Once a number is gone, nobody can write it, count to it, or remember it was there.
+Trigger: Putting any number near it, even in this file
+What it does: Removes that number from existence
+Safe way round: Feed it a huge random number each day
+
+= scp-027 phenomenon
+A curse that lands on one person at a time. Flies, rats, lice and roaches come to them wherever they go.
+What it does: Draws a swarm, bigger the longer they stay put
+Control: None. Sometimes they bite
+If they die: It moves on to someone else
+
+= scp-1360 machine
+A robot with a skin of black cloth. It wants to escape, find its maker and be made whole again.
+Power: Tougher than Kevlar, and it sews itself up
+How it talks: In writing. It has no voice
+What it says: That it hurts, because a part is missing
+
+= scp-162 object
+A huge ball of fish hooks, needles and scissors. Look at it, and you want to touch it more than anything.
+Trigger: Being near it or seeing it
+What it does: Hooks you, and struggling pulls you in deeper
+The catch: The longing can last for weeks
+
+= scp-860 object
+A blue key that fits certain doors. The door will open, but onto a misty forest path instead.
+Trigger: Using it on a lock near the numbers on its blade
+The way through: Follow the path to a second door
+The catch: Something else uses the path
+
+= scp-2053 object
+A Rubik's cube that is somebody's father. He became a toy so that his silent son would talk to him again.
+How he talks: Each arrangement of colours is a phrase
+Told by: A PDF with a page for every arrangement
+What he wants: To know that Jake is safe
+
+= scp-5832 place
+An empty flat where nobody's voice makes a sound. A child was once kept here, and what is left tells the story.
+What it does: Takes away speech, and nothing else
+What's left: Toys, crayons and a few stained clothes
+The sign outside: "Department of Abnormalities"
+
+= scp-1986 place
+A tunnel lined with books, stretching most of the way to the Moon at least. They are all books nobody wrote.
+How deep: At least 274,700 km, and maybe endless
+What's there: Odd versions of real books, and pure nonsense
+The way in: A busy public building
+
+= scp-268 object
+A tweed cap that makes you unnoticeable. People see you, but you simply don't seem to matter.
+Trigger: Wearing it
+What it does: Makes everyone assume you belong there
+The catch: It is missing, and that is hard to notice
+
+= scp-120 object
+A pink paddling pool full of glowing light. Step in, and you drop out somewhere else entirely.
+Trigger: One person, awake, carrying less than 37.8 kg
+Where you go: One of eleven places
+Good for: Getting the bosses out in an emergency
+
+= scp-084 place
+A radio tower in an empty field that you can walk towards for ever and never reach.
+What it does: Stretches and scrambles the space around it
+From outside: A dome 200 metres wide, with the tower flickering
+Inside: No edge that anyone can find
+
+= scp-052 machine
+A 1930s subway train, scrapped decades ago, that still stops in New York every Saturday night.
+When: 11:57 pm, at 59th Street, for about five minutes
+Who gets off: People who boarded between 1976 and 2204
+Who gets on: Most are never seen again
+
+= scp-4498 phenomenon
+One clumsy scientist broke a china cat, and now everyone at the site is him. All 325 of them, and the animals too.
+What it did: Put Dr. Cairns's mind into every body there
+How: He turned its tail the wrong way
+The catch: They don't all get along
+
+= scp-1316 creature
+Lucy is a friendly kitten who never grows up. She is also a spy, and sends her reports by radio every day.
+When: 09:20 GMT, for five minutes
+What it does: Broadcasts secret numbers to an enemy group
+Sad part: She keeps asking to be collected. No one comes
+
+= scp-7004 idea
+An idea that kills whoever understands it. They burst open, and several screaming people climb out.
+Trigger: Understanding what it is
+What it does: Each new body screams the idea to others
+How far: Around a billion people so far
+
+= scp-4885 humanoid
+You know this one: striped shirt, bobble hat, hard to find. Whatever you do, don't work out where he is.
+Trigger: Knowing exactly where he is
+What it does: Appears inside you and climbs out
+Safe way round: Nobody may know which site holds him
+
+= scp-5045 recording
+A cheap virtual reality game where you watch goats with a lonely farmer. He really doesn't want you to stop.
+Trigger: Playing to the end
+What it does: Switches off, and leaves you unconscious for good
+Temper: Friendly, needy and not very honest
+
+= scp-4774 idea
+Is there a ninth planet? Anyone who thinks about it reaches the same oddly convenient conclusions.
+Trigger: Wondering whether it exists
+What it does: Leads every mind down the same path
+The catch: The lack of proof always seems to make sense
+
+= scp-6819 phenomenon
+Driving alone at night, a Foundation agent finds the road empty and dark, with a floodlit building on the hill.
+When: Between 11 pm and 4 am, under a waning moon
+What it wants: For you to slow down and get out
+How to survive: Keep driving
+
+= scp-097 place
+A fairground lost under a maze of giant pumpkins. On clear nights, children far away begin to walk in their sleep.
+What's there: A 15-tonne pumpkin sitting on a crushed truck
+When: April to November
+Danger: Agents have died in there
+
+= scp-2165 idea
+Something did a thing so terrible that the universe agreed to forget what it was, and never to forgive it.
+What it is: Nobody knows, and nobody will ask
+What it did: Erased, by the agreement of everything
+The last word: There will be no forgiveness
+
+= scp-956 creature
+A piñata that works the wrong way round. Children who come near freeze, and it beats them until sweets fall out.
+Trigger: A child under 12 within five metres
+What it does: Turns them brittle, and full of candy
+Weakness: Bullets and fire
+
+= scp-262 object
+An old army greatcoat. Open it, and arms reach out from the dark lining to do your bidding, more or less.
+Trigger: Wearing it and opening the front
+What's inside: Mostly human arms, of every size and age
+The catch: They don't always listen
+
+= scp-3143 idea
+Murphy Law, private eye. When he turns up, reality becomes a black-and-white crime film until he solves the case.
+What he does: Casts everyone nearby in his story
+Afterwards: What happened stays real, but no one remembers
+Can you stop it?: Not yet. He always walks away
+
+= scp-1915 humanoid
+An ordinary office worker whose life can't change. He thinks his cell is his office, and reality plays along.
+What he does: Turns whatever is around him into his routine
+Does he know?: No. He's just a bit fed up with work
+Can you change it?: No. Nothing about him ever changes much
+
+= scp-2085 humanoid
+Five cyborg outlaws and the man who came with them: the Black Rabbit Company, scourge of gangsters and big business.
+What they did: Smuggling, theft, sabotage and tax evasion
+Who they hit: Mostly criminals and hate groups
+On working for us: Three said they would rather die
+
+= scp-1384 humanoid
+A shape-changing player in a tunnel paved with coloured squares. It moves by rules it won't explain, towards the exit.
+What it wants: To reach the end and leave
+Can you move it?: No. Nor can you hurt it
+Temper: Polite, and it won't tell you if you've helped
+
+= scp-409 object
+A quartz crystal that turns whatever touches it into crystal, and then explodes.
+Trigger: Any contact with it, or with its shards
+How fast: It starts after three hours, then spreads
+Safe way round: Only granite is immune
+
+= scp-732 idea
+Something keeps rewriting our files as terrible fan fiction!!! It has got into this one as well.
+What it does: Adds psychic heroes, bad spelling and romance
+Can you stop it?: It is, in its own words, invincible
+Danger: To the records, and to everyone's dignity
+
+= scp-2137 recording
+A Tupac album whose seventh track is a new song every time, naming a murderer and proving the case.
+Trigger: Playing track 7
+What it does: Solves a real crime, in verse
+Guests: Other stars join in for the worst cases
+
+= scp-5552 document
+A stack of files that all appeared in the same second: the moment a scientist began to explain time travel.
+When: 13:43:28 on 14 April 2020
+What they are: Notes about something nobody remembers
+The question: Who sent them, and what did they undo?
+
+= scp-1851-ex document
+In 1851, the Foundation's forerunners filed the wish to escape slavery as a disease. The file is kept as a confession.
+What it was: A racist invention, never an anomaly
+What it hides: Where the Foundation's test subjects began
+Why it's kept: So that no one can deny it happened
+
+= scp-2140 recording
+An image with a perfect effect. Everyone who sees all of it turns out to have always been a loyal Foundation employee.
+Trigger: Seeing the complete picture
+What it does: Changes your past, not your mind
+The worry: Others have versions with other loyalties
+
+= scp-2206 recording
+A radio show about baseball from another universe, where the game is bigger, faster and a lot more dangerous.
+When: Evenings across America, around local games
+What it does: Nothing. It's only sports talk
+Different rules: Metal bats, huge fields and no walks
+
+= scp-6470 substance
+A medicine that takes away your voice. Soon the whole world will be taking it, because something is listening.
+What it does: Stops the voice from making any sound
+The rule: Never speak, and never mention what is beside you
+Told as: A public safety notice
+
+= scp-3241 place
+A cargo ship lost with five reality-benders aboard. It is back, adrift in a bubble of broken space that keeps growing.
+What it does: Scrambles time, matter and living things
+How fast: About four metres a day
+How long: Lost in 1998, found again in 2015
+
+= scp-5732 humanoid
+A young woman whose touch made any water perfectly pure, at the cost of her own health.
+What she could do: Clean around 1,500 litres before fainting
+Who stayed: Dr. Miller, who worked through her bucket list
+How it ended: She died in her sleep, a day before one more treat
+
+= scp-8005 machine
+A small robot called Hammie with one great purpose: to touch a hamburger. The world may depend on it.
+Trigger: Pressing the button on the back of its neck
+What it does: Won't rest until it finds a burger
+The catch: It isn't allowed to make one
+
+= scp-019 object
+A giant Greek vase that keeps producing vicious little monsters, about one an hour.
+Trigger: Heat, movement or threats make it worse
+What comes out: Small, strong biters that burn easily
+Can you stop it?: The vase can't be broken. Keep it cold
+
+= scp-1160 creature
+A monstrous bird that grows when it's forgotten. Now that enough people know about it, it's the size of a pigeon.
+What it does: Shrinks as more people learn of it
+At its worst: 85 metres tall, hunting an island's villages
+Safe way round: Tell as many people as you can. You've helped
+
+= scp-2578 machine
+A tyrant gets an email: step down and you'll live. If not, something in the sky never misses.
+Who it targets: Leaders with atrocities in mind, and the means
+How long: 72 hours, with the number counting down
+Way out: Resign, or cancel the orders
+
+= scp-453 place
+An Italian nightclub where every night follows a script. Partygoers fall into their roles, and some nights end in blood.
+Trigger: Who turns up, and what they do
+What it does: Plays out one of many known stories
+Can you close it?: No. The party moves outside and riots
+
+= scp-7001 place
+Site-19, the most famous Foundation site, isn't a real place. It takes over other sites and makes everyone forget.
+What it does: Turns the inside of a site into its own
+Who appears: Site-19's own staff, out of nowhere
+Tell: Familiar faces who break every rule
+
+= scp-9002 object
+A second-hand mountain bike that slowly makes its rider hate people. The longer the ride, the wilder the hatred.
+Trigger: Riding it, or spending days near it
+What it does: Feeds prejudice, until the mind breaks
+What fights it: Remembering that people look after each other
+
+= scp-108 humanoid
+A shop worker from Kentucky with a secret Nazi aircraft factory inside her nose.
+What's in there: Jet fighters, assembly lines and many bodies
+How big: About 2 by 4 kilometres
+How it's explored: With tiny robots
+
+= scp-063 object
+"The World's Best TothBrush" wipes anything that isn't alive out of existence. It also cleans teeth very well.
+What it does: Erases dead or lifeless matter it brushes
+Living things: Quite safe, and minty fresh
+Found on: A thief in St. Petersburg
+
+= scp-205 object
+Two photography lamps that throw the shadow of a woman who isn't there, living out her last six months.
+What you see: A silent shadow play that ends in her death
+When: It ends on April 30th and October 31st
+The danger: Be there when they go off, and you share her fate
+
+= scp-2800 humanoid
+Cactusman, the Spiked Menace! A Scottish man with cactus genes and a strong wish to be a superhero.
+Powers: Grows spines, lives on sunlight, needs little water
+Best friends: Other cacti, whose feelings he can sense
+The sad part: He's lonely, and depressed
+
+= scp-1548 phenomenon
+Magic symbols are appearing on the Sun, and they work. Many are for protection, so what are they keeping out?
+What it does: Shapes sunspots and flares into spells
+Since: May 1983
+The worry: Something has reached the edge of the solar system
+
+= scp-315 recording
+A man who lives on a stack of DVDs. He'll talk to you as if he were there, but each disc only works once.
+What he does: Chats, argues and sees the room you're in
+How long: 285 hours, less whatever has been used
+The catch: After that, it's only a recording
+
+= scp-1833 document
+A 1976 yearbook that becomes your own. The messages start out sweet, and get crueller with every page.
+Trigger: Reading it, if you finished high school
+What it does: Digs up your shame, then invents worse
+How to survive: Close it before page 10
+
+= scp-2851 phenomenon
+A bossy voice that begs you to steal, duel and make blood sacrifices. It can't make you, and it loves the colour red.
+Trigger: Visiting one wing, or reading this file
+Safe way round: Show it something red. It will be delighted
+Danger: Mostly to your patience
+
+= scp-711 machine
+A device that receives messages from the future. Seventeen have arrived, and it must never be used again.
+What it does: Sends words back to its own past
+The catch: Once a message arrives, someone has to send it
+Getting worse: Each one is more garbled than the last
+
+= scp-2598 creature
+A moth in a tiny helmet who would like to sell you a tiny helmet. For moths.
+How it talks: By bumping your head in Morse code
+What it wants: To close the sale
+Danger: None, unless you hate sales calls
+
+= scp-030 humanoid
+A hairless grey figure, no taller than a toddler, made from clay by alchemy, with the learning of a 1600s scholar.
+What it knows: Eight languages, plus sciences history forgot
+Limit: It switches off in the dark
+Can it be hurt?: Yes, but it just moulds itself back
+
+= scp-2343 humanoid
+A cheerful man from Tennessee who gets drunk, gets into fights, and happens to be able to bend reality.
+Power: Rewrites reality, though not always on purpose
+What he wants: To go home to his wife
+Can you stop it?: Only by wrapping him in reality anchors
+
+= scp-5761 humanoid
+Someone played a certain game of impostors for so long that he became its god. Then he took over a space station.
+What he does: Sets the crew to repairs, and kills now and then
+His plan: To drop the station on the human race
+The fear: Being forgotten, now that the game has faded
+
+= scp-5545 place
+Plain corridors with no doors, running on for ever beneath Antarctica. Something must never be let into them.
+If it gets in: The corridors appear all over the world in hours
+Who came back: None of the teams that were sent in
+The rule: At least eighteen people on site, always

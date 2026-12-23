@@ -8,7 +8,7 @@ An unofficial, searchable database of about 10,000 SCP files, with their picture
 
 - **Cards:** every file opens as a card that can be read at a glance: a picture, a sentence or two, and up to three plain lines such as what triggers it and whether it can be stopped. Swipe sideways for the next one. The home screen is a deck of them, in a new order each day.
 - **More when you want it:** each card leads to how it's contained, its incidents and logs, its connected files and the full article.
-- **Where the words come from:** the cards for the 200 top-rated files were written for this app (`blackfile/src/main/assets/briefs.txt`). The rest are put together from the file's tags and the opening words of its article.
+- **Where the words come from:** the cards for the 400 top-rated files were written for this app (`blackfile/src/main/assets/briefs.txt`). The rest are put together from the file's tags and the opening words of its article.
 - **Catalogue:** downloaded once (about 8 MB) and refreshed weekly. Search by number, name, tag or author; filter by class, series or files with pictures; sort by rating, date or name.
 - **Files:** each article is laid out natively, with pictures, captions, tables, tabs, collapsible sections and tappable footnotes. Links to other files open in the app.
 - **Connections:** which files mention which, as a list and as a map you can move through. Links to the previous and next file in a series are not counted. Files with none show others with similar tags.
@@ -16,7 +16,7 @@ An unofficial, searchable database of about 10,000 SCP files, with their picture
 - **Offline:** opened files are kept, and whole series can be downloaded as text.
 - **Reading:** dark and paper themes, text size, saved files, random files. Files the wiki tags as adult are hidden unless turned on in settings.
 
-No wiki articles or pictures are stored in this repository; the app reads them from the [SCP Data API](https://scp-data.tedivm.com/) and the [SCP Wiki](https://scp-wiki.wikidot.com/), where they are shared under CC BY-SA 3.0. The 200 short summaries in `briefs.txt` are original wording that describes those articles, and are offered under the same licence. Every file shows its author, credits and a link to the original. The screenshots in `blackfile/screenshots/` use made-up sample files.
+No wiki articles or pictures are stored in this repository; the app reads them from the [SCP Data API](https://scp-data.tedivm.com/) and the [SCP Wiki](https://scp-wiki.wikidot.com/), where they are shared under CC BY-SA 3.0. The 400 short summaries in `briefs.txt` are original wording that describes those articles, and are offered under the same licence. Every file shows its author, credits and a link to the original. The screenshots in `blackfile/screenshots/` use made-up sample files.
 
 ## Bestiary — a field guide to the strange (`:bestiary`)
 

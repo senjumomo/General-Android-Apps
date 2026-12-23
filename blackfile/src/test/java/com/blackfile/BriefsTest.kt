@@ -13,8 +13,8 @@ import java.io.File
 class BriefsTest {
     private val written = Briefs.parse(File("src/main/assets/briefs.txt").readText())
 
-    @Test fun twoHundredWrittenBriefsAreWellFormed() {
-        assertEquals(200, written.size)
+    @Test fun fourHundredWrittenBriefsAreWellFormed() {
+        assertEquals(400, written.size)
         for ((link, b) in written) {
             assertTrue("$link: summary is ${b.hook.length} long", b.hook.length in 25..150)
             assertTrue("$link: ends mid-sentence", b.hook.last() in ".?!\"")
