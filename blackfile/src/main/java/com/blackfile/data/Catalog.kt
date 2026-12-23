@@ -93,11 +93,15 @@ class Catalog(all: List<Entry>) {
 
     fun illustrated(mature: Boolean) = topRated(mature).filter { "illustrated" in it.tags && it.cover != null }
 
-    /** One well-loved illustrated file per day, the same all day. */
-    fun fileOfTheDay(epochDay: Long): Entry? {
-        val pool = topRated(false).filter { it.cover != null }.take(400)
-        return if (pool.isEmpty()) null else pool[Random(epochDay * 7919).nextInt(pool.size)]
+    /** The home deck: files with a hand-written brief, in a new order each day, led by one with a picture. */
+    fun deck(epochDay: Long, written: Set<String>, mature: Boolean): List<Entry> {
+        val pool = topRated(mature)
+        val cards = pool.filter { it.link in written }.ifEmpty { pool.take(200) }.sortedBy { it.link }.shuffled(Random(epochDay * 7919))
+        val first = cards.firstOrNull { it.cover != null } ?: return cards
+        return listOf(first) + (cards - first)
     }
+
+    fun shuffled(seed: Long, mature: Boolean): List<Entry> = entries.filter { mature || !it.mature }.shuffled(Random(seed))
 
     fun search(q: Query, mature: Boolean = true): List<Entry> {
         val text = q.text.trim().lowercase()

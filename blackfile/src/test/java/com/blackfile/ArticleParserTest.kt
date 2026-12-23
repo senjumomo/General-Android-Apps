@@ -50,12 +50,12 @@ class ArticleParserTest {
         val closed = flatten(a.blocks, emptySet(), emptyMap())
         val c = closed.single { it.block is Block.Collapsible }
         val t = closed.single { it.block is Block.Tabs }
-        fun shown(rows: List<com.blackfile.data.Row>, s: String) = rows.any { (it.block as? Block.Para)?.runs?.plain() == s }
+        fun shown(rows: List<com.blackfile.data.Row>, s: String) = rows.any { (it.block as? Block.Para)?.runs?.plain()?.startsWith(s) == true }
         assertEquals("Survey log", (c.block as Block.Collapsible).title)
-        assertFalse(shown(closed, "Survey text."))
+        assertFalse(shown(closed, "Four surveyors"))
         assertTrue(shown(closed, "Fields."))
         val open = flatten(a.blocks, setOf(c.key), mapOf(t.key to 1))
-        assertTrue(shown(open, "Survey text."))
+        assertTrue(shown(open, "Four surveyors"))
         assertTrue(shown(open, "Also fields."))
         assertFalse(shown(open, "Fields."))
         assertEquals("row keys must be unique", open.size, open.map { it.key }.toSet().size)

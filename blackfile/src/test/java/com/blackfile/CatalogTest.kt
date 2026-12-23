@@ -7,7 +7,6 @@ import com.blackfile.data.Query
 import com.blackfile.data.Sort
 import com.blackfile.data.Store
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,9 +40,13 @@ class CatalogTest {
         assertTrue(c.search(Query(), mature = true).any { it.number == 90009 })
     }
 
-    @Test fun fileOfTheDayIsStable() {
-        assertNotNull(c.fileOfTheDay(20000))
-        assertEquals(c.fileOfTheDay(20000), c.fileOfTheDay(20000))
+    @Test fun homeDeckIsStableForADay() {
+        val written = setOf("scp-90001", "scp-90005", "scp-90008", "scp-90009")
+        val deck = c.deck(20000, written, mature = false)
+        assertEquals(deck, c.deck(20000, written, mature = false))
+        assertEquals(setOf("scp-90001", "scp-90005", "scp-90008"), deck.map { it.link }.toSet())
+        assertEquals("scp-90001", deck.first().link) // the only one with a picture
+        assertEquals(c.entries.size - 1, c.shuffled(5, mature = false).toSet().size)
     }
 
     @Test fun catalogueSurvivesDisk() {

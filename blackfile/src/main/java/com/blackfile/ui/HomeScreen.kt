@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,15 +18,18 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.blackfile.data.Catalog
 import com.blackfile.data.Entry
@@ -35,18 +39,21 @@ import com.blackfile.data.Query
 import com.blackfile.data.SeriesInfo
 import com.blackfile.data.Sort
 import com.blackfile.data.Sync
-import java.time.LocalDate
 
 @Composable
-fun HomeScreen(library: Library, catalog: Catalog, open: (String) -> Unit, browse: (Query, Boolean) -> Unit, settings: () -> Unit) {
+fun HomeScreen(library: Library, catalog: Catalog, open: (String, Deck, Long) -> Unit, browse: (Query, Boolean) -> Unit, settings: () -> Unit) {
     val p = palette
     val mature = library.showMature
-    val today = remember(catalog) { catalog.fileOfTheDay(LocalDate.now().toEpochDay()) }
+    val day = rememberSaveable { library.today() }
+    val deck = remember(catalog, library.briefs, mature) { catalog.deck(day, library.briefs.keys, mature) }
     val top = remember(catalog, mature) { catalog.topRated(mature).take(20) }
     val drawn = remember(catalog, mature) { catalog.illustrated(mature).take(20) }
     val recent = library.recent.mapNotNull(catalog::byLink)
 
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
+    // What is left under the title and the search box, with a sliver of the next section showing.
+    val room = (maxHeight - 188.dp).coerceIn(500.dp, 720.dp)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text("Blackfile", color = p.ink, style = Type.screen)
@@ -63,35 +70,39 @@ fun HomeScreen(library: Library, catalog: Catalog, open: (String) -> Unit, brows
                 Text("Search ${files(catalog.entries.size)}", Modifier.padding(start = 12.dp), color = p.dim, style = Type.label)
             }
         }
-        if (today != null) item { Today(today) { open(today.link) } }
+        if (deck.isNotEmpty()) item { TodaysDeck(library, deck, room) { open(it.link, Deck.Today, day) } }
         if (recent.isNotEmpty()) {
             item { Section("Recently opened") }
-            item { Cards(recent, 132, 172, open) }
+            item { Cards(recent, 132, 172) { open(it, Deck.Recent, 0) } }
         }
         item { Section("Top rated", action = "See all") { browse(Query(sort = Sort.Rating), false) } }
-        item { Cards(top, 168, 224, open) }
+        item { Cards(top, 168, 224) { open(it, Deck.Top, 0) } }
         item { Section("By class") }
         item { Classes(catalog) { browse(Query(classes = setOf(it), sort = Sort.Rating), false) } }
         if (drawn.isNotEmpty()) {
             item { Section("Illustrated", action = "See all") { browse(Query(tag = "illustrated", sort = Sort.Rating), false) } }
-            item { Cards(drawn, 220, 220, open) }
+            item { Cards(drawn, 220, 220) { open(it, Deck.Drawn, 0) } }
         }
         item { Section("Series") }
         items(catalog.series, key = { it.key }) { s -> SeriesRow(s) { browse(Query(series = s.key), false) } }
     }
+    }
 }
 
+/** The day's cards, one at a time, with the edges of the ones either side showing. */
 @Composable
-private fun Today(e: Entry, onClick: () -> Unit) {
-    Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().height(400.dp).clip(CardShape).clickable(role = Role.Button, onClick = onClick)) {
-        Cover(e, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(photoScrim))
-        Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-            Text("File of the day", color = OnPhoto.copy(alpha = 0.85f), style = Type.small)
-            Text(e.id, Modifier.padding(top = 2.dp), color = OnPhoto, style = Type.number, maxLines = 1)
-            if (e.name.isNotEmpty()) Text(e.name, color = OnPhoto, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            ClassMark(e.objectClass, Modifier.padding(top = 10.dp), LocalDark.of(e.objectClass))
-        }
+private fun TodaysDeck(library: Library, deck: List<Entry>, height: Dp, open: (Entry) -> Unit) {
+    val pager = rememberPagerState { deck.size }
+    HorizontalPager(
+        pager, contentPadding = PaddingValues(horizontal = 20.dp), pageSpacing = 10.dp, beyondViewportPageCount = 1,
+        verticalAlignment = Alignment.Top, key = { deck[it].link },
+    ) { i ->
+        val e = deck[i]
+        CardFace(
+            e, library.brief(e, null), height,
+            Modifier.height(height).clip(CardShape).background(palette.raised).clickable(onClickLabel = "Open the file", role = Role.Button) { open(e) },
+            least = 150.dp,
+        )
     }
 }
 

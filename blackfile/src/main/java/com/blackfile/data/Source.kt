@@ -119,7 +119,7 @@ interface Source {
     fun page(link: String): String
 }
 
-class NetSource(private val http: OkHttpClient) : Source {
+class NetSource(private val http: OkHttpClient, private val base: String = ArticleParser.BASE, private val pause: Long = 1500) : Source {
     // The API's site first, then the public repository that site is published from.
     private val roots = listOf(
         "https://scp-data.tedivm.com/data/scp/",
@@ -142,9 +142,16 @@ class NetSource(private val http: OkHttpClient) : Source {
     }
 
     override fun page(link: String): String {
-        http.newCall(Request.Builder().url(ArticleParser.BASE + link).build()).execute().use { res ->
-            if (!res.isSuccessful) throw IOException("The wiki answered ${res.code}")
-            return res.body!!.string()
+        repeat(2) { attempt ->
+            http.newCall(Request.Builder().url(base + link).build()).execute().use { res ->
+                if (res.isSuccessful) return res.body!!.string()
+                // The wiki is now and then too busy for a moment; one more try usually does it.
+                if (res.code < 500 || attempt == 1) {
+                    throw IOException(if (res.code >= 500) "The wiki is busy right now." else "The wiki answered ${res.code}.")
+                }
+            }
+            Thread.sleep(pause)
         }
+        throw IOException("The wiki is busy right now.")
     }
 }

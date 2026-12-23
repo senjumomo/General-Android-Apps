@@ -34,6 +34,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import com.blackfile.data.Kind
 import coil3.compose.AsyncImage
 import com.blackfile.data.Entry
 import com.blackfile.data.ObjectClass
@@ -50,21 +56,31 @@ fun files(n: Int) = if (n == 1) "1 file" else "${n.grouped()} files"
 
 val CardShape = RoundedCornerShape(10.dp)
 
-/** Contour lines grown from the file number: the picture for files that have none. */
+/** How to tell what kind of thing a file is about; the app swaps in one that knows the hand-written briefs. */
+val LocalKind = staticCompositionLocalOf<(Entry) -> Kind> { { Kind.of(it.tags) } }
+
+/**
+ * The picture for files that have none: a symbol for the kind of thing it is, with contour lines around it
+ * grown from the file number. [above] and [below] keep the symbol clear of whatever is laid over the plate.
+ */
 @Composable
-fun Plate(entry: Entry, modifier: Modifier = Modifier) {
+fun Plate(entry: Entry, modifier: Modifier = Modifier, above: Dp = 0.dp, below: Dp = 0.dp) {
+    val art = rememberVectorPainter(symbol(LocalKind.current(entry)))
     val color = palette.of(entry.objectClass)
     val ground = lerp(Color(0xFF0F1211), color, 0.16f)
     val line = if (palette.dark) color else lerp(color, Color.White, 0.45f)
+    val tint = ColorFilter.tint(line)
     Box(modifier.clipToBounds().background(ground).drawWithCache {
         val rnd = Random(entry.link.hashCode() * 31L + 7)
-        val c = Offset(size.width * (0.2f + 0.6f * rnd.nextFloat()), size.height * (0.15f + 0.5f * rnd.nextFloat()))
-        val waves = List(3) { Triple(2 + rnd.nextInt(5), 0.05f + 0.13f * rnd.nextFloat(), rnd.nextFloat() * 2 * PI.toFloat()) }
+        val room = (size.height - above.toPx() - below.toPx()).coerceAtLeast(size.height * 0.3f)
+        val c = Offset(size.width / 2, above.toPx() + room / 2)
+        val side = minOf(size.width * 0.44f, room * 0.62f, 190.dp.toPx())
+        val waves = List(3) { Triple(2 + rnd.nextInt(5), 0.03f + 0.08f * rnd.nextFloat(), rnd.nextFloat() * 2 * PI.toFloat()) }
         val twist = (rnd.nextFloat() - 0.5f) * 1.6f
         val gap = 11.dp.toPx()
         val rings = (hypot(size.width, size.height) / gap).toInt().coerceIn(4, 60)
         val paths = List(rings) { i ->
-            val base = gap * (i + 0.6f)
+            val base = side * 0.8f + gap * i
             Path().apply {
                 val steps = 72
                 for (s in 0..steps) {
@@ -77,17 +93,18 @@ fun Plate(entry: Entry, modifier: Modifier = Modifier) {
             }
         }
         onDrawBehind {
-            paths.forEachIndexed { i, p -> drawPath(p, line.copy(alpha = if (i % 5 == 0) 0.55f else 0.22f), style = Stroke(1.dp.toPx())) }
+            paths.forEachIndexed { i, p -> drawPath(p, line.copy(alpha = if (i % 5 == 0) 0.4f else 0.17f), style = Stroke(1.dp.toPx())) }
+            translate(c.x - side / 2, c.y - side / 2) { with(art) { draw(Size(side, side), colorFilter = tint) } }
         }
     })
 }
 
 /** The file's picture over its plate, so there is always something there while it loads or if it is gone. */
 @Composable
-fun Cover(entry: Entry, modifier: Modifier = Modifier) {
+fun Cover(entry: Entry, modifier: Modifier = Modifier, above: Dp = 0.dp, below: Dp = 0.dp, hidden: Boolean = false) {
     Box(modifier) {
-        Plate(entry, Modifier.fillMaxSize())
-        entry.cover?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        Plate(entry, Modifier.fillMaxSize(), above, below)
+        entry.cover?.takeIf { !hidden }?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }
 
@@ -103,7 +120,7 @@ val photoScrim = Brush.verticalGradient(0f to Color(0x00000000), 0.35f to Color(
 @Composable
 fun FileCard(entry: Entry, modifier: Modifier = Modifier, width: Dp = 168.dp, height: Dp = 224.dp, onClick: () -> Unit) {
     Box(modifier.size(width, height).clip(CardShape).clickable(role = Role.Button, onClick = onClick)) {
-        Cover(entry, Modifier.fillMaxSize())
+        Cover(entry, Modifier.fillMaxSize(), below = 84.dp)
         Box(Modifier.fillMaxSize().background(photoScrim))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
             ClassMark(entry.objectClass, color = LocalDark.of(entry.objectClass))

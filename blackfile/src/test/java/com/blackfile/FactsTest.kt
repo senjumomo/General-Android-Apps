@@ -24,6 +24,19 @@ class FactsTest {
         assertEquals(listOf("Object Class" to "Euclid", "Assigned Site" to "Relay Station 9"), f.fields)
     }
 
+    @Test fun findsIncidentsHoweverTheyAreLaidOut() {
+        val f = facts("""<p><strong>Description:</strong> A kettle which boils on its own, twice a day.</p>
+            <p><strong>Addendum 1:</strong> The kettle was moved to the other room.</p><p>It boiled anyway, and rather louder.</p>
+            <h2>Test log</h2><table><tr><td>Water</td><td>Boiled at once, with some enthusiasm.</td></tr></table>
+            <h2>Afterword</h2><p>Nothing more was tried with it that winter.</p>
+            <div class="collapsible-block"><div class="collapsible-block-folded"><a class="collapsible-block-link" href="javascript:;">+ Show Interview 4</a></div>
+            <div class="collapsible-block-unfolded" style="display:none"><div class="collapsible-block-content"><p>The kettle declined to comment on any of the above.</p></div></div></div>""")
+        assertEquals(listOf("Addendum 1", "Test log", "Interview 4"), f.incidents.map { it.title })
+        assertEquals("the paragraph after the label belongs to it", 2, f.incidents[0].children.size)
+        assertEquals(1, f.incidents[1].children.size)
+        assertEquals(listOf("Discovery", "Survey log"), facts(Samples.html).incidents.map { it.title }.filter { it.startsWith("S") || it.startsWith("D") })
+    }
+
     @Test fun labelsSharingAParagraphOrMissingTheirColonStillWork() {
         val f = facts("""<p><strong>Item #:</strong> X<br/><strong>Special Containment Procedures</strong>: Keep the lid closed at all times.<br/>
             <strong>Description: </strong>A jar of afternoon light, slightly warm.</p>""")

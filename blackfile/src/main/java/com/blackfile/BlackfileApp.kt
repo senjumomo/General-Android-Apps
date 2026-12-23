@@ -25,7 +25,7 @@ class BlackfileApp : Application(), SingletonImageLoader.Factory {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
-            .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", "Blackfile/1.1 (Android)").build()) }
+            .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", "Blackfile/1.2 (Android)").build()) }
             .build()
     }
 
@@ -35,6 +35,7 @@ class BlackfileApp : Application(), SingletonImageLoader.Factory {
             NetSource(http),
             getSharedPreferences("blackfile", Context.MODE_PRIVATE),
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            readBriefs = { assets.open("briefs.txt").bufferedReader().use { it.readText() } },
         ).also { it.start() }
     }
 

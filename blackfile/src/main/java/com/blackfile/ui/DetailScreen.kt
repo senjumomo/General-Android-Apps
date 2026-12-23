@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,64 +43,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.blackfile.data.Article
 import com.blackfile.data.Block
+import com.blackfile.data.Briefs
 import com.blackfile.data.Catalog
-import com.blackfile.data.Connections
 import com.blackfile.data.Entry
 import com.blackfile.data.Facts
 import com.blackfile.data.Library
 import com.blackfile.data.flatten
-import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-private sealed interface Load {
-    data object Busy : Load
-    data class Done(val article: Article) : Load
-    data class Failed(val message: String) : Load
-}
+/** The rest of a file, one part to a screen. */
+enum class Part(val title: String) { Contained("How it's contained"), Incidents("Incidents and logs"), Article("Full article") }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Unit, open: (String) -> Unit, map: () -> Unit, browseTag: (String) -> Unit) {
+fun DetailScreen(
+    library: Library, catalog: Catalog, link: String, part: Part, back: () -> Unit, open: (String) -> Unit, full: () -> Unit, browseTag: (String) -> Unit,
+) {
     val p = palette
     val context = LocalContext.current
     val entry = catalog.byLink(link)
-    if (entry == null) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            GlyphButton(Icons.Back, "Back", p.ink, Modifier.padding(4.dp), back)
-            Message("Not in the catalogue", "This file may have been removed from the wiki.")
-        }
-        return
-    }
+    if (entry == null) { MissingFile(back); return }
 
-    var allowed by rememberSaveable { mutableStateOf(!entry.mature || library.showMature) }
     var attempt by remember { mutableIntStateOf(0) }
     var load by remember { mutableStateOf<Load>(Load.Busy) }
-    var opened by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var opened by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var tabs by rememberSaveable { mutableStateOf(emptyMap<String, Int>()) }
     var viewing by rememberSaveable { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     var textSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(entry.link, attempt, allowed) {
-        if (!allowed) return@LaunchedEffect
+    LaunchedEffect(entry.link, attempt) {
         load = Load.Busy
-        load = try {
-            Load.Done(library.article(entry, fresh = attempt > 0)).also { library.opened(entry); library.bodyLinks[entry.link] = Connections.linksIn(it.article) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Load.Failed(Library.explain(e))
-        }
+        load = Load.from(library, entry, fresh = attempt > 0)
+        library.opened(entry)
     }
 
     fun web(url: String) = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -112,20 +93,29 @@ fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Uni
         if (target != null && target != entry) open(target.link) else if (target == null) web(url)
     }
 
-    val article = (load as? Load.Done)?.article
-    val rows = remember(article, opened, tabs) { article?.let { flatten(it.blocks, opened.toSet(), tabs) }.orEmpty() }
-    val facts = remember(article) { article?.let(Facts::of) }
-    val creditRows = remember(article, opened) {
+    val done = load as? Load.Done
+    val article = done?.article
+    val facts = done?.facts
+    // A lone log has nothing to choose between, so it starts open.
+    val unfolded = opened ?: if (part == Part.Incidents && facts?.incidents?.size == 1) listOf("0") else emptyList()
+    val rows = remember(done, unfolded, tabs) {
+        when (part) {
+            Part.Article -> article?.blocks
+            Part.Incidents -> facts?.incidents
+            Part.Contained -> null
+        }?.let { flatten(it, unfolded.toSet(), tabs) }.orEmpty()
+    }
+    val creditRows = remember(article, unfolded) {
         val credits = article?.credits.orEmpty()
-        if (credits.isEmpty()) emptyList()
-        else flatten(listOf(Block.Collapsible("Credits and licence", credits)), opened.map { it.removePrefix("c") }.filterIndexed { i, _ -> opened[i].startsWith("c") }.toSet(), emptyMap())
+        if (credits.isEmpty() || part != Part.Article) emptyList()
+        else flatten(listOf(Block.Collapsible("Credits and licence", credits)), unfolded.filter { it.startsWith("c") }.map { it.removePrefix("c") }.toSet(), emptyMap())
     }
     val pictures = remember(article, entry) {
         article?.images?.takeIf { it.isNotEmpty() } ?: entry.images.map { Block.Image(it, "") }
     }
     val list = rememberLazyListState()
-    val pastHero by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 700 } }
-    fun toggle(key: String) { opened = if (key in opened) opened - key else opened + key }
+    val pastHero by remember { derivedStateOf { part != Part.Article || list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 500 } }
+    fun toggle(key: String) { opened = if (key in unfolded) unfolded - key else unfolded + key }
 
     val reader = Reader(
         scale = library.textScale,
@@ -138,17 +128,17 @@ fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Uni
 
     Box(Modifier.fillMaxSize().background(p.ground)) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 40.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
-            item(key = "hero") { Hero(entry) { entry.cover?.let { viewing = it } } }
-            item(key = "facts") { Facts(entry) }
-            if (pictures.size > 1 && article != null) item(key = "strip") { PictureStrip(pictures) { viewing = it } }
-            if (!allowed) item(key = "gate") {
-                Message("Marked as adult by the wiki", "This file is tagged for mature content.") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ActionButton("Open it") { allowed = true }
-                        ActionButton("Go back", quiet = true, onClick = back)
-                    }
+            if (part == Part.Article) {
+                item(key = "hero") { CoverWithTitle(entry, library.kind(entry), Modifier.fillMaxWidth().height(330.dp), above = 64.dp) { entry.cover?.let { viewing = it } } }
+                item(key = "facts") { About(entry, facts) }
+                if (pictures.size > 1 && article != null) item(key = "strip") { PictureStrip(pictures) { viewing = it } }
+            } else item(key = "title") {
+                Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 64.dp, bottom = 14.dp)) {
+                    Text(part.title, color = p.ink, style = Type.screen)
+                    Text(listOf(entry.id, entry.name).filter { it.isNotEmpty() }.joinToString(", "), Modifier.padding(top = 2.dp), color = p.dim, style = Type.label)
                 }
-            } else when (val l = load) {
+            }
+            when (val l = load) {
                 Load.Busy -> item(key = "busy") {
                     Box(Modifier.fillMaxWidth().padding(56.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), color = p.dim, strokeWidth = 2.dp) }
                 }
@@ -160,22 +150,33 @@ fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Uni
                         }
                     }
                 }
-                is Load.Done -> {
-                    if (facts != null && !facts.isEmpty) {
-                        item(key = "brief") { FactsCard(entry, facts, opened.toSet(), reader, ::toggle) }
-                        item(key = "full") { Text("Full file", Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp), color = p.ink, style = Type.section) }
+                is Load.Done -> when (part) {
+                    Part.Contained -> {
+                        item(key = "holding") { Holding(entry, l.facts) }
+                        if (l.facts.containment.isNotEmpty()) item(key = "containment") {
+                            SelectionContainer { RichText(l.facts.containment, reader, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) }
+                        } else item(key = "none") {
+                            Message("No containment section", "This file does not set its procedures apart. They may be told in the article itself.") { ActionButton("Full article", onClick = full) }
+                        }
                     }
-                    items(rows, key = { it.key }, contentType = { it.block::class }) { SelectionContainer { BlockRow(it, reader) } }
-                    if (creditRows.isNotEmpty()) {
-                        item(key = "gap") { Box(Modifier.height(28.dp)) }
-                        items(creditRows, key = { "c" + it.key }, contentType = { it.block::class }) { r ->
-                            BlockRow(r, reader.copy(onToggle = { toggle("c$it") }))
+                    Part.Incidents -> {
+                        if (rows.isEmpty()) item(key = "none") {
+                            Message("No incidents set apart", "This file has no separate logs or addenda.") { ActionButton("Full article", onClick = full) }
+                        }
+                        items(rows, key = { it.key }, contentType = { it.block::class }) { SelectionContainer { BlockRow(it, reader) } }
+                    }
+                    Part.Article -> {
+                        items(rows, key = { it.key }, contentType = { it.block::class }) { SelectionContainer { BlockRow(it, reader) } }
+                        if (creditRows.isNotEmpty()) {
+                            item(key = "gap") { Box(Modifier.height(28.dp)) }
+                            items(creditRows, key = { "c" + it.key }, contentType = { it.block::class }) { r ->
+                                BlockRow(r, reader.copy(onToggle = { toggle("c$it") }))
+                            }
                         }
                     }
                 }
             }
-            if (allowed) item(key = "links") { ConnectionsRow(library, catalog, entry, open, map) }
-            if (entry.topics.isNotEmpty()) item(key = "topics") {
+            if (part == Part.Article && entry.topics.isNotEmpty()) item(key = "topics") {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 28.dp)) {
                     Text("Filed under", Modifier.padding(bottom = 12.dp), color = p.ink, style = Type.section)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,22 +184,17 @@ fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Uni
                     }
                 }
             }
-            item(key = "source") { Source(entry, { attempt++ }) { web(it) } }
+            if (load is Load.Done || part == Part.Article) item(key = "source") { Box(Modifier.padding(top = 24.dp)) { Source(entry, { attempt++ }) { web(it) } } }
         }
 
         val barColor by animateColorAsState(if (pastHero) p.ground else Color.Transparent, label = "bar")
         val tint = if (pastHero) p.ink else OnPhoto
+        val scrolled = part == Part.Article && pastHero || part != Part.Article && list.firstVisibleItemIndex > 0
         Row(Modifier.fillMaxWidth().background(barColor).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             GlyphButton(Icons.Back, "Back", tint, onClick = back)
-            Text(if (pastHero) entry.id else "", Modifier.weight(1f).padding(start = 4.dp), color = tint, style = Type.section, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (scrolled) entry.id else "", Modifier.weight(1f).padding(start = 4.dp), color = tint, style = Type.section, maxLines = 1, overflow = TextOverflow.Ellipsis)
             GlyphButton(Icons.Text, "Text size", tint) { textSheet = true }
-            GlyphButton(Icons.Share, "Share", tint) {
-                val text = listOf(entry.id, entry.name).filter { it.isNotEmpty() }.joinToString(": ") + "\n" + entry.url
-                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-            val saved = library.isSaved(entry)
-            GlyphButton(if (saved) Icons.Saved else Icons.Save, if (saved) "Remove from saved" else "Save", tint) { library.toggleSaved(entry) }
+            ShareAndSave(library, entry, tint)
         }
     }
 
@@ -220,37 +216,37 @@ fun FileScreen(library: Library, catalog: Catalog, link: String, back: () -> Uni
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hero(e: Entry, onPicture: () -> Unit) {
-    val ground = palette.ground
-    val hasPicture = e.cover != null
-    Box(
-        Modifier.fillMaxWidth().height(if (hasPicture) 460.dp else 330.dp)
-            .let { if (hasPicture) it.clickable(onClickLabel = "View picture", role = Role.Image, onClick = onPicture) else it },
-    ) {
-        Cover(e, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxWidth().height(130.dp).background(Brush.verticalGradient(listOf(Color(0xB3080A09), Color.Transparent))))
-        Box(Modifier.fillMaxSize().background(photoScrim))
-        Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-            ClassMark(e.objectClass, color = LocalDark.of(e.objectClass))
-            Text(e.id, Modifier.padding(top = 6.dp), color = OnPhoto, style = Type.number, maxLines = 1)
-            if (e.name.isNotEmpty()) Text(e.name, Modifier.padding(top = 2.dp), color = OnPhoto, style = Type.title)
+private fun About(e: Entry, facts: Facts?) {
+    val written = remember(e.created) { runCatching { LocalDate.parse(e.created).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrDefault("Unknown") }
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), Arrangement.spacedBy(26.dp), Arrangement.spacedBy(12.dp)) {
+        Fact("Rating", signed(e.rating))
+        Fact("Written", written)
+        Fact("Length", if (facts == null) "" else "${facts.minutes} min read")
+        Fact("Posted by", e.author.ifEmpty { "Unknown" })
+    }
+}
+
+/** The class in plain words, then whatever short values the file gives at its top. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Holding(e: Entry, facts: Facts) {
+    val p = palette
+    val fields = facts.fields.filterNot { (k, v) -> k.endsWith("class", true) && v.equals(e.objectClass.label, true) }
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp).fillMaxWidth().clip(CardShape).background(p.raised).padding(18.dp), Arrangement.spacedBy(14.dp)) {
+        Column {
+            Text(e.objectClass.label, color = p.of(e.objectClass), style = Type.section)
+            Briefs.holding[e.objectClass]?.let { Text(it, Modifier.padding(top = 2.dp), color = p.ink, style = Type.label) }
         }
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(ground).background(palette.of(e.objectClass)))
+        if (fields.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            fields.forEach { (k, v) -> Fact(k, v) }
+        }
     }
 }
 
 @Composable
-private fun Facts(e: Entry) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), Arrangement.spacedBy(18.dp)) {
-        Fact("Rating", signed(e.rating), Modifier.weight(0.8f))
-        Fact("Written", remember(e.created) { runCatching { LocalDate.parse(e.created).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrDefault("Unknown") }, Modifier.weight(1.1f))
-        Fact("Posted by", e.author.ifEmpty { "Unknown" }, Modifier.weight(1.2f))
-    }
-}
-
-@Composable
-private fun Fact(label: String, value: String, modifier: Modifier) = Column(modifier) {
+private fun Fact(label: String, value: String) = Column {
     Text(label, color = palette.dim, style = Type.small)
     Text(value, color = palette.ink, style = Type.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }

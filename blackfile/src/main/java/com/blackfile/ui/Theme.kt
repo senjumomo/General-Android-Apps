@@ -74,6 +74,7 @@ object Type {
     val title = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 28.sp)
     val label = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp)
     val small = TextStyle(fontFamily = Barlow, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, lineHeight = 18.sp)
+    val hook = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Normal, fontSize = 19.sp, lineHeight = 27.sp)
     val body = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Normal, fontSize = 16.5.sp, lineHeight = 27.sp)
 }
 

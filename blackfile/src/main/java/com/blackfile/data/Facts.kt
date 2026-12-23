@@ -6,6 +6,8 @@ data class Facts(
     val fields: List<Pair<String, String>>,
     val description: List<Run>,
     val containment: List<Run>,
+    /** Addenda, logs, interviews and tests: the title and what is under it, in the order they appear. */
+    val incidents: List<Block.Collapsible>,
     val minutes: Int,
 ) {
     val isEmpty get() = description.isEmpty() && containment.isEmpty()
@@ -16,6 +18,10 @@ data class Facts(
         // Descriptions often define parts as "SCP-0000-1:"; those belong to the description.
         private val partLabel = Regex("""^scp-\S+$""")
         private const val WORDS_PER_MINUTE = 230
+        private val incidentTitle = Regex(
+            """\b(addend(um|a)|incidents?|interviews?|experiments?|explorations?|test(s|ing)?|logs?|transcripts?|recovery|discovery|history|updates?|recordings?|journals?|diary|letters?|reports?|events?|timeline|mission|expedition)\b""",
+            RegexOption.IGNORE_CASE,
+        )
 
         /** A line of text, or a boundary (null) that ends whatever section is being read. */
         private class Line(val runs: List<Run>?, val newParagraph: Boolean)
@@ -25,7 +31,7 @@ data class Facts(
             linearize(article.blocks, lines)
             val description = section(lines, descriptionLabel)
             val containment = section(lines, containmentLabel)
-            return Facts(fields(lines), description, containment, minutes(article.blocks))
+            return Facts(fields(lines), description, containment, incidents(article.blocks), minutes(article.blocks))
         }
 
         private fun linearize(blocks: List<Block>, out: MutableList<Line>) {
@@ -119,6 +125,78 @@ data class Facts(
             }
             // Without a containment or description section, labels at the top could be anything.
             return if (lines.any { l -> l.runs?.let(::label)?.let { isSection(it.first) } == true }) out else emptyList()
+        }
+
+        // "Begin log" and "End log" mark a place inside a log; they do not name one.
+        private val marker = Regex("""^\W*(begin|end)\b""", RegexOption.IGNORE_CASE)
+
+        /** Closed sections count when their title reads like a log; open ones run until the next label or heading. */
+        private fun incidents(blocks: List<Block>): List<Block.Collapsible> {
+            val out = ArrayList<Block.Collapsible>()
+            fun add(title: String, body: List<Block>) { if (text(body).length >= 40 && !marker.containsMatchIn(title)) out += Block.Collapsible(tidy(title), body) }
+            fun walk(list: List<Block>) {
+                var i = 0
+                while (i < list.size) {
+                    val b = list[i]
+                    val head = heading(b)
+                    if (head != null && incidentTitle.containsMatchIn(head.first) && !marker.containsMatchIn(head.first)) {
+                        // The label's own paragraph goes with it, then everything up to the next label.
+                        val body = ArrayList<Block>()
+                        if (head.second.plain().isNotBlank()) body += Block.Para(head.second)
+                        i++
+                        while (i < list.size) {
+                            val next = heading(list[i])
+                            if (next != null && (list[i] is Block.Heading || isSection(next.first) || incidentTitle.containsMatchIn(next.first) && !marker.containsMatchIn(next.first))) break
+                            if (list[i] is Block.Collapsible && body.isNotEmpty() && incidentTitle.containsMatchIn((list[i] as Block.Collapsible).title)) break
+                            body += list[i++]
+                        }
+                        add(head.first, body)
+                        continue
+                    }
+                    when (b) {
+                        is Block.Collapsible -> if (incidentTitle.containsMatchIn(b.title)) add(b.title, b.children) else walk(b.children)
+                        is Block.Tabs -> b.bodies.forEachIndexed { n, body ->
+                            val title = b.titles.getOrElse(n) { "" }
+                            if (incidentTitle.containsMatchIn(title)) add(title, body) else walk(body)
+                        }
+                        is Block.Quote -> walk(b.children)
+                        else -> Unit
+                    }
+                    i++
+                }
+            }
+            walk(blocks)
+            return out
+        }
+
+        /** The label or heading a block opens with, and the rest of that block. */
+        private fun heading(b: Block): Pair<String, List<Run>>? = when (b) {
+            is Block.Heading -> b.runs.plain().trim().takeIf { it.length in 1..120 }?.let { it to emptyList() }
+            is Block.Para -> split(b.runs).firstOrNull()?.let(::label)?.let { (title, rest) ->
+                val more = split(b.runs).drop(1).flatMap { listOf(Run("\n")) + it }
+                title to if (rest.isEmpty()) more.drop(1) else rest + more
+            }
+            else -> null
+        }
+
+        private val opener = Regex("""^[\s+\-–—>▸▼►\[(]*(?:(?:open|show|view|access|display|click (?:here )?(?:to|for)|reveal|read)\s+(?:the\s+)?)?""", RegexOption.IGNORE_CASE)
+        private fun tidy(title: String): String {
+            val t = title.replace(opener, "").dropWhile { !it.isLetterOrDigit() && it !in "\"“'(#" }.dropLastWhile { !it.isLetterOrDigit() && it !in "\"”')?!%" }
+            return t.ifEmpty { title.trim() }.replaceFirstChar { it.uppercase() }
+        }
+
+        private fun text(blocks: List<Block>): String = buildString {
+            for (b in blocks) when (b) {
+                is Block.Para -> append(b.runs.plain())
+                is Block.Heading -> append(b.runs.plain())
+                is Block.Quote -> append(text(b.children))
+                is Block.Collapsible -> append(text(b.children))
+                is Block.Tabs -> b.bodies.forEach { append(text(it)) }
+                is Block.Bullets -> b.items.forEach { append(text(it)) }
+                is Block.Table -> b.rows.forEach { row -> row.forEach { append(it.runs.plain()) } }
+                is Block.Code -> append(b.text)
+                else -> Unit
+            }
         }
 
         private fun minutes(blocks: List<Block>): Int {

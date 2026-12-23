@@ -58,40 +58,17 @@ private const val OUTER = 10
 
 /** The row at the foot of a file: what it is tied to, or failing that, what it resembles. */
 @Composable
-fun ConnectionsRow(library: Library, catalog: Catalog, entry: Entry, open: (String) -> Unit, map: () -> Unit) {
-    val links = remember(catalog, entry, library.bodyLinks[entry.link], library.showMature) { library.connections(catalog, entry) }
-    if (links.isNotEmpty()) {
-        Section("Connections", action = "Open map", onAction = map)
-        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(links.take(20), key = { it.entry.link }) { c ->
-                Column(Modifier.width(150.dp)) {
-                    FileCard(c.entry, width = 150.dp, height = 190.dp) { open(c.entry.link) }
-                    Text(c.direction.label, Modifier.padding(top = 7.dp), color = palette.dim, style = Type.small, maxLines = 1)
-                }
-            }
-        }
-    } else {
-        val similar by produceState(emptyList<Entry>(), catalog, entry, library.showMature) {
-            value = withContext(Dispatchers.Default) { catalog.connections.similar(entry, library.showMature) }
-        }
-        if (similar.isNotEmpty()) {
-            Section("Similar tags")
-            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(similar, key = { it.link }) { e -> FileCard(e, width = 150.dp, height = 190.dp) { open(e.link) } }
-            }
-        }
-    }
-}
-
-@Composable
 fun ConnectionsScreen(library: Library, catalog: Catalog, link: String, back: () -> Unit, file: (String) -> Unit, centre: (String) -> Unit) {
     val p = palette
     val entry = catalog.byLink(link)
     val links = remember(catalog, entry, library.bodyLinks[link], library.showMature) { entry?.let { library.connections(catalog, it) }.orEmpty() }
+    val similar by produceState(emptyList<Entry>(), catalog, entry, library.showMature) {
+        value = if (entry == null) emptyList() else withContext(Dispatchers.Default) { catalog.connections.similar(entry, library.showMature) }
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             GlyphButton(Icons.Back, "Back", p.ink, onClick = back)
-            Text("Connections", Modifier.padding(start = 6.dp), color = p.ink, style = Type.section)
+            Text("Connected files", Modifier.padding(start = 6.dp), color = p.ink, style = Type.section)
         }
         if (entry == null) { Message("Not in the catalogue", "This file may have been removed from the wiki."); return@Column }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
@@ -102,8 +79,10 @@ fun ConnectionsScreen(library: Library, catalog: Catalog, link: String, back: ()
                 }
             }
             if (links.isEmpty()) item(key = "none") {
-                Message("No connections", "No other file links to this one, and it links to none.") { ActionButton("Open the file") { file(entry.link) } }
-            } else {
+                Text("No other file links to this one, and it links to none. These are filed under similar tags.", Modifier.padding(horizontal = 20.dp, vertical = 18.dp), color = p.dim, style = Type.label)
+            }
+            if (links.isEmpty()) items(similar, key = { it.link }) { e -> FileRow(e) { file(e.link) } }
+            else {
                 item(key = "map") { LinkMap(catalog, entry, links, file, centre) }
                 item(key = "hint") {
                     val shown = minOf(links.size, INNER + OUTER)

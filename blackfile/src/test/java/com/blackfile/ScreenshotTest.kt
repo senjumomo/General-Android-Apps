@@ -5,15 +5,22 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.filter
+import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -27,8 +34,11 @@ import com.blackfile.data.Query
 import com.blackfile.data.Sort
 import com.blackfile.ui.BlackfileTheme
 import com.blackfile.ui.BlackfileUi
+import com.blackfile.ui.Deck
+import com.blackfile.ui.Part
 import com.blackfile.ui.Screen
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -83,10 +93,10 @@ class ScreenshotTest {
 
     private fun waitFor(text: String) = compose.waitUntil(8000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
-    @Test fun home() { show(Samples.library()); waitFor("File of the day"); shoot("01_home") }
+    @Test fun home() { show(Samples.library()); waitFor("What it does"); shoot("01_home") }
 
     @Test fun homeClasses() {
-        show(Samples.library()); waitFor("File of the day")
+        show(Samples.library()); waitFor("What it does")
         compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Series"))
         shoot("02_home_classes")
     }
@@ -95,41 +105,72 @@ class ScreenshotTest {
 
     @Test fun nothingFound() { show(Samples.library(), Screen.Browse, query = Query("zeppelin", setOf(ObjectClass.Keter))); waitFor("No files match"); shoot("04_no_results") }
 
-    @Test fun file() { show(Samples.library(), Screen.File("scp-90001")); waitFor("Description"); shoot("05_file") }
+    @Test fun card() { show(Samples.library(), Screen.File("scp-90001")); waitFor("two hundred"); shoot("05_card") }
 
-    @Test fun fileText() {
-        show(Samples.library(), Screen.File("scp-90001")); waitFor("Description")
+    @Test fun cardWithoutAPicture() { show(Samples.library(), Screen.File("scp-90008")); waitFor("sound of a crowd"); shoot("06_card_symbol") }
+
+    @Test fun cardOnPaper() { show(Samples.library().also { it.choose(Look.Paper) }, Screen.File("scp-90002")); waitFor("Seventeen umbrellas"); shoot("07_card_paper") }
+
+    /** Not one of the written ones: the words come from the article, and the lines from its tags. */
+    @Test fun cardFromTheArticle() { show(Samples.library(), Screen.File("scp-90004")); waitFor("Opening words"); shoot("08_card_automatic") }
+
+    @Test fun contained() { show(Samples.library(), Screen.Detail("scp-90001", Part.Contained)); waitFor("never met"); shoot("11_contained") }
+
+    @Test fun incidents() {
+        show(Samples.library(), Screen.Detail("scp-90001", Part.Incidents)); waitFor("Survey log")
+        compose.onNodeWithText("Survey log").performClick()
+        waitFor("wet boots"); shoot("12_incidents")
+    }
+
+    @Test fun article() { show(Samples.library(), Screen.Detail("scp-90001", Part.Article)); waitFor("min read"); shoot("15_article") }
+
+    @Test fun articleText() {
+        show(Samples.library(), Screen.Detail("scp-90001", Part.Article)); waitFor("min read")
         val list = compose.onAllNodes(hasScrollAction()).onFirst()
         list.performScrollToNode(hasText("Survey log"))
         compose.onNodeWithText("Survey log").performClick()
         list.performScrollToNode(hasText("Credits and licence"))
-        shoot("06_file_text")
+        shoot("16_article_text")
     }
 
-    @Test fun filePlateOnPaper() {
-        show(Samples.library().also { it.choose(Look.Paper) }, Screen.File("scp-90008")); waitFor("Description"); shoot("07_file_plate_paper")
+    @Test fun cardOffline() { show(Samples.library(offline = true), Screen.File("scp-90004")); waitFor("offline"); shoot("17_card_offline") }
+
+    @Test fun adultCardIsClosed() {
+        val library = Samples.library()
+        show(library, Screen.File("scp-90009")); waitFor("Marked as adult")
+        compose.onAllNodesWithText("Full article").filter(isDisplayedOnScreen()).assertCountEquals(0)
+        compose.onNodeWithText("Open it").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Full article").filter(isDisplayedOnScreen()).assertCountEquals(1)
     }
 
-    @Test fun fileOffline() { show(Samples.library(offline = true), Screen.File("scp-90003")); waitFor("offline"); shoot("08_file_offline") }
+    /** Swipe on, open a part, come back: still on the card that was swiped to. */
+    @Test fun swipingAndComingBackKeepsTheCard() {
+        val library = Samples.library()
+        show(library, Screen.File("scp-90001", Deck.Number)); waitFor("two hundred")
+        compose.onRoot().performTouchInput { swipeLeft() }
+        waitFor("Seventeen umbrellas"); compose.waitForIdle()
+        compose.onAllNodesWithText("How it's contained").filterToOne(isDisplayedOnScreen()).performClick()
+        waitFor("SCP-90002, Seventeen")
+        compose.onNodeWithContentDescription("Back").performClick()
+        waitFor("Seventeen umbrellas"); compose.waitForIdle()
+        assertEquals("scp-90002", library.recent.first())
+        compose.onAllNodesWithText("never borrowed them", substring = true).filterToOne(isDisplayedOnScreen()).assertExists()
+    }
+
+    private fun isDisplayedOnScreen() = SemanticsMatcher("on screen") { n ->
+        val r = n.boundsInRoot
+        val screen = 411 * 3f
+        r.width > 0 && r.left >= 0 && r.right <= screen + 1
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xxhdpi") fun smallPhone() { show(Samples.library(), Screen.File("scp-90001")); waitFor("two hundred"); shoot("18_small_phone") }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xxhdpi") fun smallPhoneHome() { show(Samples.library()); waitFor("What it does"); shoot("19_small_phone_home") }
 
     @Test fun settings() { show(Samples.library(), Screen.Settings); waitFor("Catalogue"); shoot("09_settings") }
 
     @Test fun firstLaunchWithoutNetwork() { show(Samples.library(filled = false)); waitFor("Try again"); shoot("10_first_launch_failed") }
-
-    @Test fun fileFacts() {
-        show(Samples.library(), Screen.File("scp-90001")); waitFor("Description")
-        val list = compose.onAllNodes(hasScrollAction()).onFirst()
-        list.performScrollToNode(hasText("Full file"))
-        shoot("11_quick_facts")
-    }
-
-    @Test fun fileConnections() {
-        show(Samples.library(), Screen.File("scp-90001")); waitFor("Description")
-        val list = compose.onAllNodes(hasScrollAction()).onFirst()
-        list.performScrollToNode(hasText("Open map"))
-        list.performScrollToNode(hasText("Filed under"))
-        shoot("12_connections")
-    }
 
     @Test fun connectionMap() { show(Samples.library(), Screen.Links("scp-90001")); waitFor("Mention each other"); shoot("13_connection_map") }
 

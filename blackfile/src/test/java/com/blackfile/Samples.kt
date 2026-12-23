@@ -36,6 +36,29 @@ object Samples {
     /** One file that twenty others mention, for the crowded map. */
     val crowded = entries + (1..20).map { e(92000 + it * 3, "Echo Number $it", listOf("safe", "euclid", "keter", "archon", "thaumiel")[it % 5], 500 - it * 9, "echo", it % 2, listOf(90001, 92000 + (it % 20 + 1) * 3)) }
 
+    val briefs = """
+        = scp-90001 place
+        A lighthouse standing in a wheat field, two hundred kilometres from the sea. Its beam lands on water.
+        Trigger: Dusk, on a clear night
+        What it does: Shows a sea that no one can walk to
+        The catch: It is always one day ahead
+        = scp-90002 object
+        Seventeen umbrellas that are always being returned by people who never borrowed them.
+        Trigger: Rain, anywhere nearby
+        What it does: Turn up at the door, still wet
+        Danger: None, beyond the hallway floor
+        = scp-90003 phenomenon
+        Twice a day a tide comes in over dry land, and leaves with something from every house.
+        Trigger: The hours when a tide should be
+        What it does: Takes one small thing you won't miss yet
+        Can you stop it?: Sandbags only make it curious
+        = scp-90008 creature
+        Snow that falls with the sound of a crowd. Stay out in it and you'll hear your own voice join in.
+        Trigger: Standing still in it
+        What it does: Learns how you sound
+        Can you stop it?: Only by waiting for spring
+    """.trimIndent().replace("\n= ", "\n\n= ")
+
     val html = """
         <html><body><div id="page-content">
         <div style="display:none"><p>hidden junk</p></div>
@@ -60,7 +83,8 @@ object Samples {
         <ul><li>The nearest road ends one field short.</li><li>The logbook is always one day ahead.</li></ul>
         <blockquote><p><strong>Keeper A:</strong> Did you hear a horn?</p><p><strong>Keeper B:</strong> I was going to ask you.</p></blockquote>
         <div class="collapsible-block"><div class="collapsible-block-folded"><a class="collapsible-block-link" href="javascript:;">+ Survey log</a></div>
-          <div class="collapsible-block-unfolded" style="display:none"><div class="collapsible-block-content"><p>Survey text.</p></div></div></div>
+          <div class="collapsible-block-unfolded" style="display:none"><div class="collapsible-block-content"><p>Four surveyors set out from the gallery at dusk with a rope and a lamp. All four reported wet boots, and none of them reported water.</p></div></div></div>
+        <p><strong>Addendum, spring:</strong> The wheat was cut early this year. For nine nights the beam fell on stubble, and then on the water again.</p>
         <table class="wiki-content-table"><tr><th>Night</th><th>Seen from the lamp room</th></tr><tr><td>1</td><td>Wheat</td></tr><tr><td>2</td><td>Wheat, moving against the wind</td></tr></table>
         <div class="yui-navset"><ul class="yui-nav"><li class="selected"><a href="javascript:;"><em>North</em></a></li><li><a href="javascript:;"><em>South</em></a></li></ul>
           <div class="yui-content"><div id="wiki-tab-0-0"><p>Fields.</p></div><div id="wiki-tab-0-1" style="display:none"><p>Also fields.</p></div></div></div>
@@ -81,6 +105,6 @@ object Samples {
         if (filled) store.saveCatalog(files)
         val prefs = context.getSharedPreferences("t${System.nanoTime()}", 0)
         prefs.edit().putLong("updated", System.currentTimeMillis()).commit()
-        return Library(store, FakeSource(offline), prefs, CoroutineScope(Dispatchers.Main.immediate)).also { it.start() }
+        return Library(store, FakeSource(offline), prefs, CoroutineScope(Dispatchers.Main.immediate), { briefs }, { 20003 }).also { it.start() }
     }
 }
