@@ -2,7 +2,9 @@ package com.acfinder
 
 import android.content.Context
 import android.os.Build
+import android.os.Process
 import java.lang.reflect.InvocationTargetException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -30,6 +32,9 @@ interface IrReader {
     /** Whether this phone appears able to receive infrared. */
     val available: Boolean
 
+    /** A reason to expect reading to fail, if there is one. */
+    val doubt: String? get() = null
+
     /** What was found on this phone, for sharing when it does not work. */
     val report: String
 
@@ -40,41 +45,58 @@ interface IrReader {
 /**
  * Android can only send infrared. Some Huawei and Honor phones also receive it,
  * through a class that is part of the phone's own software and not of Android:
- * android.irself.IrSelfLearningManager. It is undocumented, so it is reached by
- * name, every step may fail, and [report] records how far it got.
+ * IrSelfLearningManager. It is undocumented, so it is reached by name, every
+ * step may fail, and [report] records what each step answered.
  */
-class PhoneIrReader(context: Context, classNames: List<String> = CLASS_NAMES) : IrReader {
-    private val notes = mutableListOf<String>()
-    private val manager: Any? = classNames.firstNotNullOfOrNull { find(it, context) }
+class PhoneIrReader(private val context: Context, classNames: List<String> = CLASS_NAMES) : IrReader {
+    private val setup = mutableListOf<String>()
+    private var lastRead = listOf<String>()
+    private val manager: Any? = classNames.firstNotNullOfOrNull(::find)
 
     override val available = manager != null
+
+    /** The phone's own answer to whether it can receive IR; null if it did not say. */
+    private val hasHardware: Boolean? = manager?.let { m ->
+        attempt("hasIrSelfLearning") { m.javaClass.getMethod("hasIrSelfLearning").invoke(m) }
+            .also { setup += "hasIrSelfLearning: $it" } as? Boolean
+    }
+
+    override val doubt = if (hasHardware == false) {
+        "The phone's software says it has no IR receiver, so this may not work."
+    } else null
 
     override val report: String
         get() = buildString {
             appendLine("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.DISPLAY}")
             appendLine("IR reader: ${if (available) "found" else "not found"}")
-            notes.forEach { appendLine("- $it") }
+            setup.forEach { appendLine("- $it") }
+            if (lastRead.isNotEmpty()) appendLine("Last read:")
+            lastRead.forEach { appendLine("- $it") }
         }.trim()
 
-    private fun find(name: String, context: Context): Any? {
+    private fun find(name: String): Any? {
         val type = try {
             Class.forName(name)
         } catch (e: Throwable) {
-            notes += "$name: not on this phone"
+            setup += "$name: not on this phone"
             return null
         }
-        val methods = runCatching { type.methods.filter { it.declaringClass == type }.map { it.name }.distinct().sorted() }.getOrDefault(emptyList())
-        notes += "$name: present, methods visible to apps: ${methods.ifEmpty { listOf("none") }.joinToString()}"
+        val methods = runCatching {
+            type.methods.filter { it.declaringClass == type }.map { m ->
+                "${m.name}(${m.parameterTypes.joinToString { it.simpleName }}): ${m.returnType.simpleName}"
+            }.sorted()
+        }.getOrDefault(emptyList())
+        setup += "$name: present, methods visible to apps: ${methods.ifEmpty { listOf("none") }.joinToString("; ")}"
         val instance = attempt("getDefault") { type.getMethod("getDefault").invoke(null) }
             ?: attempt("system service") { context.getSystemService("irself") }?.takeIf(type::isInstance)
-        if (instance == null) notes += "could not get hold of the reader"
+        if (instance == null) setup += "could not get hold of the reader"
         return instance
     }
 
     private fun attempt(what: String, block: () -> Any?): Any? = try {
         block()
     } catch (e: Throwable) {
-        notes += "$what: ${describe(e)}"
+        setup += "$what: ${describe(e)}"
         null
     }
 
@@ -85,42 +107,72 @@ class PhoneIrReader(context: Context, classNames: List<String> = CLASS_NAMES) : 
 
     override suspend fun read(timeoutMs: Long): ReadResult = withContext(Dispatchers.IO) {
         val reader = manager ?: return@withContext ReadResult.Failed("This phone has no IR reader.")
-        fun call(name: String): Any? = reader.javaClass.getMethod(name).invoke(reader)
+        val steps = mutableListOf<String>()
+        fun call(name: String): Any? = try {
+            reader.javaClass.getMethod(name).invoke(reader)
+        } catch (e: Exception) {
+            steps += "$name: ${describe(e)}"
+            throw e
+        }
+        fun step(name: String): Any? = call(name).also { steps += "$name: $it" }
+        fun release() = listOf("stopLearning", "deviceExit").forEach { runCatching { step(it) } }
+
         try {
-            if (call("deviceInit") == false) return@withContext fail("The reader did not start (deviceInit).")
-            if (call("startLearning") == false) return@withContext fail("The reader did not start (startLearning).")
-            try {
-                var waited = 0L
-                while (waited < timeoutMs) {
-                    delay(POLL_MS)
-                    waited += POLL_MS
-                    if (call("getLearningStatus") != true) continue
-                    val hz = (call("readIRFrequency") as? Number)?.toInt() ?: 0
-                    val pattern = call("readIRCode") as? IntArray
-                    if (pattern != null && pattern.size >= MIN_LENGTH) {
-                        return@withContext ReadResult.Got(Recording(hz, pattern))
-                    }
-                }
-                ReadResult.Nothing
-            } finally {
-                withContext(NonCancellable) { runCatching { call("stopLearning") } }
+            // The reader refuses to start while a session is open, including one left
+            // behind by an app that closed early, so on refusal close it and retry.
+            if (step("deviceInit") == false) {
+                release()
+                delay(RETRY_MS)
+                // Its answer is only noted: starting is what counts.
+                step("deviceInit")
             }
-        } catch (e: ReflectiveOperationException) {
-            fail("The phone blocked the reader: ${describe(e)}")
-        } catch (e: RuntimeException) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            fail("The reader failed: ${describe(e)}")
+            if (step("startLearning") == false) {
+                return@withContext ReadResult.Failed(
+                    if (hasHardware == false) "The phone's software says it has no IR receiver."
+                    else "The reader did not start. Close Honor's Smart Remote app if it is open and try again.",
+                )
+            }
+            var waited = 0L
+            while (waited < timeoutMs) {
+                delay(POLL_MS)
+                waited += POLL_MS
+                if (call("getLearningStatus") != true) continue
+                val hz = (call("readIRFrequency") as? Number)?.toInt() ?: 0
+                val pattern = call("readIRCode") as? IntArray
+                val note = "signal after $waited ms: $hz Hz, ${pattern?.size ?: "no"} values"
+                if (steps.last() != note) steps += note
+                if (pattern != null && pattern.size >= MIN_LENGTH) {
+                    return@withContext ReadResult.Got(Recording(hz, pattern))
+                }
+            }
+            steps += "no signal in $waited ms"
+            ReadResult.Nothing
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ReadResult.Failed("The phone blocked the reader: ${describe(e)}")
+        } finally {
+            withContext(NonCancellable) {
+                release()
+                lastRead = steps + ownLog()
+            }
         }
     }
 
-    private fun fail(why: String): ReadResult {
-        if (why !in notes) notes += why
-        return ReadResult.Failed(why)
-    }
+    /**
+     * What the phone's IR classes wrote to the system log from inside this app,
+     * which often names the real reason. Apps can only read their own lines.
+     */
+    private fun ownLog(): List<String> = runCatching {
+        val process = ProcessBuilder("logcat", "-d", "-v", "tag", "-t", "300", "--pid=${Process.myPid()}")
+            .redirectErrorStream(true).start()
+        process.inputStream.bufferedReader().readLines()
+            .filter { LOG_WORDS.containsMatchIn(it) }.distinct().takeLast(12).map { "log $it" }
+    }.getOrDefault(emptyList())
 
     companion object {
-        // The first is known from Huawei phones. Honor renamed much of its software
-        // after leaving Huawei, so the others are guesses at what it might be called.
+        // The first is Huawei's name. The second was confirmed on an Honor 400 with
+        // MagicOS 11; the others are guesses.
         private val CLASS_NAMES = listOf(
             "android.irself.IrSelfLearningManager",
             "com.hihonor.android.irself.IrSelfLearningManager",
@@ -128,6 +180,8 @@ class PhoneIrReader(context: Context, classNames: List<String> = CLASS_NAMES) : 
             "com.huawei.android.irself.IrSelfLearningManager",
         )
         private const val POLL_MS = 250L
+        private const val RETRY_MS = 300L
         private const val MIN_LENGTH = 20
+        private val LOG_WORDS = Regex("irself|IrSelf|ir_self|IrLearn|consumerir|infrared", RegexOption.IGNORE_CASE)
     }
 }

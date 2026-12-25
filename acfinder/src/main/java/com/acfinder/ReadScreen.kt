@@ -45,6 +45,7 @@ fun ReadScreen(reading: Reading) {
         if (reading.reader.available) {
             Text("Copy your remote", style = Title)
             Text("This phone seems to have an IR reader. Hold the remote's tip 3 to 5 cm from the phone's top edge.", style = Body)
+            reading.reader.doubt?.let { Text(it, style = Body, color = Warn) }
             Press.entries.forEach { press -> PressCard(reading, press, ::start) { job?.cancel() } }
         } else {
             Text("No IR reader found", style = Title)
