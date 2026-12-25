@@ -25,8 +25,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ReadScreen(reading: Reading) {
@@ -54,6 +56,19 @@ fun ReadScreen(reading: Reading) {
         reading.message?.let { Text(it, style = Body, color = Warn) }
         PlainKey(if (reading.recordings.isEmpty()) "Share phone details" else "Share recordings", Modifier.fillMaxWidth()) {
             context.shareText(reading.shareText())
+        }
+        if (!reading.reader.available || reading.reader.doubt != null) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(16.dp)) {
+                Text("Can the phone's own remote app copy a remote?", style = Label)
+                Text("Then its permissions and code may show how. This lists them, along with the names of apps here that can send IR.", style = Body)
+                Spacer(Modifier.height(10.dp))
+                PlainKey("Inspect the phone's remote app", Modifier.fillMaxWidth(), enabled = reading.listeningFor == null) {
+                    start {
+                        val found = withContext(Dispatchers.IO) { describeRemoteApps(context) }
+                        context.shareText("${reading.reader.report}\n$found")
+                    }
+                }
+            }
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(16.dp)) {
             Text("Is the phone sending at all?", style = Label)

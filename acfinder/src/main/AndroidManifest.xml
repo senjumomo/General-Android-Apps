@@ -4,6 +4,12 @@
     <!-- Not required, so a phone without a blaster can open the app and be told so. -->
     <uses-feature android:name="android.hardware.consumerir" android:required="false" />
 
+    <!-- The phone makers' own remote apps, so that they can be inspected (RemoteApp.kt). -->
+    <queries>
+        <package android:name="com.huawei.android.remotecontroller" />
+        <package android:name="com.hihonor.android.remotecontroller" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

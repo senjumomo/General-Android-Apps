@@ -3,6 +3,7 @@ package com.acfinder
 import android.content.Context
 import android.os.Build
 import android.os.IBinder
+import android.os.Parcel
 import android.os.Process
 import java.io.File
 import java.lang.reflect.InvocationTargetException
@@ -74,7 +75,7 @@ class PhoneIrReader(
     private val serviceReachable: Boolean = manager != null && run {
         val service = attempt("service lookup") { findService(SERVICE) } as? IBinder
         setup += "$SERVICE: " + if (service == null) "not reachable from this app"
-        else "reachable, ${attempt("service name") { service.interfaceDescriptor }}"
+        else "reachable, ${attempt("service name") { service.interfaceDescriptor }}, raw answer ${attempt("raw answer") { rawAnswer(service) }}"
         service != null
     }
 
@@ -210,6 +211,20 @@ class PhoneIrReader(
             "com.hihonor.irself.IrSelfLearningManager",
             "com.huawei.android.irself.IrSelfLearningManager",
         )
+        /** Asks hasIrSelfLearning (call 1) without the class in between, which hides refusals. */
+        private fun rawAnswer(service: IBinder): String {
+            val question = Parcel.obtain()
+            val answer = Parcel.obtain()
+            return try {
+                question.writeInterfaceToken("android.irself.IIrSelfLearningManager")
+                val understood = service.transact(1, question, answer, 0)
+                "$understood " + answer.marshall().take(64).joinToString("") { "%02x".format(it) }
+            } finally {
+                question.recycle()
+                answer.recycle()
+            }
+        }
+
         private fun systemService(name: String): IBinder? =
             Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, name) as? IBinder
 
