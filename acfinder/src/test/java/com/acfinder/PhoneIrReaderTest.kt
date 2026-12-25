@@ -1,5 +1,7 @@
 package com.acfinder
 
+import android.os.Binder
+import android.os.IBinder
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -37,7 +39,10 @@ class StandInReader {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PhoneIrReaderTest {
-    private val reader get() = PhoneIrReader(RuntimeEnvironment.getApplication(), listOf("no.such.Reader", StandInReader::class.java.name))
+    private var service: IBinder? = null
+    private val reader get() = PhoneIrReader(
+        RuntimeEnvironment.getApplication(), listOf("no.such.Reader", StandInReader::class.java.name), { service },
+    )
 
     @Before fun reset() = with(StandInReader) { log.clear(); polls = 0; readyAfter = 3; starts = true; open = false; hardware = true }
 
@@ -76,9 +81,16 @@ class PhoneIrReaderTest {
         StandInReader.hardware = false
         val same = reader
         assertTrue(same.doubt != null)
-        assertEquals("The phone's software says it has no IR receiver.", (same.read(600) as ReadResult.Failed).why)
-        for (line in listOf("hasIrSelfLearning: false", "readIRCode(): int[]", "deviceInit: true", "startLearning: false")) {
+        assertEquals("This app can't reach the phone's IR reader.", (same.read(600) as ReadResult.Failed).why)
+        for (line in listOf("hasIrSelfLearning: false", "readIRCode(): int[]", "SelfbuildIRService: not reachable", "deviceInit: true", "startLearning: false")) {
             assertTrue(same.report, same.report.contains(line))
         }
+    }
+
+    @Test fun believesNoReceiverOnlyWhenTheServiceItselfAnswers() {
+        StandInReader.hardware = false
+        service = Binder()
+        assertTrue(reader.report, reader.report.contains("SelfbuildIRService: reachable"))
+        assertEquals("The phone's software says it has no IR receiver. Reading may not work.", reader.doubt)
     }
 }

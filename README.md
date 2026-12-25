@@ -27,6 +27,7 @@ A test app for phones with an infrared blaster. It sends "on, cool, 24°C" in 21
 ./gradlew :bestiary:assembleDebug          # Bestiary APK
 ./gradlew :app:assembleDebug               # Lumen APK
 ./gradlew :acfinder:assembleDebug          # AC Finder APK
+./gradlew -PreaderTarget=27 :acfinder:assembleDebug  # separate copy in an older Android security group (or 25), to test the IR reader
 ./gradlew testDebugUnitTest                # physics/astronomy tests + screenshot tests
 ./gradlew :bestiary:recordRoborazziDebug   # re-render screenshots (Robolectric)
 ```

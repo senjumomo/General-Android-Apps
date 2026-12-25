@@ -5,16 +5,26 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+// Android sorts apps into security groups by targetSdk, and a phone maker's own
+// services may admit only some of them. -PreaderTarget=25 or 27 builds a copy that
+// lands in an older group and installs next to the normal app.
+val readerTarget = (findProperty("readerTarget") as String?)?.toInt()
+
 android {
     namespace = "com.acfinder"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "com.acfinder"
-        minSdk = 26
-        targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        minSdk = minOf(26, readerTarget ?: 26)
+        targetSdk = readerTarget ?: 35
+        versionCode = 4
+        versionName = "1.3"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        if (readerTarget != null) {
+            applicationIdSuffix = ".target$readerTarget"
+            manifestPlaceholders["appLabel"] = "AC Finder $readerTarget"
+        }
     }
 
     buildTypes {

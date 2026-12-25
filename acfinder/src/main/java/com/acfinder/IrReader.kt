@@ -2,7 +2,9 @@ package com.acfinder
 
 import android.content.Context
 import android.os.Build
+import android.os.IBinder
 import android.os.Process
+import java.io.File
 import java.lang.reflect.InvocationTargetException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +50,11 @@ interface IrReader {
  * IrSelfLearningManager. It is undocumented, so it is reached by name, every
  * step may fail, and [report] records what each step answered.
  */
-class PhoneIrReader(private val context: Context, classNames: List<String> = CLASS_NAMES) : IrReader {
+class PhoneIrReader(
+    private val context: Context,
+    classNames: List<String> = CLASS_NAMES,
+    findService: (String) -> IBinder? = ::systemService,
+) : IrReader {
     private val setup = mutableListOf<String>()
     private var lastRead = listOf<String>()
     private val manager: Any? = classNames.firstNotNullOfOrNull(::find)
@@ -61,9 +67,35 @@ class PhoneIrReader(private val context: Context, classNames: List<String> = CLA
             .also { setup += "hasIrSelfLearning: $it" } as? Boolean
     }
 
-    override val doubt = if (hasHardware == false) {
-        "The phone's software says it has no IR receiver, so this may not work."
-    } else null
+    /**
+     * The reader class answers "false" to everything both when there is no receiver
+     * and when it cannot reach the service behind it, so ask for that service directly.
+     */
+    private val serviceReachable: Boolean = manager != null && run {
+        val service = attempt("service lookup") { findService(SERVICE) } as? IBinder
+        setup += "$SERVICE: " + if (service == null) "not reachable from this app"
+        else "reachable, ${attempt("service name") { service.interfaceDescriptor }}"
+        service != null
+    }
+
+    init {
+        val group = runCatching { File("/proc/self/attr/current").readText().trim { it <= ' ' } }.getOrDefault("unknown")
+        setup += "app built for SDK ${context.applicationInfo.targetSdkVersion}, security group $group"
+        // Huawei's own remote app checks this before it offers to copy a remote.
+        val property = attempt("property lookup") {
+            Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "hw_mc.irda_learning_support")
+        }
+        setup += "hw_mc.irda_learning_support: ${(property as? String)?.ifEmpty { "not set" }}"
+    }
+
+    /** Why the reader answers "false", as far as can be told from here. */
+    private val refusal: String? = when {
+        hasHardware != false -> null
+        serviceReachable -> "The phone's software says it has no IR receiver."
+        else -> "This app can't reach the phone's IR reader."
+    }
+
+    override val doubt = refusal?.let { "$it Reading may not work." }
 
     override val report: String
         get() = buildString {
@@ -128,8 +160,7 @@ class PhoneIrReader(private val context: Context, classNames: List<String> = CLA
             }
             if (step("startLearning") == false) {
                 return@withContext ReadResult.Failed(
-                    if (hasHardware == false) "The phone's software says it has no IR receiver."
-                    else "The reader did not start. Close Honor's Smart Remote app if it is open and try again.",
+                    refusal ?: "The reader did not start. Close the phone's own remote app if it is open and try again.",
                 )
             }
             var waited = 0L
@@ -179,6 +210,11 @@ class PhoneIrReader(private val context: Context, classNames: List<String> = CLA
             "com.hihonor.irself.IrSelfLearningManager",
             "com.huawei.android.irself.IrSelfLearningManager",
         )
+        private fun systemService(name: String): IBinder? =
+            Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, name) as? IBinder
+
+        // From the decompiled class on Huawei's Mate 10 and Mate 20.
+        private const val SERVICE = "SelfbuildIRService"
         private const val POLL_MS = 250L
         private const val RETRY_MS = 300L
         private const val MIN_LENGTH = 20
