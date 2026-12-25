@@ -17,6 +17,8 @@ class IrCode(
     val off: IntArray,
     /** Among the best guesses for the Daytek remote, so tried first. */
     val likely: Boolean,
+    /** 1 for the first list; 2 for formats added after none of those worked. */
+    val round: Int,
 )
 
 fun parseCodes(json: String): List<IrCode> {
@@ -31,6 +33,7 @@ fun parseCodes(json: String): List<IrCode> {
             on = o.getJSONArray("on").ints(),
             off = o.getJSONArray("off").ints(),
             likely = o.getBoolean("likely"),
+            round = o.getInt("round"),
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.acfinder
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -36,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -55,23 +59,23 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-private val Night = Color(0xFF0E1418)
-private val Panel = Color(0xFF19232A)
-private val Key = Color(0xFF2A3841)
-private val Ink = Color(0xFFE8EEF0)
-private val Dim = Color(0xFFA3B3BB)
-private val Cold = Color(0xFF7FD0E6)
-private val Amber = Color(0xFFF2B01E) // The Daytek remote's power key.
-private val Warn = Color(0xFFFFB4A0)
+internal val Night = Color(0xFF0E1418)
+internal val Panel = Color(0xFF19232A)
+internal val Key = Color(0xFF2A3841)
+internal val Ink = Color(0xFFE8EEF0)
+internal val Dim = Color(0xFFA3B3BB)
+internal val Cold = Color(0xFF7FD0E6)
+internal val Amber = Color(0xFFF2B01E) // The Daytek remote's power key.
+internal val Warn = Color(0xFFFFB4A0)
 
 private val Manrope = FontFamily(
     Font(R.font.manrope_400_normal, FontWeight.Normal),
     Font(R.font.manrope_600_normal, FontWeight.SemiBold),
     Font(R.font.manrope_700_normal, FontWeight.Bold),
 )
-private val Title = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, color = Ink)
-private val Label = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, color = Ink)
-private val Body = TextStyle(fontFamily = Manrope, fontSize = 15.sp, lineHeight = 22.sp, color = Dim)
+internal val Title = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, color = Ink)
+internal val Label = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, color = Ink)
+internal val Body = TextStyle(fontFamily = Manrope, fontSize = 15.sp, lineHeight = 22.sp, color = Dim)
 
 @Composable
 fun AcFinderTheme(content: @Composable () -> Unit) {
@@ -80,6 +84,30 @@ fun AcFinderTheme(content: @Composable () -> Unit) {
         content = content,
     )
 }
+
+@Composable
+fun AcFinderApp(finder: Finder, reading: Reading, startOnRead: Boolean = false) {
+    var onRead by rememberSaveable { mutableStateOf(startOnRead) }
+    val busy = finder.running || reading.listeningFor != null
+    Column(Modifier.fillMaxSize().background(Night).statusBarsPadding().navigationBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).clip(RoundedCornerShape(16.dp)).background(Panel).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Tab("Try codes", !onRead, !busy, Modifier.weight(1f)) { onRead = false }
+            Tab("Read remote", onRead, !busy, Modifier.weight(1f)) { onRead = true }
+        }
+        if (onRead) ReadScreen(reading) else FinderScreen(finder)
+    }
+}
+
+@Composable
+private fun Tab(text: String, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) =
+    Box(
+        modifier.clip(RoundedCornerShape(12.dp)).background(if (selected) Key else Color.Transparent)
+            .selectable(selected, enabled = enabled, role = Role.Tab, onClick = onClick).heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = Label, color = if (selected) Ink else Dim) }
 
 @Composable
 fun FinderScreen(finder: Finder) {
@@ -98,14 +126,7 @@ fun FinderScreen(finder: Finder) {
         onDispose { view.keepScreenOn = false }
     }
 
-    Column(Modifier.fillMaxSize().background(Night).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("AC Finder", style = Label, modifier = Modifier.weight(1f))
-            Text(
-                if (finder.hasBlaster) "IR blaster ready" else "No IR blaster",
-                style = Body, color = if (finder.hasBlaster) Cold else Warn,
-            )
-        }
+    Column(Modifier.fillMaxSize()) {
         val found = finder.found
         when {
             !finder.hasBlaster -> Message("This phone can't send IR", "Android reports no infrared blaster on this phone, so it can't control an AC directly.")
@@ -132,7 +153,12 @@ private fun Search(
     val code = finder.current
     Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(20.dp)) {
         Text(
-            "Code ${finder.index + 1} of ${finder.codes.size}" + if (code.likely) ", a likely match" else "",
+            "Code ${finder.index + 1} of ${finder.codes.size}" + when {
+                code.likely && code.round == 2 -> ", new and likely"
+                code.likely -> ", a likely match"
+                code.round == 2 -> ", new"
+                else -> ""
+            },
             style = Body, color = if (code.likely) Cold else Dim,
         )
         Spacer(Modifier.height(4.dp))
@@ -169,7 +195,7 @@ private fun Search(
             ) {
                 Text("${i + 1}", style = Body, modifier = Modifier.width(36.dp))
                 Text(c.name, style = Label, color = if (here) Cold else Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (c.likely) Text("Likely", style = Body)
+                if (c.likely || c.round == 2) Text(if (c.round == 2) "New" else "Likely", style = Body)
             }
         }
     }
@@ -229,15 +255,13 @@ private fun Found(finder: Finder, code: IrCode, send: (suspend () -> Unit) -> Un
         }
         Text("Check that the AC really cools at 24°C and turns off. Then share this code name so the full remote can be built for it.", style = Body)
         PlainKey("Share the code name", Modifier.fillMaxWidth()) {
-            val text = Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, "AC Finder match: ${code.name} (${code.id})")
-            context.startActivity(Intent.createChooser(text, null))
+            context.shareText("AC Finder match: ${code.name} (${code.id})")
         }
         PlainKey("It's wrong, keep looking", Modifier.fillMaxWidth()) { finder.forget() }
     }
 
 @Composable
-private fun Message(title: String, body: String) = Column(Modifier.padding(20.dp)) {
+internal fun Message(title: String, body: String) = Column(Modifier.padding(20.dp)) {
     Text(title, style = Title)
     Spacer(Modifier.height(8.dp))
     Text(body, style = Body)
@@ -251,14 +275,17 @@ private fun SendKeys(finder: Finder, code: IrCode, send: (suspend () -> Unit) ->
     }
 
 @Composable
-private fun MainKey(text: String, color: Color, modifier: Modifier, onClick: () -> Unit) =
-    Button(onClick, modifier, shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(color, Night)) {
+internal fun MainKey(text: String, color: Color, modifier: Modifier, onClick: () -> Unit) =
+    Button(onClick, modifier, contentPadding = PaddingValues(horizontal = 12.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(color, Night)) {
         Text(text, style = Label, color = Night, fontSize = 18.sp)
     }
 
 @Composable
-private fun PlainKey(text: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) =
+internal fun PlainKey(text: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) =
     Button(
         onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(Key, Ink, disabledContainerColor = Key.copy(alpha = 0.4f), disabledContentColor = Dim.copy(alpha = 0.5f)),
     ) { Box { Text(text, style = Label, color = if (enabled) Ink else Dim.copy(alpha = 0.6f)) } }
+
+internal fun Context.shareText(text: String) =
+    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))

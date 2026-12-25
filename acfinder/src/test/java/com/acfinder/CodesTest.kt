@@ -27,7 +27,9 @@ class CodesTest {
     @Test fun idsAreUniqueAndLikelyOnesComeFirst() {
         assertEquals(codes.size, codes.map { it.id }.toSet().size)
         assertEquals("TCL112AC", codes.first().id)
-        assertEquals(codes.sortedByDescending { it.likely }.map { it.id }, codes.map { it.id })
+        val inOrder = codes.sortedWith(compareBy({ it.round }, { !it.likely }))
+        assertEquals(inOrder.map { it.id }, codes.map { it.id })
+        assertTrue("round 2 adds codes", codes.count { it.round == 2 } > 50)
     }
 
     /** Decodes the TCL signal by hand, independently of the generator. */

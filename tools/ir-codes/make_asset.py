@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Builds the app's code list from generated.tsv plus a few SmartIR recordings.
 
-Usage: make_asset.py <build dir> <IRremoteESP8266 checkout> <SmartIR checkout> <out.json>
+Round 1 is every format IRremoteESP8266 can produce plus ten recordings of the
+likeliest ones. Round 2 is what round 1 cannot say: formats only
+arduino-heatpumpir knows, and recordings the library does not recognise.
+
+Usage: make_asset.py <build dir> <IRremoteESP8266> <SmartIR> <Flipper-IRDB> <out.json>
 """
 import base64, json, re, subprocess, sys
 from pathlib import Path
 
-build, lib, smartir, out = map(Path, sys.argv[1:5])
+build, lib, smartir, flipper, out = map(Path, sys.argv[1:6])
 
 # Best guesses for the Daytek remote first: its Quiet/Health/Eco/Turbo/Display
 # keys and two swing keys match TCL112AC, then Haier. The AUX and Chigo formats
@@ -115,21 +119,125 @@ for number, name in SMARTIR.items():
 
 rank = {p: i for i, p in enumerate(LIKELY)}
 codes.sort(key=lambda c: rank.get(c["protocol"], len(rank) + (not c["checked"])))
+for c in codes:
+    c["round"], c["likely"] = 1, c["protocol"] in rank
+
+# ---- Round 2 ----
+KNOWN = {c["protocol"] for c in codes} | {"-", "UNKNOWN", ""}
+# Brands that, like Daytek, resell other makers' units, and the makers behind them.
+LIKELY2 = ["hp-hisense_aud", "KELON168", "hp-ZHJG01", "hp-ZHLT01", "hp-KY-26", "hp-r51m", "hp-airway", "hp-bgh", "Daitsu", "Erisson",
+           "Bora", "TCL", "Hisense", "Chigo", "AUX", "Midea", "Chunlan", "Hyundai", "Hyndai", "Gree",
+           "Hantech", "Airmet", "Lloyd", "Mistral", "Hokkaido", "Profio"]
+HEATPUMP = {"hisense_aud": "Hisense AUD", "ZHJG01": "Chigo ZH/JG-01", "ZHLT01": "Chigo ZH/LT-01",
+            "KY-26": "KY-26 remote", "ballu": "Ballu", "nibe": "Nibe", "olimpia": "Olimpia Splendid",
+            "hyundai": "Hyundai", "ivt": "IVT", "fuego": "Fuego",
+            "r51m": "Midea R51M", "airway": "Airway", "bgh": "BGH", "vaillant": "Vaillant"}
+
+
+def spaces_as_bits(us):
+    """A fingerprint that ignores timing jitter, to spot the same message twice."""
+    gaps = sorted(t for t in us[1::2] if t < 3000)
+    if not gaps:
+        return tuple(us)
+    cut = (gaps[len(gaps) // 10] + gaps[-1 - len(gaps) // 10]) / 2
+    return (len(us) // 2, us[0] // 1500) + tuple(t > cut for t in us[3::2])
+
+
+def add(id_, name, brand, hz, on, off, seen):
+    """Keeps a signal only if it is sendable and its format is new to round 1."""
+    if min(len(on), len(off)) < 30 or not 20_000 < max(sum(on), sum(off)) < 1_900_000:
+        return
+    formats = [s.split("/")[0] for s in seen]
+    if any(f in KNOWN - {"-", "UNKNOWN", ""} for f in formats):
+        return
+    named = next((f for f in formats if f not in KNOWN), None)
+    codes.append(dict(id=id_, name=name, brands=[brand], hz=hz, on=on, off=off, round=2,
+                      checked=any(s.endswith("/on/Cool/24") for s in seen),
+                      sort=next((i for i, k in enumerate(LIKELY2) if k in (id_, brand, named)), len(LIKELY2))))
+
+
+candidates = []
+for line in (build / "heatpumpir.tsv").read_text().splitlines():
+    model, hz, on, off = line.split("\t")
+    candidates.append(("hp-" + model, HEATPUMP.get(model, model.replace("_", " ").capitalize()),
+                       HEATPUMP.get(model, model.split("_")[0].capitalize()).split()[0], int(hz),
+                       [int(x) for x in on.split(",")], [int(x) for x in off.split(",")]))
+
+for path in sorted((smartir / "codes/climate").glob("*.json")):
+    if path.stem in SMARTIR:
+        continue
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        commands = data["commands"]
+        on, off = cool24(commands["cool"]), cool24(commands["off"])
+        if data["commandsEncoding"] == "Raw":
+            on, off = ([abs(int(n)) for n in re.findall(r"-?\d+", s)] for s in (on, off))
+        elif data["supportedController"] == "Broadlink":
+            on, off = broadlink(on), broadlink(off)
+        else:
+            continue  # Vendor-packed formats.
+    except (ValueError, KeyError, AssertionError, TypeError, IndexError):
+        continue  # A handful of files are malformed or have no cool mode.
+    model = str(data["supportedModels"][0]).strip()
+    brand = data["manufacturer"].strip()
+    candidates.append(("smartir-" + path.stem, brand + (f" · {model}" if model.lower() != "unknown" else ""),
+                       brand, 38000, on, off))
+
+for path in sorted((flipper / "ACs").rglob("*.ir")):
+    signals = {}
+    for block in path.read_text(errors="ignore").split("#"):
+        name, data = re.search(r"name: *(.+)", block), re.search(r"data: *([\d ]+)", block)
+        hz = re.search(r"frequency: *(\d+)", block)
+        if name and data:
+            signals[name[1].strip()] = (int(hz[1]) if hz else 38000, [int(x) for x in data[1].split()])
+    if not signals:
+        continue
+    off = next((k for k in signals if re.search("off", k, re.I)), None)
+    others = [k for k in signals if k != off]
+    on = next((k for want in ("cool|cold", "24", r"\bon\b|power") for k in others if re.search(want, k, re.I)),
+              others[0] if others else off)
+    candidates.append(("flipper-" + path.stem, path.stem.replace("_", " "), path.parent.name,
+                       signals[on][0], signals[on][1], signals[off or on][1]))
+
+
+def padded(us):
+    return us + [40000] if len(us) % 2 else us
+
+
+parts, owners = [], []
+for i, c in enumerate(candidates):
+    for part in [c[4], *frames(c[4])]:
+        parts.append(padded(part))
+        owners.append(i)
+seen_by = {}
+for owner, text in zip(owners, read_back(parts)):
+    seen_by.setdefault(owner, []).append(text)
+for i, c in enumerate(candidates):
+    add(*c, seen_by[i])
+second = sorted((c for c in codes if c["round"] == 2), key=lambda c: c["sort"])
+for c in second:
+    c["likely"] = c.pop("sort") < len(LIKELY2)
+codes = [c for c in codes if c["round"] == 1] + second
+
 result, seen = [], set()
 for c in codes:
     # The silence after the last pulse carries nothing.
     for k in ("on", "off"):
         if len(c[k]) % 2 == 0:
             c[k].pop()
-    signal = (tuple(c["on"]), tuple(c["off"]))
+    exact = (tuple(c["on"]), tuple(c["off"]))
+    signal = exact if c["round"] == 1 else spaces_as_bits(c["on"])
     if signal in seen:
         continue
-    seen.add(signal)
-    c["likely"] = c.pop("protocol") in rank
+    seen |= {exact, spaces_as_bits(c["on"])} if c["round"] == 2 else {exact}
+    c.pop("protocol", None)
     result.append(c)
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text("[\n" + ",\n".join(json.dumps(c, ensure_ascii=False, separators=(",", ":")) for c in result) + "\n]\n")
-print(len(result), "codes,", sum(c["likely"] for c in result), "likely,", out.stat().st_size // 1024, "KB")
+for r in (1, 2):
+    print("round", r, sum(c["round"] == r for c in result), "codes,", sum(c["likely"] and c["round"] == r for c in result), "likely")
+print(out.stat().st_size // 1024, "KB")
 for i, c in enumerate(result, 1):
-    print(i, c["id"], "|", c["name"], "|", ", ".join(c["brands"][:6]), "|", "" if c["checked"] else "UNCHECKED",
-          "%d/%d ms" % (sum(c["on"]) / 1000, sum(c["off"]) / 1000), "LIKELY" if c["likely"] else "")
+    if c["round"] == 2 or "-v" in sys.argv:
+        print(i, c["id"], "|", c["name"], "|", "" if c["checked"] else "unread",
+              "%d/%d ms" % (sum(c["on"]) / 1000, sum(c["off"]) / 1000), "LIKELY" if c["likely"] else "")

@@ -17,15 +17,17 @@ import androidx.compose.ui.test.junit4.createComposeRule
 
 class FakeSender(override val available: Boolean = true, val failure: String? = null) : IrSender {
     val sent = mutableListOf<Int>()
+    var last: Pair<Int, IntArray>? = null
     override suspend fun send(hz: Int, pattern: IntArray): String? {
         sent += pattern[0]
+        last = hz to pattern
         return failure
     }
 }
 
 /** Code n's "on" starts with pulse n, and its "off" with 100 + n. */
 fun fakeCodes(n: Int) = List(n) {
-    IrCode("c$it", "Code $it", listOf("Brand"), 38000, intArrayOf(it), intArrayOf(100 + it), likely = it < 2)
+    IrCode("c$it", "Code $it", listOf("Brand"), 38000, intArrayOf(it), intArrayOf(100 + it), likely = it < 2, round = 1)
 }
 
 @RunWith(RobolectricTestRunner::class)
