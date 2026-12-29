@@ -1,6 +1,6 @@
 # General Android Apps
 
-Two Android apps (Kotlin + Jetpack Compose), each its own module.
+Two Android apps (Kotlin + Jetpack Compose) and a game, each its own module.
 
 ## Bestiary — a field guide to the strange (`:bestiary`)
 
@@ -17,13 +17,25 @@ Screenshots are in `bestiary/screenshots/`. `00_contact_sheet.png` shows every s
 
 Paints the real sky above a place. The sun, moon, stars and twilight colours are computed on-device from an offline ephemeris, and you swipe across the sky to travel through the day. It has a day arc, moon phases and 29 cities. Screenshots are in `app/screenshots/`.
 
+## The Long Ebb — survival on a dry seabed (`:longebb`)
+
+The sea walked out and never came back. You are a small lamplighter in a copper diving bell, living on the bare seabed by day and hiding from the ghost tide that returns each night.
+
+- **Survive:** gather driftwood, shells and eelgrass, craft tools, cook, and keep a driftfire burning. Light holds the tide back; outside it you soak, then drown. Every fifth night is a king tide.
+- **Win:** mend the Dead Lamp in three stages to bring the sea home.
+- **A new seabed each game:** five kinds of ground, five creatures, 22 items. The game saves itself; dying ends the save.
+- **Made in code:** all art is drawn at run time as linocut prints, and all sound and music is synthesised. No Compose and no runtime dependencies: `game/` is plain Kotlin rules, `ui/` draws them on a `View`.
+
+Screenshots are in `longebb/screenshots/` and are redrawn by the tests.
+
 ## Build
 
 ```
 ./gradlew :bestiary:assembleDebug          # Bestiary APK
 ./gradlew :app:assembleDebug               # Lumen APK
+./gradlew :longebb:assembleRelease          # The Long Ebb APK
 ./gradlew testDebugUnitTest                # physics/astronomy tests + screenshot tests
 ./gradlew :bestiary:recordRoborazziDebug   # re-render screenshots (Robolectric)
 ```
 
-Fonts: Fraunces and Manrope, SIL Open Font License.
+Fonts: Fraunces, Manrope and Londrina Solid, SIL Open Font License.
