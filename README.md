@@ -22,13 +22,14 @@ Paints the real sky above a place. The sun, moon, stars and twilight colours are
 The sea walked out and never came back. You are a small lamplighter in a copper diving bell, living on the bare seabed by day and hiding from the ghost tide that returns each night.
 
 - **Survive:** gather, craft, cook, and keep a light burning. Light holds the tide back; outside it you soak, then drown. Every fifth night is a king tide.
+- **Nerve:** dark, fog, caves and bosses wear it down; warm fires, good meals, sleep and the Dead Lamp restore it. When it runs low, tide wraiths come for you.
 - **Win:** mend the Dead Lamp in seven repairs to bring the sea home. Two of them need something only a boss carries.
 - **Craft:** 61 recipes made by hand, at a tinker's bench, in a kiln or in a chowder pot. A few are only learned from logbook pages.
 - **Explore:** a new seabed each game, with old camps, buried chests, a whale fall and trench caves.
 - **Seasons:** calm, fog, salt winds, red bloom and deep cold, four days each. Food spoils unless you dry, salt or cook it.
-- **Creatures:** ten kinds and two bosses, each with its own habits.
+- **Creatures:** ten kinds and two bosses, each with its own habits. Boatbacks defend their herd, and pinchers and eels hunt smaller things.
 - **People:** four characters. Three are unlocked through the journal, which carries over between games.
-- **Handling:** stick or tap-to-walk, one button for whatever is closest, pinned recipes, a map, left-handed layout, and a gentle mode where falling is not the end. The game saves itself, and version 1 saves still open.
+- **Handling:** stick or tap-to-walk, one button for whatever is closest, a quick step to dodge blows, pinned recipes, a map, left-handed layout, and a gentle mode where falling is not the end. The game saves itself, and saves from older versions still open.
 - **Made in code:** all art is drawn at run time with a scratchy, cross-hatched pen in muted sepia, and all sound and music is synthesised. No Compose and no runtime dependencies: `game/` is plain Kotlin rules, `ui/` draws them on a `View`.
 
 Screenshots are in `longebb/screenshots/` and are redrawn by the tests.

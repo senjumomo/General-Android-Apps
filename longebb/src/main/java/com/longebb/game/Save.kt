@@ -6,7 +6,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import kotlin.random.Random
 
-/** A flat binary save. Version 1 games are read and brought up to date. */
+/** A flat binary save. Games from versions 1 and 2 are read and brought up to date. */
 object Save {
     private const val VERSION = 3
 

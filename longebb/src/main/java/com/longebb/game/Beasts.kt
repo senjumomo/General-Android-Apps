@@ -33,26 +33,30 @@ internal class Beasts(private val s: Sim) {
         }
     }
 
-    fun wound(m: Mob, amount: Float) {
-        m.hp -= amount; m.hurt = 1f; m.angry = 12f; m.awake = true
-        if (m.beast == Beast.BOATBACK) {
+    /** [mine] is false when one beast hurts another: no grudge against the player, no credit for the kill, and no jolt. */
+    fun wound(m: Mob, amount: Float, mine: Boolean = true) {
+        m.hp -= amount; m.hurt = 1f
+        if (mine) { m.angry = 12f; m.awake = true }
+        if (mine && m.beast == Beast.BOATBACK) {
             for (o in world.mobs) if (o !== m && o.beast == Beast.BOATBACK && hypot(o.x - m.x, o.y - m.y) < 420f) {
                 o.angry = 12f; o.awake = true
             }
         }
-        s.burst(if (m.beast == Beast.JELLY) FxKind.SPLASH else FxKind.INK, m.x, m.y, 5, 110f, 24f, 3.8f)
-        s.pop("-${kotlin.math.round(amount).toInt()}", m.x, m.y, 0xFFD9A44E.toInt())
-        if (m.hp <= 0 && world.mobs.remove(m)) {
-            s.jolt(if (m.beast.boss) 10f else 4.5f, if (m.beast.boss) .07f else .032f)
-            s.burst(FxKind.INK, m.x, m.y, if (m.beast.boss) 22 else 10, 140f, 28f, 4.6f)
-            slay(m)
-        } else {
-            s.jolt(2.8f, .022f)
+        // Nothing is drawn or felt for a fight that is off the screen.
+        val seen = abs(m.x - s.x) < 760f && abs(m.y - s.y) < 640f
+        if (seen) {
+            s.burst(if (m.beast == Beast.JELLY) FxKind.SPLASH else FxKind.INK, m.x, m.y, 5, 110f, 24f, 3.8f)
+            s.pop("-${kotlin.math.round(amount).toInt()}", m.x, m.y, 0xFFD9A44E.toInt())
         }
+        if (m.hp <= 0 && world.mobs.remove(m)) {
+            if (seen) s.burst(FxKind.INK, m.x, m.y, if (m.beast.boss) 22 else 10, 140f, 28f, 4.6f)
+            if (seen && mine) s.jolt(if (m.beast.boss) 10f else 4.5f, if (m.beast.boss) .07f else .032f)
+            slay(m, mine)
+        } else if (seen && mine) s.jolt(2.8f, .022f)
     }
 
-    private fun slay(m: Mob) {
-        s.log.slain[m.beast] = (s.log.slain[m.beast] ?: 0) + 1
+    private fun slay(m: Mob, mine: Boolean) {
+        if (mine) s.log.slain[m.beast] = (s.log.slain[m.beast] ?: 0) + 1
         fun drop(i: Item, n: Int, k: Int = 0) = s.spill(i, n, m.x + k * 24f, m.y + abs(k) * 6f)
         when (m.beast) {
             Beast.SKITTER -> drop(Item.MEAT, 1)
@@ -143,6 +147,8 @@ internal class Beasts(private val s: Sim) {
         }
         if (m.scared > 0) { m.scared -= dt; walk(m, -dx / d, -dy / d, m.beast.speed, dt); return }
 
+        if ((m.beast == Beast.PINCHER || m.beast == Beast.EEL) && snap(m)) return
+
         when (m.beast) {
             Beast.MIMIC -> { if (d < 92f && !m.awake) { m.awake = true; m.windup = .55f; s.cues += Cue.ROAR } else if (d > 420f) m.awake = false else if (m.awake && d < 86f && m.cooldown <= 0) m.windup = .5f; m.faceLeft = dx < 0; return }
             Beast.EEL -> { eel(m, dt, dx / d, dy / d, d); return }
@@ -158,13 +164,17 @@ internal class Beasts(private val s: Sim) {
             Beast.HOLLOW, Beast.MITE -> true
             else -> false
         }
-        // A little living ecology: pinchers and eels snap at nearby skitters or bloom mites.
-        if ((m.beast == Beast.PINCHER || m.beast == Beast.EEL) && m.cooldown <= 0f) {
-            val prey = world.mobs.firstOrNull { it !== m && (it.beast == Beast.SKITTER || it.beast == Beast.MITE) && hypot(it.x - m.x, it.y - m.y) < m.beast.radius + it.beast.radius + 32f }
-            if (prey != null) { m.cooldown = 1.6f; m.faceLeft = prey.x < m.x; wound(prey, m.beast.damage); return }
-        }
         if (hunting) hunt(m, dt, dx, dy, d) else wander(m, dt, dx, dy, d)
         if (m.beast == Beast.JELLY && d < 34f && m.cooldown <= 0) { m.cooldown = 1.5f; s.hurt(m.beast.damage) }
+    }
+
+    /** A little living ecology: pinchers and eels eat any skitter or bloom mite that strays too close. */
+    private fun snap(m: Mob): Boolean {
+        if (m.cooldown > 0f) return false
+        val prey = world.mobs.firstOrNull { it.hp > 0 && (it.beast == Beast.SKITTER || it.beast == Beast.MITE) && hypot(it.x - m.x, it.y - m.y) < m.beast.radius + it.beast.radius + 32f } ?: return false
+        m.cooldown = 1.6f; m.faceLeft = prey.x < m.x
+        wound(prey, m.beast.damage, mine = false)
+        return true
     }
 
     private fun hunt(m: Mob, dt: Float, dx: Float, dy: Float, d: Float) {
@@ -243,7 +253,7 @@ internal class Beasts(private val s: Sim) {
                 m.cooldown = 1.9f; s.cues += Cue.BOOM; s.flash = .25f; s.jolt(11f, .045f)
                 s.burst(FxKind.CHIP, m.x, m.y, 12, 160f, 18f, 4.5f)
                 if (d < 160f) s.hurt(m.beast.damage)
-                for (o in world.mobs.toList()) if (o !== m && !o.beast.boss && hypot(o.x - m.x, o.y - m.y) < 160f) wound(o, m.beast.damage * 1.4f)
+                for (o in world.mobs.toList()) if (o !== m && !o.beast.boss && hypot(o.x - m.x, o.y - m.y) < 160f) wound(o, m.beast.damage * 1.4f, mine = false)
             }
             return true
         }

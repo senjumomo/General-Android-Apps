@@ -717,6 +717,14 @@ class Hud(private val scene: Scene, private val face: Typeface) {
                 Item.TIDE_BELL to "Every fifth night is a king tide: smaller lights, more teeth.",
                 Item.WALL to "The season changes every four days. The map says what is coming.",
             ),
+            "Keeping your nerve" to listOf(
+                Item.LANTERN to "Nerve is how well you hold together. The dark, the fog and caves wear it down.",
+                Item.HEARTH to "A warm fire mends it. So do a good meal, a night's sleep and the Dead Lamp.",
+                Item.CLOAK to "When it runs low, tide wraiths step out of the dark and come for you.",
+                Item.CLUB to "Strike a wraith down, or steady your nerve, and it is gone.",
+                Item.BOOTS to "Step shows up when something means you harm. It dodges the blow.",
+                Item.SHELL_ARMOUR to "Boatbacks look after each other. Hit one and the herd will answer.",
+            ),
             "Making things" to listOf(
                 Item.PICK to "Start with a hatchet, a pick and a driftfire.",
                 Item.BENCH to "Build a tinker's bench for better gear, then a kiln for brass and glass.",

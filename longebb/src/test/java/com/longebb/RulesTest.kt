@@ -475,6 +475,40 @@ class RulesTest {
         assertTrue("toller damaged nearby pincher", crab.hp < before && toller.hp > 0f)
     }
 
+    /** Beasts eat each other without the player feeling it, being blamed for it or getting the credit. */
+    @Test fun beastsHuntEachOtherOnTheirOwnAccount() {
+        for (hunter in listOf(Beast.PINCHER, Beast.EEL)) for (far in listOf(300f, 1000f)) {
+            val s = bare()
+            s.beast(hunter, far); val prey = s.beast(Beast.SKITTER, far + 30f)
+            var shook = 0f; var marks = 0
+            s.run(.5f) { shook = maxOf(shook, s.shake); marks = maxOf(marks, s.pops.size) }
+            assertTrue("$hunter bit it", prey.hp < prey.beast.hp)
+            assertEquals("no jolt from $hunter at $far", 0f, shook, 0f)
+            assertEquals("numbers only on screen", far < 700f, marks > 0)
+            assertEquals("no grudge", 0f, prey.angry, 0f)
+            prey.hp = 1f
+            s.run(3f) { prey.x = s.world.mobs[0].x + 30f; prey.y = s.world.mobs[0].y }
+            assertFalse(prey in s.world.mobs); assertNull("no credit", s.log.slain[Beast.SKITTER])
+        }
+        // The Toller's slam sets nobody against the player either, but the player's own blows still do.
+        val s = bare()
+        s.beast(Beast.TOLLER, 260f).windup = .1f; val shell = s.beast(Beast.BOATBACK, 320f)
+        s.run(.3f) { s.health = 100f }
+        assertTrue(shell.hp < shell.beast.hp); assertEquals(0f, shell.angry, 0f)
+    }
+
+    /** A version 2 save is a version 3 one without the nerve, so one can be cut down to make the other. */
+    @Test fun versionTwoSavesOpen() {
+        val s = bare(); s.give(Item.ROPE, 5); s.stage = 3; s.belly = 44f; s.nerve = 31f
+        val now = ByteArrayOutputStream().also { Save.write(s, it) }.toByteArray()
+        val at = 4 + 8 + 2 + s.hero.name.length + 5 * 4
+        assertEquals(31f, java.nio.ByteBuffer.wrap(now).getFloat(at), 0f)
+        val old = now.copyOfRange(0, at) + now.copyOfRange(at + 4, now.size); old[3] = 2
+        val r = Save.read(ByteArrayInputStream(old))!!
+        assertEquals(100f, r.nerve, 0f); assertEquals(5, r.count(Item.ROPE)); assertEquals(3, r.stage); assertEquals(44f, r.belly, 0f)
+        assertEquals(s.world.things.size, r.world.things.size)
+    }
+
     @Test fun inspectUsesCharacterVoices() {
         val olla = bare(Hero.OLLA)
         val pim = bare(Hero.PIM)

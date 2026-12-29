@@ -18,7 +18,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /** Draws the seabed, everything on it, and the ghost tide over the top. */
-class Scene(private val scale: Float) {
+class Scene(private val scale: Float, face: android.graphics.Typeface) {
     val blocks = Blocks(scale)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -29,6 +29,9 @@ class Scene(private val scale: Float) {
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = RadialGradient(0f, 0f, 1f, intArrayOf(0x70C9853A, 0x30A5642C, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
     }
+    private val pall = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(0x70A79FB0, 0x38877F92, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+    }
     private val box = RectF()
 
     private class Item3(val y: Float, val draw: (Canvas) -> Unit)
@@ -37,7 +40,7 @@ class Scene(private val scale: Float) {
     var placing: Kind? = null
     /** False on the title screen so gameplay target brackets do not clutter the art. */
     var showMarks = true
-    private val popTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+    private val popTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = face }
 
     /** [vw] by [vh] is the visible area in world units on screen; [t] is a free-running clock. */
     fun draw(c: Canvas, s: Sim, vw: Float, vh: Float, t: Float) {
@@ -332,6 +335,7 @@ class Scene(private val scale: Float) {
             Beast.HOLLOW -> { p.color = Color.argb((tide * 200).toInt(), 164, 173, 160); c.drawCircle(m.x + (if (m.faceLeft) -5 else 5), m.y * TILT - 110, 2.6f, p) }
             else -> Unit
         }
+        for (w in s.wraiths) if (!s.litAt(w.x, w.y, -30f)) wraithInTheDark(c, w, t, tide)
     }
 
     private fun round(c: Canvas, l: Light, paint: Paint, k: Float, alpha: Float) {
@@ -464,42 +468,59 @@ class Scene(private val scale: Float) {
     private fun popups(c: Canvas, s: Sim) {
         for (q in s.pops) {
             val a = (255f * (1f - q.age / q.maxAge)).toInt().coerceIn(0, 255)
-            val y = q.y * TILT - 20f
-            popTxt.textSize = 16f
-            popTxt.style = Paint.Style.STROKE; popTxt.strokeWidth = 3.5f; popTxt.color = (a shl 24) or 0x17120F
+            val y = q.y * TILT - 68f
+            popTxt.textSize = 23f
+            popTxt.style = Paint.Style.STROKE; popTxt.strokeWidth = 4.5f; popTxt.color = (a shl 24) or 0x17120F
             c.drawText(q.text, q.x, y, popTxt)
             popTxt.style = Paint.Style.FILL; popTxt.color = (a shl 24) or (q.color and 0xFFFFFF)
             c.drawText(q.text, q.x, y, popTxt)
         }
     }
 
+    /** A torn shroud, dark in the middle and pale at the hem, so it reads against both sand and water. */
+    private val shroud = android.graphics.Path().apply {
+        moveTo(-24f, 24f)
+        cubicTo(-31f, -14f, -21f, -46f, 1f, -52f)
+        cubicTo(22f, -46f, 30f, -12f, 25f, 22f)
+        lineTo(15f, 9f); lineTo(9f, 33f); lineTo(1f, 13f); lineTo(-7f, 30f); lineTo(-14f, 10f); close()
+    }
+
     private fun drawWraith(c: Canvas, w: Wraith, t: Float) {
-        val bob = sin(t * 3.8f + w.x * .03f) * 8f
-        val y = w.y * TILT - 34f + bob
-        val d = if (w.faceLeft) -1f else 1f
-        val alpha = if (w.hurt > 0f) 150 else 220
-        c.save(); c.translate(w.x, y)
-        p.color = Color.argb(alpha, 18, 12, 24)
-        val body = android.graphics.Path().apply {
-            moveTo(-22f, 22f)
-            quadTo(-26f, -26f, 0f, -46f)
-            quadTo(26f, -26f, 22f, 22f)
-            lineTo(12f, 10f); lineTo(5f, 28f); lineTo(-3f, 12f); lineTo(-12f, 26f); close()
-        }
-        c.drawPath(body, p)
-        line.color = Color.argb((alpha * .7f).toInt(), 184, 162, 212); line.strokeWidth = 1.6f
-        c.drawPath(body, line)
-        // Pale watching eyes
-        p.color = Color.argb(alpha, 232, 222, 248)
-        c.drawCircle(d * 3f - 5f, -18f, 3.8f, p); c.drawCircle(d * 3f + 7f, -17f, 3.2f, p)
-        p.color = Color.argb(alpha, 24, 16, 30)
-        c.drawCircle(d * 4f - 5f, -18f, 1.4f, p); c.drawCircle(d * 4f + 7f, -17f, 1.2f, p)
+        val solid = if (w.hurt > 0f) .65f else 1f
+        c.save(); c.translate(w.x, w.y * TILT - 34f + sin(t * 3.8f + w.x * .03f) * 8f)
+        pall.alpha = (solid * 255).toInt()
+        c.save(); c.translate(0f, -10f); c.scale(74f, 80f); c.drawCircle(0f, 0f, 1f, pall); c.restore()
+        p.color = Color.argb((solid * 240).toInt(), 18, 13, 23); c.drawPath(shroud, p)
+        rim(c, w, t, solid)
         c.restore()
         if (w.hp < 36f) {
-            val by = w.y * TILT + 10f
+            val by = w.y * TILT + 14f
             line.strokeWidth = 4.5f; line.color = Ink.LINE; c.drawLine(w.x - 22f, by, w.x + 22f, by, line)
             line.strokeWidth = 2.2f; line.color = 0xFFB8A2D4.toInt(); c.drawLine(w.x - 22f, by, w.x - 22f + 44f * (w.hp / 36f).coerceIn(0f, 1f), by, line)
         }
+    }
+
+    /** The part of a wraith you can still make out under the tide: its scratched edge and its eyes. */
+    private fun wraithInTheDark(c: Canvas, w: Wraith, t: Float, tide: Float) {
+        c.save(); c.translate(w.x, w.y * TILT - 34f + sin(t * 3.8f + w.x * .03f) * 8f)
+        pall.alpha = (tide * 150).toInt()
+        c.save(); c.translate(0f, -10f); c.scale(74f, 80f); c.drawCircle(0f, 0f, 1f, pall); c.restore()
+        rim(c, w, t, tide * if (w.hurt > 0f) .6f else .9f)
+        c.restore()
+    }
+
+    private fun rim(c: Canvas, w: Wraith, t: Float, k: Float) {
+        // Two passes that never quite agree, like the rest of the ink.
+        line.strokeWidth = 2.4f; line.color = Color.argb((k * 235).toInt(), 189, 180, 196); c.drawPath(shroud, line)
+        c.save(); c.scale(1.07f, 1.05f); c.rotate(sin(floor(t * 7) + w.x) * 2.5f)
+        line.strokeWidth = 1.1f; line.color = Color.argb((k * 130).toInt(), 189, 180, 196); c.drawPath(shroud, line); c.restore()
+        line.strokeWidth = 1.2f; line.color = Color.argb((k * 110).toInt(), 150, 138, 160)
+        for (i in 0..3) c.drawLine(-15f + i * 8f, -4f + i % 2 * 5f, -11f + i * 8f, 9f + i % 2 * 4f, line)
+        val d = if (w.faceLeft) -3f else 3f
+        p.color = Color.argb((k * 255).toInt(), 236, 230, 216)
+        c.drawCircle(d - 7f, -25f, 5.4f, p); c.drawCircle(d + 8f, -24f, 4.6f, p)
+        p.color = Color.argb((k * 255).toInt(), 20, 14, 24)
+        c.drawCircle(d * 1.5f - 7f, -25f, 1.7f, p); c.drawCircle(d * 1.5f + 8f, -24f, 1.5f, p)
     }
 
     /** Watching eyes at the edge of perception when Nerve drops low. */

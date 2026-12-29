@@ -61,5 +61,10 @@ class WorldShots : Studio() {
             wraiths += Wraith(x - 140f, y + 20f, hp = 24f, windup = .25f)
             give(Item.TRIDENT, 1)
         })
+        play("23_wraiths", at(Biome.SAND, 8).apply {
+            clear(300f); time = Sim.DAY * .8f; nerve = 12f; give(Item.CLUB, 1); put(Kind.FIRE, 60f, -10f) { fuel = 120f }
+            wraiths += Wraith(x - 120f, y + 30f, hp = 20f, hurt = .4f); wraiths += Wraith(x - 400f, y - 150f)
+            pop("-28", x - 120f, y + 30f, 0xFFB8A2D4.toInt()); pop("Dodged", x, y, 0xFFD6CBAE.toInt())
+        })
     }
 }

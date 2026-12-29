@@ -33,6 +33,7 @@ class PanelShots : Studio() {
     @Test fun menus() {
         val v = view().also { it.sim = Sim(5).apply { time = 60f; stage = 3 }; it.journal.some() }
         for (m in listOf(Mode.PAUSE, Mode.HELP, Mode.NEW, Mode.SETTINGS, Mode.OVER, Mode.WON)) { v.mode = m; shoot(v, "menu_${m.name.lowercase()}") }
+        v.ui.helpPage = 2; v.mode = Mode.HELP; shoot(v, "menu_help_nerve"); v.ui.helpPage = 0
         v.mode = Mode.JOURNAL
         for (k in 0..3) { v.ui.journalTab = k; v.ui.entry = if (k < 2) 4 else -1; shoot(v, "journal_$k") }
     }
