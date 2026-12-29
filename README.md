@@ -30,6 +30,7 @@ The sea walked out and never came back. You are a small lamplighter in a copper 
 - **Creatures:** ten kinds and two bosses, each with its own habits. Boatbacks defend their herd, and pinchers and eels hunt smaller things.
 - **People:** four characters. Three are unlocked through the journal, which carries over between games.
 - **Handling:** stick or tap-to-walk, one button for whatever is closest, a quick step to dodge blows, pinned recipes, a map, left-handed layout, and a gentle mode where falling is not the end. The game saves itself, and saves from older versions still open.
+- **Living ink:** fires throw long, flickering shadows, outlines shiver as if redrawn by hand, and the dark is cross-hatching that closes in as the light goes. No shaders, so it runs on every supported phone; it can be turned off in Settings.
 - **Made in code:** all art is drawn at run time with a scratchy, cross-hatched pen in muted sepia, and all sound and music is synthesised. No Compose and no runtime dependencies: `game/` is plain Kotlin rules, `ui/` draws them on a `View`.
 
 Screenshots are in `longebb/screenshots/` and are redrawn by the tests.

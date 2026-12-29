@@ -27,7 +27,8 @@ class Pop(val text: String, var x: Float, var y: Float, val color: Int, var age:
 /** A shadow that manifests when your nerve breaks. */
 class Wraith(var x: Float, var y: Float, var hp: Float = 36f, var hurt: Float = 0f, var windup: Float = 0f, var cooldown: Float = 0f, var faceLeft: Boolean = false)
 
-class Light(val x: Float, val y: Float, val r: Float, val warm: Boolean = false)
+/** [flame] is how high off the ground the fire in it burns, for throwing shadows; 0 for cold lights, which throw none. */
+class Light(val x: Float, val y: Float, val r: Float, val warm: Boolean = false, val flame: Float = 0f)
 
 /** Something just picked up, for the running list at the side of the screen. */
 class Gain(val item: Item, var count: Int, var age: Float = 0f)
@@ -601,17 +602,18 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
                 Kind.FLARE -> 350f * min(1f, t.fuel)
                 else -> 0f
             }
-            if (r > 0) lights += Light(t.x, t.y, r * squeeze, t.kind == Kind.FIRE || t.kind == Kind.HEARTH)
+            val flame = when (t.kind) { Kind.FIRE -> 44f; Kind.HEARTH -> 50f; Kind.LAMP_POST -> 95f; Kind.FLARE -> 38f; else -> 0f }
+            if (r > 0) lights += Light(t.x, t.y, r * squeeze, t.kind == Kind.FIRE || t.kind == Kind.HEARTH, flame)
         }
         if (world.cave) world.near(x, y, 800f) {
             if (it.kind == Kind.GLOWCAP && it.regrow <= 0) lights += Light(it.x, it.y, 92f)
             if (it.kind == Kind.CAVE_ROPE) lights += Light(it.x, it.y + 30f, 170f)
-        } else if (stage > 0) lights += Light(World.MID, World.MID - 60f, LAMP_REACH[stage], true)
+        } else if (stage > 0) lights += Light(World.MID, World.MID - 60f, LAMP_REACH[stage], true, 330f)
         tendLight()
         if (snuffed <= 0) when (lightSlot?.item) {
-            Item.TORCH -> lights += Light(x, y, 132f * squeeze)
-            Item.LANTERN -> lights += Light(x, y, 168f * squeeze)
-            Item.BRASS_LANTERN -> lights += Light(x, y, 215f * squeeze)
+            Item.TORCH -> lights += Light(x, y, 132f * squeeze, flame = 62f)
+            Item.LANTERN -> lights += Light(x, y, 168f * squeeze, flame = 48f)
+            Item.BRASS_LANTERN -> lights += Light(x, y, 215f * squeeze, flame = 48f)
             else -> Unit
         }
         if (Boon.GLOW in boons) lights += Light(x, y, 125f)

@@ -87,6 +87,12 @@ class TouchTest : Studio() {
         tap(again, "continue"); assertEquals(seed, again.sim.seed); assertEquals(77f, again.sim.belly, .1f); assertTrue(Item.HATCHET in again.journal.made)
     }
 
+    @Test fun livingInkCanBeTurnedOff() {
+        val v = view(); assertTrue("on to begin with", v.ui.ink); tap(v, "settings")
+        tap(v, "ink"); assertFalse(v.ui.ink); assertFalse("kept", view().ui.ink)
+        tap(v, "ink"); assertTrue(v.ui.ink); assertTrue(view().ui.ink); tap(v, "back"); assertEquals(Mode.TITLE, v.mode)
+    }
+
     @Test fun buildingAndStoringByTouch() {
         val v = view(); tap(v, "new"); tap(v, "begin")
         v.sim.apply { clear(600f); world.mobs.clear(); slots.clear(); time = 60f; give(Item.CHEST, 1); give(Item.TIMBER, 12); x = World.MID + 300; y = World.MID + 200 }

@@ -12,6 +12,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.longebb.game.*
+import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -20,6 +21,14 @@ import kotlin.math.sin
 /** Draws the seabed, everything on it, and the ghost tide over the top. */
 class Scene(private val scale: Float, face: android.graphics.Typeface) {
     val blocks = Blocks(scale)
+    /** Fire shadows, shivering lines and hatched darkness. Off gives the plain picture, for phones that struggle. */
+    var living = true
+    private val shadows = Shadows()
+    private val hatching = lazy { Hatching(scale) }
+    /** True while another thread is drawing ahead. The night is plain until its strokes are ready, so nothing has to wait. */
+    @Volatile private var sketching = false
+    private val casters = ArrayList<Caster>()
+    private var beat = 0f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -42,6 +51,12 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
     var showMarks = true
     private val popTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = face }
 
+    /** Draws everything ahead of time on a thread of its own. */
+    fun warm() {
+        sketching = true
+        thread(name = "sketching", priority = Thread.MIN_PRIORITY) { hatching.value; sketching = false; blocks.warm() }
+    }
+
     /** [vw] by [vh] is the visible area in world units on screen; [t] is a free-running clock. */
     fun draw(c: Canvas, s: Sim, vw: Float, vh: Float, t: Float) {
         val left = s.x - vw / 2
@@ -53,13 +68,18 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
         c.translate(-left + sx, -top + sy)
         ground(c, s.world, left, top, vw, vh)
         val tide = s.tide
-        queue.clear()
+        queue.clear(); casters.clear(); beat = t * Shiver.PACE
         s.world.within(left - 120, top / TILT - 40, left + vw + 120, (top + vh) / TILT + 420) { queueThing(it, s, t) }
-        for (m in s.world.mobs) if (abs(m.x - s.x) < vw && abs(m.y - s.y) < vh * 1.4f) queue += Item3(m.y) { beast(it, m, t) }
+        for (m in s.world.mobs) if (abs(m.x - s.x) < vw && abs(m.y - s.y) < vh * 1.4f) {
+            queue += Item3(m.y) { beast(it, m, t) }
+            if (living) casters += Caster(m.x, m.y, if (m.beast == Beast.MIMIC && !m.awake) blocks.thing(CLAM)!! else blocks.beast(m.beast, m.awake))
+        }
+        if (living) casters += Caster(s.x, s.y, blocks.figure(s.hero))
         queue += Item3(s.y) { lamplighter(it, s, t) }
         for (w in s.wraiths) queue += Item3(w.y) { drawWraith(it, w, t) }
         placing?.let { k -> val (px, py, ok) = s.spot(k); queue += Item3(py) { preview(it, k, px, py, ok, t) } }
         queue.sortBy { it.y }
+        if (living) shadows.draw(c, s.lights, casters, tide, t)
         if (showMarks) groundRings(c, s)
         for (m in s.world.mobs) omen(c, m)
         for (w in s.wraiths) if (w.windup > 0f) {
@@ -190,18 +210,27 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
         c.save(); c.translate(x + r * .15f, y * TILT); c.scale(r / 44, r / 44); put(c, blocks.scribble, 0f, 0f); c.restore()
     }
 
-    fun put(c: Canvas, s: Sprite, x: Float, y: Float, alpha: Int = 255) {
+    /** Which inking of itself something shows just now. [who] keeps neighbours from all changing together. */
+    private fun take(who: Float) = if (living) (beat + abs(who) * .173f).toInt() % Shiver.TAKES else -1
+
+    fun put(c: Canvas, s: Sprite, x: Float, y: Float, alpha: Int = 255, take: Int = -1) {
         p.alpha = alpha
+        if (take >= 0) {
+            val q = s.shiver
+            c.save(); c.translate(x, y); c.drawBitmapMesh(s.bmp, q.cols, q.rows, q.takes[take], 0, null, 0, p); c.restore()
+            p.alpha = 255; return
+        }
         box.set(x + s.left, y + s.top, x + s.left + s.bmp.width / scale, y + s.top + s.bmp.height / scale)
         c.drawBitmap(s.bmp, null, box, p); p.alpha = 255
     }
 
     private fun queueThing(t: Thing, s: Sim, clock: Float) {
+        if (living && t.kind !in FLAT) (if (t.kind == Kind.LIGHTHOUSE) blocks.lighthouse(s.stage) else blocks.thing(t))?.let { if (it.top < -30f) casters += Caster(t.x, t.y, it) }
         queue += Item3(t.y) { c ->
             val y = t.y * TILT
             when (t.kind) {
-                Kind.DROP -> { shadow(c, t.x, t.y, 15f); put(c, blocks.item(t.item!!), t.x, y - 20 + sin(clock * 3 + t.x) * 3) }
-                Kind.LIGHTHOUSE -> { shadow(c, t.x, t.y + 14, 122f); put(c, blocks.lighthouse(s.stage), t.x, y) }
+                Kind.DROP -> { shadow(c, t.x, t.y, 15f); put(c, blocks.item(t.item!!), t.x, y - 20 + sin(clock * 3 + t.x) * 3, take = take(t.x)) }
+                Kind.LIGHTHOUSE -> { shadow(c, t.x, t.y + 14, 122f); put(c, blocks.lighthouse(s.stage), t.x, y, take = take(t.x)) }
                 else -> {
                     if (t.kind.radius > 0) shadow(c, t.x, t.y, t.kind.radius * 1.35f)
                     c.save(); c.translate(t.x, y)
@@ -210,7 +239,7 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
                     c.rotate(sway + if (t.shake > 0) sin(t.shake * 22) * t.shake * 5 else 0f)
                     // Fade tall kelp when it would hide the player.
                     val hides = t.kind == Kind.MAST_KELP && t.regrow <= 0 && t.y > s.y && t.y - s.y < 280 && abs(t.x - s.x) < 62
-                    put(c, blocks.thing(t)!!, 0f, 0f, if (hides) 110 else 255)
+                    put(c, blocks.thing(t)!!, 0f, 0f, if (hides) 110 else 255, take(t.x))
                     val lit = when (t.kind) {
                         Kind.FIRE, Kind.HEARTH -> if (t.fuel > 0) .65f + .5f * minOf(1f, t.fuel / 90) else 0f
                         Kind.FLARE -> 1.1f * minOf(1f, t.fuel)
@@ -236,7 +265,7 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
 
     private fun beast(c: Canvas, m: Mob, t: Float) {
         // A snapjaw is just a clam until it isn't.
-        if (m.beast == Beast.MIMIC && !m.awake) { shadow(c, m.x, m.y, 38f); put(c, blocks.thing(CLAM)!!, m.x, m.y * TILT); return }
+        if (m.beast == Beast.MIMIC && !m.awake) { shadow(c, m.x, m.y, 38f); put(c, blocks.thing(CLAM)!!, m.x, m.y * TILT, take = take(m.homeX)); return }
         val spr = blocks.beast(m.beast, m.awake)
         val swims = m.beast == Beast.JELLY || m.beast == Beast.ANGLER || m.beast == Beast.WIDOW
         shadow(c, m.x, m.y, m.beast.radius * 1.2f)
@@ -248,7 +277,7 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
         c.scale(if (m.faceLeft) -1f else 1f, if (m.windup > 0) 1.12f else 1f)
         if (!swims) c.rotate(sin(m.walk * .09f) * 3)
         if (m.hurt > 0) c.rotate(m.hurt * 9)
-        put(c, spr, 0f, 0f, if (m.hurt > 0) 170 else 255)
+        put(c, spr, 0f, 0f, if (m.hurt > 0) 170 else 255, take(m.homeX))
         c.restore()
         if (m.pinned > 0) { // a net over its head
             line.color = 0xC0C6B892.toInt(); line.strokeWidth = 1.6f; val q = m.beast.radius * 1.3f; val y = m.y * TILT
@@ -264,16 +293,17 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
 
     fun lamplighter(c: Canvas, s: Sim, t: Float) {
         shadow(c, s.x, s.y, 24f)
+        val k = take(0f)
         c.save(); c.translate(s.x, s.y * TILT); c.scale(if (s.faceLeft) -.9f else .9f, .9f)
         val step = if (s.walking) sin(s.stride * .075f) else 0f
         val bob = if (s.walking) abs(step) * 4 else sin(t * 2) * 1.2f
-        for (side in intArrayOf(-1, 1)) { c.save(); c.translate(side * 6f, -34f); c.rotate(step * side * 26); put(c, blocks.leg, 0f, 0f); c.restore() }
+        for (side in intArrayOf(-1, 1)) { c.save(); c.translate(side * 6f, -34f); c.rotate(step * side * 26); put(c, blocks.leg, 0f, 0f, take = k); c.restore() }
         c.translate(0f, -bob)
-        c.save(); c.translate(-11f, -65f); c.rotate(16 + step * 26); put(c, blocks.arm, 0f, 0f); c.restore()
-        put(c, blocks.coat(s.hero), 0f, -32f)
-        if (s.using(Item.BOOTS)) put(c, blocks.worn(Item.BOOTS)!!, 0f, -19f)
-        s.body?.let { b -> blocks.worn(b)?.let { put(c, it, 0f, -32f) } }
-        c.save(); c.translate(0f, -66f); c.rotate(-3 + step * 4); put(c, blocks.helmet(s.hero), 0f, 0f)
+        c.save(); c.translate(-11f, -65f); c.rotate(16 + step * 26); put(c, blocks.arm, 0f, 0f, take = k); c.restore()
+        put(c, blocks.coat(s.hero), 0f, -32f, take = k)
+        if (s.using(Item.BOOTS)) put(c, blocks.worn(Item.BOOTS)!!, 0f, -19f, take = k)
+        s.body?.let { b -> blocks.worn(b)?.let { put(c, it, 0f, -32f, take = k) } }
+        c.save(); c.translate(0f, -66f); c.rotate(-3 + step * 4); put(c, blocks.helmet(s.hero), 0f, 0f, take = k)
         // Two mismatched eyes in the porthole. They blink.
         if (t % 3.7f > .13f) {
             p.color = Ink.BONE; c.drawCircle(1.5f, -29f, 4.2f, p); c.drawCircle(13f, -28.4f, 3.5f, p)
@@ -282,7 +312,7 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
         c.restore()
         val sw = s.swing
         c.translate(11f, -65f); c.rotate(-14 - step * 26 - sin(sw * 3.14f) * 105)
-        put(c, blocks.arm, 0f, 0f)
+        put(c, blocks.arm, 0f, 0f, take = k)
         val held = if (sw > 0 && s.swingItem != null) s.swingItem else s.lightSlot?.item
         held?.let { val hangs = it == Item.LANTERN || it == Item.BRASS_LANTERN; c.translate(1f, 27f); c.rotate(if (hangs) 12 + step * 20 else 42f); put(c, blocks.item(it), if (hangs) 0f else 9f, if (hangs) 20f else -12f) }
         if (s.using(Item.SHIELD) && sw <= 0) { c.rotate(20f); put(c, blocks.worn(Item.SHIELD)!!, -14f, if (held == null) 12f else -8f) }
@@ -294,8 +324,13 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
 
     private fun ghostTide(c: Canvas, s: Sim, left: Float, top: Float, vw: Float, vh: Float, tide: Float, t: Float) {
         for (l in s.lights) round(c, l, glow, 1f, tide)
+        val night = if (s.world.cave) Color.rgb(7, 7, 9) else if (s.won) Color.rgb(34, 52, 48) else if (s.kingTide) Color.rgb(22, 9, 10) else Color.rgb(9, 14, 14)
+        val deep = if (s.world.cave) (tide * 262).toInt().coerceAtMost(248) else (tide * if (s.won) 95 else if (s.kingTide) 247 else 240).toInt()
+        // With living ink the strokes carry most of the dark, and only a thin wash goes over them.
+        val drawn = living && (hatching.isInitialized() || !sketching)
+        if (drawn) hatching.value.draw(c, left, top, vw, vh, deep / 255f, night, s.lights, s.x, s.y, s.lightSlot != null && s.snuffed <= 0, t)
         c.saveLayer(left, top, left + vw, top + vh, null)
-        c.drawColor(if (s.world.cave) Color.argb((tide * 262).toInt().coerceAtMost(248), 7, 7, 9) else if (s.won) Color.argb((tide * 95).toInt(), 34, 52, 48) else if (s.kingTide) Color.argb((tide * 247).toInt(), 22, 9, 10) else Color.argb((tide * 240).toInt(), 9, 14, 14))
+        c.drawColor(Color.argb(if (drawn) (deep * WASH).toInt() else deep, Color.red(night), Color.green(night), Color.blue(night)))
         // Rows of scratched waves, sliding against each other.
         line.strokeWidth = 1.5f
         var row = floor(top / 46).toInt()
@@ -613,6 +648,10 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
         /** How far the ground leans away from the viewer. */
         const val TILT = 0.74f
         private val CLAM = Thing(Kind.CLAM, 0f, 0f, 1)
+        /** How much of the night is wash when the rest of it is strokes. */
+        private const val WASH = .5f
+        /** Things that are holes, or lie flat, or are themselves the light. */
+        private val FLAT = setOf(Kind.DROP, Kind.FIRE, Kind.HEARTH, Kind.FLARE, Kind.GLOW, Kind.CAVE_MOUTH, Kind.CAVE_ROPE, Kind.BEDROLL, Kind.CLAY_BED, Kind.SALT_CRUST, Kind.OIL_SEEP, Kind.DRIFTWOOD, Kind.SHELLS)
         val GROUND = intArrayOf(0xFF14100D.toInt(), 0xFF928364.toInt(), 0xFF65644F.toInt(), 0xFF7E6B5D.toInt(), 0xFF6C5E4C.toInt(), 0xFF979282.toInt(), 0xFF5B5148.toInt(), 0xFF555B4C.toInt())
     }
 }

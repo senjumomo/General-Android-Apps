@@ -212,6 +212,13 @@ class Blocks(scale: Float) {
     }
     fun coat(h: Hero) = if (h == Hero.PIM) coatPim else book.get("coat$h", -28f, -46f, 30f, 16f) { coat(h) }
     fun helmet(h: Hero) = if (h == Hero.PIM) helmetPim else book.get("helmet$h", -44f, -84f, 46f, 10f) { helmet(h) }
+    /** A whole diver standing up, for throwing a shadow. Nobody sees its face. */
+    fun figure(h: Hero) = book.get("figure$h", -44f, -152f, 46f, 10f, stained = false) {
+        c.scale(.9f, .9f)
+        fun lay(s: Sprite, x: Float, y: Float) = c.drawBitmap(s.bmp, null, android.graphics.RectF(x + s.left, y + s.top, x + s.left + s.w, y + s.top + s.h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        for (q in listOf(-6f, 6f)) lay(leg, q, -34f)
+        lay(arm, -11f, -65f); lay(this@Blocks.coat(h), 0f, -32f); lay(arm, 11f, -65f); lay(this@Blocks.helmet(h), 0f, -66f)
+    }
     /** What a worn thing looks like on, drawn over the coat. */
     fun worn(i: Item) = when (i) {
         Item.OILSKIN -> oilskin
@@ -340,11 +347,11 @@ class Blocks(scale: Float) {
         for (b in Biome.entries) for (v in 0..3) litter(b, v)
         for (v in 0..2) {
             flame(v)
-            for (k in Kind.entries) if (v == 0 || k in VARIED || !k.built) { val t = Thing(k, 0f, 0f, v); thing(t); t.regrow = 1f; thing(t); t.count = 1; thing(t); t.regrow = 0f; thing(t) }
+            for (k in Kind.entries) if (v == 0 || k in VARIED || !k.built) { val t = Thing(k, 0f, 0f, v); thing(t)?.cast; t.regrow = 1f; thing(t)?.cast; t.count = 1; thing(t)?.cast; t.regrow = 0f; thing(t)?.cast }
         }
         for (i in Item.entries) item(i)
-        for (b in Beast.entries) beast(b, false).also { beast(b, true) }
-        for (h in Hero.entries) { helmet(h); coat(h) }
+        for (b in Beast.entries) { beast(b, false).cast; beast(b, true).cast }
+        for (h in Hero.entries) { helmet(h); coat(h); figure(h).cast }
         for (w in Item.entries) worn(w)
     }
 

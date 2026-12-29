@@ -11,7 +11,6 @@ import com.longebb.audio.Sound
 import com.longebb.game.*
 import java.io.File
 import java.io.IOException
-import kotlin.concurrent.thread
 import kotlin.math.hypot
 
 enum class Mode { TITLE, PLAY, CRAFT, CHEST, MAP, PAUSE, JOURNAL, SETTINGS, HELP, NEW, OVER, WON }
@@ -49,7 +48,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
 
     init {
         ui.sound = prefs.getBoolean("sound", true); ui.buzz = prefs.getBoolean("buzz", true); ui.autoLight = prefs.getBoolean("autolight", true)
-        ui.lefty = prefs.getBoolean("lefty", false); ui.hints = prefs.getBoolean("hints", true)
+        ui.lefty = prefs.getBoolean("lefty", false); ui.hints = prefs.getBoolean("hints", true); ui.ink = prefs.getBoolean("ink", true)
         ui.gentle = prefs.getBoolean("gentle", true); ui.saved = prefs.getString("saved", "") ?: ""
         ui.hero = Hero.entries.getOrNull(prefs.getInt("hero", 0))?.takeIf { journal.unlocked(it) } ?: Hero.PIM
         sound?.on = ui.sound
@@ -75,7 +74,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
     }
 
     override fun onDraw(c: Canvas) {
-        if (!warming) { warming = true; val b = scene.blocks; thread(name = "sketching", priority = Thread.MIN_PRIORITY) { b.warm() } }
+        if (!warming) { warming = true; scene.warm() }
         val now = System.nanoTime()
         val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, 0.05f)
         last = now
@@ -148,6 +147,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
         val shift = if (sceneIsTitle()) width / z * 0.2f else 0f
         scene.placing = if (mode == Mode.PLAY) ui.placing?.places else null
         scene.showMarks = !sceneIsTitle()
+        scene.living = ui.ink
         scene.draw(c, sim, width / z + shift * 2, VIEW, clock)
         c.restore()
         c.save(); c.scale(unit, unit)
@@ -237,6 +237,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
             id == "buzz" -> { ui.buzz = !ui.buzz; keep("buzz", ui.buzz) }
             id == "autolight" -> { ui.autoLight = !ui.autoLight; sim.autoLight = ui.autoLight; keep("autolight", ui.autoLight) }
             id == "lefty" -> { ui.lefty = !ui.lefty; keep("lefty", ui.lefty) }
+            id == "ink" -> { ui.ink = !ui.ink; keep("ink", ui.ink) }
             id == "hints" -> { ui.hints = !ui.hints; keep("hints", ui.hints) }
             id == "back" -> if (backTo == Mode.OVER) { mode = Mode.OVER } else go(backTo)
             id == "pause" -> { go(Mode.PAUSE); save() }

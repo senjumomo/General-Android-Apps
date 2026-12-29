@@ -37,6 +37,7 @@ class Ui {
     var autoLight = true
     var lefty = false
     var hints = true
+    var ink = true
 }
 
 /** Panels, meters and buttons. Units are at most 1/400 of the screen height, and there are always 640 across. */
@@ -645,12 +646,13 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         text(c, if (ui.gentle) "Your pack stays where you fell, for you to fetch." else "Your game is deleted when you die.", 14f, 374f, 15f, Ink.PAPER)
     }
 
-    fun settings(c: Canvas, ui: Ui) = sheet(c, 520f, 330f, "none") {
+    fun settings(c: Canvas, ui: Ui) = sheet(c, 520f, 374f, "none") {
         text(c, "Settings", 22f, 38f, 30f, Ink.BONE)
         listOf(
             Triple("sound", "Sound", ui.sound) to "Surf, wind, music box and knocks", Triple("buzz", "Vibration", ui.buzz) to "A nudge when something hurts you",
             Triple("autolight", "Light lamps for me", ui.autoLight) to "Uses what you carry when it gets dark", Triple("lefty", "Left-handed", ui.lefty) to "Swaps the stick and the buttons",
             Triple("hints", "Show what to do next", ui.hints) to "The line under the tide table",
+            Triple("ink", "Living ink", ui.ink) to "Fire shadows, shivering lines, hatched dark. Off runs lighter",
         ).forEachIndexed { k, (a, note) ->
             val y = 54f + k * 43
             card(c, 18f, y, 502f, y + 39, Ink.PAPER, 1.3f, 780 + k)
@@ -658,7 +660,7 @@ class Hud(private val scene: Scene, private val face: Typeface) {
             card(c, 420f, y + 6, 490f, y + 33, if (a.third) Ink.RUST else 0xFF7C7059.toInt(), 1.5f, 790 + k); text(c, if (a.third) "On" else "Off", 455f, y + 26, 18f, Ink.BONE, Paint.Align.CENTER)
             hit(18f, y, 502f, y + 42, a.first)
         }
-        button(c, "Done", 260f, 298f, 140f, "back", Ink.RUST, 40f)
+        button(c, "Done", 260f, 342f, 140f, "back", Ink.RUST, 40f)
     }
 
     fun help(c: Canvas, ui: Ui) = sheet(c, 580f, 370f, "none") {

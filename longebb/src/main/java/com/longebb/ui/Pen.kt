@@ -36,7 +36,11 @@ object Ink {
     val FLAME = Color.parseColor("#D9A44E")
 }
 
-class Sprite(val bmp: Bitmap, val left: Float, val top: Float, val w: Float, val h: Float)
+/** A finished picture. [res] is how many pixels it has to a world unit. */
+class Sprite(val bmp: Bitmap, val left: Float, val top: Float, val w: Float, val h: Float, val res: Float) {
+    val shiver by lazy { Shiver(this) }
+    val cast by lazy { Cast(this) }
+}
 
 /**
  * Draws like a dip pen on damp paper: a muddy wash that gathers toward the lower
@@ -209,6 +213,6 @@ class Sketchbook(private val scale: Float) {
             val c = Canvas(bmp)
             c.scale(scale, scale); c.translate(-left, -top)
             Pen(c, key.hashCode()).apply { draw(); if (stained) stain(left, top, w, h) }
-            Sprite(bmp, left, top, w, h)
+            Sprite(bmp, left, top, w, h, scale)
         }
 }
