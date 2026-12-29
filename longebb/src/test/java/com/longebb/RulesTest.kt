@@ -410,4 +410,74 @@ class RulesTest {
         val again = Save.read(ByteArrayInputStream(ByteArrayOutputStream().also { Save.write(s, it) }.toByteArray()))!!
         assertEquals(s.world.things.size, again.world.things.size)
     }
+
+    // ---- fixes & polish ----
+
+    @Test fun rotMergesIntoOneStack() {
+        val s = bare()
+        s.give(Item.MEAT, 2, fresh = .01f)
+        s.give(Item.FISH, 3, fresh = .01f)
+        s.give(Item.ROT, 4)
+        s.run(20f) { s.belly = 100f }
+        assertEquals(9, s.count(Item.ROT))
+        assertEquals(1, s.slots.count { it.item == Item.ROT })
+    }
+
+    @Test fun eatSomethingPicksSoonestToSpoil() {
+        val s = bare()
+        s.belly = 40f
+        s.give(Item.JERKY, 1, fresh = .9f)   // ~18 days left
+        s.give(Item.ROAST, 1, fresh = .95f)  // ~2.85 days left
+        s.give(Item.RATION, 1, fresh = 1f)   // keeps forever
+        s.eatSomething()
+        assertFalse("roast eaten first", s.has(Item.ROAST))
+        assertTrue("jerky saved", s.has(Item.JERKY))
+        assertTrue("ration saved", s.has(Item.RATION))
+    }
+
+    @Test fun dropsNeverLandInTheTrench() {
+        val s = bare()
+        s.world.biomes.fill(Biome.TRENCH.ordinal.toByte())
+        // Put one safe cell under the player
+        val cx = World.cell(s.x); val cy = World.cell(s.y)
+        s.world.biomes[cy * World.SIZE + cx] = Biome.SAND.ordinal.toByte()
+        s.give(Item.BELL_HEART, 1)
+        s.faceX = 1f; s.faceY = 0f
+        s.dropSlot(0)
+        val drop = s.world.things.single { it.kind == Kind.DROP }
+        assertNotEquals(Biome.TRENCH, s.world.biomeAt(drop.x, drop.y))
+    }
+
+    @Test fun takingDownLoadedRackAndBarrelRefundsContents() {
+        val s = bare()
+        s.give(Item.FISH, 2)
+        val rack = s.put(Kind.RACK, 20f)
+        s.hold(1f)
+        assertEquals(Item.FISH, rack.item); assertEquals(2, rack.count)
+        s.takeDown()
+        assertTrue(s.has(Item.RACK)); assertEquals(2, s.lying(Item.FISH))
+
+        s.world.things.toList().forEach { s.world.remove(it) }
+        s.slots.clear()
+        s.give(Item.MEAT, 2); s.give(Item.SALT, 2)
+        val barrel = s.put(Kind.BARREL, 20f)
+        s.hold(1f)
+        s.takeDown()
+        assertTrue(s.has(Item.BARREL)); assertEquals(2, s.lying(Item.MEAT)); assertEquals(2, s.lying(Item.SALT))
+    }
+
+    @Test fun tollerSlamHitsNearbyMobs() {
+        val s = bare()
+        val toller = s.beast(Beast.TOLLER, 260f, 0f).apply { windup = .1f }
+        val crab = s.beast(Beast.PINCHER, 320f, 0f)
+        val before = crab.hp
+        s.run(.5f) { s.health = 100f }
+        assertTrue("toller damaged nearby pincher", crab.hp < before && toller.hp > 0f)
+    }
+
+    @Test fun inspectUsesCharacterVoices() {
+        val olla = bare(Hero.OLLA)
+        val pim = bare(Hero.PIM)
+        assertNotEquals(olla.inspect(Item.POT), pim.inspect(Item.POT))
+    }
 }

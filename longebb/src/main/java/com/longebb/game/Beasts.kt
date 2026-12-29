@@ -35,7 +35,15 @@ internal class Beasts(private val s: Sim) {
 
     fun wound(m: Mob, amount: Float) {
         m.hp -= amount; m.hurt = 1f; m.angry = 12f; m.awake = true
-        if (m.hp <= 0 && world.mobs.remove(m)) slay(m)
+        s.burst(if (m.beast == Beast.JELLY) FxKind.SPLASH else FxKind.INK, m.x, m.y, 5, 110f, 24f, 3.8f)
+        s.pop("-${kotlin.math.round(amount).toInt()}", m.x, m.y, 0xFFD9A44E.toInt())
+        if (m.hp <= 0 && world.mobs.remove(m)) {
+            s.jolt(if (m.beast.boss) 10f else 4.5f, if (m.beast.boss) .07f else .032f)
+            s.burst(FxKind.INK, m.x, m.y, if (m.beast.boss) 22 else 10, 140f, 28f, 4.6f)
+            slay(m)
+        } else {
+            s.jolt(2.8f, .022f)
+        }
     }
 
     private fun slay(m: Mob) {
@@ -145,6 +153,11 @@ internal class Beasts(private val s: Sim) {
             Beast.HOLLOW, Beast.MITE -> true
             else -> false
         }
+        // A little living ecology: pinchers and eels snap at nearby skitters or bloom mites.
+        if ((m.beast == Beast.PINCHER || m.beast == Beast.EEL) && m.cooldown <= 0f) {
+            val prey = world.mobs.firstOrNull { it !== m && (it.beast == Beast.SKITTER || it.beast == Beast.MITE) && hypot(it.x - m.x, it.y - m.y) < m.beast.radius + it.beast.radius + 32f }
+            if (prey != null) { m.cooldown = 1.6f; m.faceLeft = prey.x < m.x; wound(prey, m.beast.damage); return }
+        }
         if (hunting) hunt(m, dt, dx, dy, d) else wander(m, dt, dx, dy, d)
         if (m.beast == Beast.JELLY && d < 34f && m.cooldown <= 0) { m.cooldown = 1.5f; s.hurt(m.beast.damage) }
     }
@@ -221,7 +234,12 @@ internal class Beasts(private val s: Sim) {
         if (d < 520f) m.trick -= dt
         if (m.windup > 0 && m.beast == Beast.TOLLER) {
             m.windup -= dt
-            if (m.windup <= 0) { m.cooldown = 1.9f; s.cues += Cue.BOOM; s.flash = .25f; if (d < 160f) s.hurt(m.beast.damage) }
+            if (m.windup <= 0) {
+                m.cooldown = 1.9f; s.cues += Cue.BOOM; s.flash = .25f; s.jolt(11f, .045f)
+                s.burst(FxKind.CHIP, m.x, m.y, 12, 160f, 18f, 4.5f)
+                if (d < 160f) s.hurt(m.beast.damage)
+                for (o in world.mobs.toList()) if (o !== m && !o.beast.boss && hypot(o.x - m.x, o.y - m.y) < 160f) wound(o, m.beast.damage * 1.4f)
+            }
             return true
         }
         if (m.trick > 0 || d > 480f) return false

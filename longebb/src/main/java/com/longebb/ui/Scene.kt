@@ -35,14 +35,19 @@ class Scene(private val scale: Float) {
     private val queue = ArrayList<Item3>()
     /** Something about to be set down, shown where it would land. */
     var placing: Kind? = null
+    /** False on the title screen so gameplay target brackets do not clutter the art. */
+    var showMarks = true
+    private val popTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
 
     /** [vw] by [vh] is the visible area in world units on screen; [t] is a free-running clock. */
     fun draw(c: Canvas, s: Sim, vw: Float, vh: Float, t: Float) {
         val left = s.x - vw / 2
         // Look up when standing by the Dead Lamp, so its top is in view.
         val top = s.y * TILT - vh * (0.56f + 0.2f * lookUp(s))
+        val sx = if (s.shake > .1f) sin(t * 73f) * s.shake else 0f
+        val sy = if (s.shake > .1f) sin(t * 97f + 1.3f) * s.shake * .7f else 0f
         c.save()
-        c.translate(-left, -top)
+        c.translate(-left + sx, -top + sy)
         ground(c, s.world, left, top, vw, vh)
         val tide = s.tide
         queue.clear()
@@ -51,13 +56,28 @@ class Scene(private val scale: Float) {
         queue += Item3(s.y) { lamplighter(it, s, t) }
         placing?.let { k -> val (px, py, ok) = s.spot(k); queue += Item3(py) { preview(it, k, px, py, ok, t) } }
         queue.sortBy { it.y }
-        for (m in s.world.mobs) if (m.beast.boss) omen(c, m)
+        if (showMarks) groundRings(c, s)
+        for (m in s.world.mobs) omen(c, m)
         for (q in queue) q.draw(c)
+        particles(c, s)
         if (!s.world.cave) weather(c, s, left, top, vw, vh, t)
         if (tide > 0.01f) ghostTide(c, s, left, top, vw, vh, tide, t)
-        marks(c, s, t)
+        if (showMarks) marks(c, s, t)
+        popups(c, s)
         c.restore()
         page(c, vw, vh)
+        if (s.chilled && showMarks) {
+            c.save(); c.translate(vw / 2, vh / 2); c.scale(vw * .66f, vh * .84f)
+            c.drawRect(-1f, -1f, 1f, 1f, frost); c.restore()
+        }
+        val lowHp = (1f - s.health / (s.hero.maxHealth * .32f)).coerceIn(0f, 1f)
+        val danger = maxOf(lowHp, if (s.drowning) .55f else 0f)
+        if (danger > 0f && showMarks) {
+            val pulse = (.65f + .35f * sin(t * 5.2f)).toFloat()
+            c.save(); c.translate(vw / 2, vh / 2); c.scale(vw * .66f, vh * .84f)
+            dangerRim.alpha = (danger * pulse * 175).toInt()
+            c.drawRect(-1f, -1f, 1f, 1f, dangerRim); c.restore()
+        }
         if (s.flash > 0) c.drawColor(Color.argb((s.flash.coerceAtMost(1f) * 150).toInt(), 226, 212, 170))
         if (s.hurtFlash > 0) c.drawColor(Color.argb((s.hurtFlash * 100).toInt(), 96, 24, 16))
     }
@@ -78,6 +98,12 @@ class Scene(private val scale: Float) {
     }
     private val corners = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = RadialGradient(0f, 0f, 1f, intArrayOf(0, 0, 0x66100B07, 0xE60C0805.toInt()), floatArrayOf(0f, .5f, .78f, 1.08f / 1.1f), Shader.TileMode.CLAMP)
+    }
+    private val frost = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(0, 0, 0x4898AEBA, 0xAA5A7482.toInt()), floatArrayOf(0f, .55f, .82f, 1f), Shader.TileMode.CLAMP)
+    }
+    private val dangerRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(0, 0, 0x557A2014, 0xCC58120B.toInt()), floatArrayOf(0f, .52f, .82f, 1f), Shader.TileMode.CLAMP)
     }
 
     private inline fun tile(n: Int, at: (Int, Int) -> Int): Bitmap =
@@ -174,6 +200,13 @@ class Scene(private val scale: Float) {
                     if (lit > 0) {
                         if (t.kind == Kind.LAMP_POST) c.translate(22f, -97f) else if (t.kind == Kind.FLARE) c.translate(0f, -16f)
                         c.scale(lit, lit); put(c, blocks.flame((clock * 9 + t.x).toInt() % 3), 0f, -4f)
+                        if (t.kind != Kind.LAMP_POST) for (e in 0..3) {
+                            val life = ((clock * .85f + e * .27f + t.x * .01f) % 1f)
+                            val ex = sin(clock * 3.1f + e * 2.1f + t.x) * (6f + life * 12f)
+                            val ey = -18f - life * 54f
+                            p.color = Color.argb(((1f - life) * 210).toInt(), 217, if (e % 2 == 0) 164 else 112, 68)
+                            c.drawCircle(ex, ey, (1f - life * .5f) * 2.4f, p)
+                        }
                     }
                     c.restore()
                 }
@@ -372,18 +405,80 @@ class Scene(private val scale: Float) {
         if (!ok) { c.drawLine(x - 9, y * TILT - 9, x + 9, y * TILT + 9, line); c.drawLine(x + 9, y * TILT - 9, x - 9, y * TILT + 9, line) }
     }
 
-    /** Where a boss is about to land, and how far its trick has spread. */
+    /** Where a boss or hostile beast is about to land, and how far a boss trick has spread. */
     private fun omen(c: Canvas, m: Mob) {
         if (m.beast == Beast.TOLLER && m.windup > 0) {
             val k = 1 - m.windup / .95f
             box.set(m.x - 160, (m.y - 160) * TILT, m.x + 160, (m.y + 160) * TILT)
             p.color = Color.argb((40 + k * 70).toInt(), 90, 26, 16); c.drawOval(box, p)
             line.color = Ink.EMBER; line.strokeWidth = 2.5f; for (i in 0 until 16) c.drawArc(box, i * 22.5f, 13f, false, line)
+        } else if (m.windup > 0 && !m.beast.boss) {
+            val maxW = when (m.beast) { Beast.HOLLOW -> .7f; Beast.MITE -> .25f; else -> .45f }
+            val k = (1f - m.windup / maxW).coerceIn(0f, 1f)
+            val r = m.beast.radius + 32f
+            box.set(m.x - r, (m.y - r) * TILT, m.x + r, (m.y + r) * TILT)
+            p.color = Color.argb((28 + k * 56).toInt(), 140, 36, 20); c.drawOval(box, p)
+            line.color = Color.argb((120 + k * 120).toInt(), 200, 96, 56); line.strokeWidth = 2.2f
+            c.drawArc(box, -90f, 360f * k, false, line)
         }
         if (m.ring > 0) {
             val r = m.ring * 480
             line.color = Color.argb(((1 - m.ring) * 220).toInt(), 214, 203, 174)
             for (q in 0..2) { val z = r - q * 26; if (z > 0) { box.set(m.x - z, (m.y - z) * TILT, m.x + z, (m.y + z) * TILT); line.strokeWidth = 3f - q; c.drawOval(box, line) } }
+        }
+    }
+
+    private fun particles(c: Canvas, s: Sim) {
+        for (f in s.fx) {
+            val a = (255f * (f.life / f.maxLife)).toInt().coerceIn(0, 255)
+            p.color = when (f.kind) {
+                FxKind.CHIP -> Color.argb(a, 134, 102, 68)
+                FxKind.SPARK -> Color.argb(a, 224, 186, 112)
+                FxKind.INK -> Color.argb(a, 34, 26, 22)
+                FxKind.BLOOD -> Color.argb(a, 152, 54, 42)
+                FxKind.LEAF -> Color.argb(a, 113, 112, 86)
+                FxKind.SPLASH -> Color.argb(a, 170, 186, 172)
+                FxKind.DUST -> Color.argb((a * .5f).toInt(), 194, 180, 146)
+            }
+            c.drawCircle(f.x, f.y * TILT - f.z, f.size * (0.45f + 0.55f * f.life / f.maxLife), p)
+        }
+    }
+
+    private fun popups(c: Canvas, s: Sim) {
+        for (q in s.pops) {
+            val a = (255f * (1f - q.age / q.maxAge)).toInt().coerceIn(0, 255)
+            val y = q.y * TILT - 20f
+            popTxt.textSize = 16f
+            popTxt.style = Paint.Style.STROKE; popTxt.strokeWidth = 3.5f; popTxt.color = (a shl 24) or 0x17120F
+            c.drawText(q.text, q.x, y, popTxt)
+            popTxt.style = Paint.Style.FILL; popTxt.color = (a shl 24) or (q.color and 0xFFFFFF)
+            c.drawText(q.text, q.x, y, popTxt)
+        }
+    }
+
+    /** Subtle progress and fuel rings drawn flat on the seabed underneath stations. */
+    private fun groundRings(c: Canvas, s: Sim) {
+        for (b in s.world.built) if (abs(b.x - s.x) < 700 && abs(b.y - s.y) < 700) {
+            val prog = when (b.kind) {
+                Kind.RACK -> if (b.count > 0 && b.regrow > 0) (1f - b.regrow / 100f).coerceIn(0f, 1f) else -1f
+                Kind.BARREL -> if (b.count > 0 && b.regrow > 0) (1f - b.regrow / 150f).coerceIn(0f, 1f) else -1f
+                Kind.KELP_BED -> if (b.count > 0 && b.regrow > 0) (1f - b.regrow / (Sim.DAY * .9f)).coerceIn(0f, 1f) else -1f
+                else -> -1f
+            }
+            if (prog >= 0f) {
+                val r = b.kind.radius + 9f
+                box.set(b.x - r, (b.y - r) * TILT, b.x + r, (b.y + r) * TILT)
+                line.strokeWidth = 3f; line.color = 0x8017120F.toInt(); c.drawArc(box, 0f, 360f, false, line)
+                line.color = Ink.FLAME; c.drawArc(box, -90f, 360f * prog, false, line)
+            }
+            if ((b.kind == Kind.FIRE || b.kind == Kind.HEARTH) && b.fuel > 0f && (b.fuel < 50f || hypot(b.x - s.x, b.y - s.y) < 200f)) {
+                val maxF = if (b.kind == Kind.HEARTH) 480f else 150f
+                val frac = (b.fuel / maxF).coerceIn(0f, 1f)
+                val r = b.kind.radius + 12f
+                box.set(b.x - r, (b.y - r) * TILT, b.x + r, (b.y + r) * TILT)
+                line.strokeWidth = 3.2f; line.color = 0x7017120F.toInt(); c.drawArc(box, 0f, 360f, false, line)
+                line.color = if (b.fuel < 28f) Ink.EMBER else Ink.FLAME; c.drawArc(box, -90f, 360f * frac, false, line)
+            }
         }
     }
 

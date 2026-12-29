@@ -13,8 +13,16 @@ class Slot(val item: Item, var count: Int, var dur: Int = item.durability, var f
 
 enum class Cue {
     PICK, CHOP, MINE, HIT, HURT, EAT, CRAFT, PLACE, DENY, FIRE, TIDE_IN, TIDE_OUT, MEND, WIN, DIE,
-    BELL, BOOM, SPLASH, WHISTLE, BLOCK, PAGE, ROAR,
+    BELL, BOOM, SPLASH, WHISTLE, BLOCK, PAGE, ROAR, BREAK,
 }
+
+enum class FxKind { CHIP, SPARK, INK, BLOOD, LEAF, SPLASH, DUST }
+
+/** A short-lived world particle driven by the sim. */
+class Fx(val kind: FxKind, var x: Float, var y: Float, var z: Float, var vx: Float, var vy: Float, var vz: Float, var life: Float, val maxLife: Float, val size: Float)
+
+/** A floating ink number or short callout above an event. */
+class Pop(val text: String, var x: Float, var y: Float, val color: Int, var age: Float = 0f, val maxAge: Float = 1.05f)
 
 class Light(val x: Float, val y: Float, val r: Float, val warm: Boolean = false)
 
@@ -99,6 +107,15 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     /** Drained by the view each frame for sound. */
     val cues = ArrayList<Cue>()
     val gains = ArrayList<Gain>()
+    val fx = ArrayList<Fx>()
+    val pops = ArrayList<Pop>()
+    var shake = 0f
+    internal var hitstop = 0f
+    private var stepDist = 0f
+    var chilled = false
+        private set
+    var drowning = false
+        private set
     var message = ""
     var messageAge = 99f
     var banner = ""
@@ -203,8 +220,42 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         if (left > 0) { spill(i, left, tx, ty); say("Your pack is full") }
     }
 
+    internal fun burst(kind: FxKind, bx: Float, by: Float, n: Int, speed: Float = 85f, z: Float = 26f, size: Float = 4f) {
+        repeat(n) {
+            if (fx.size >= 140) fx.removeAt(0)
+            val a = rng.nextFloat() * World.TAU
+            val sp = speed * (.45f + rng.nextFloat() * .85f)
+            val life = .28f + rng.nextFloat() * .34f
+            fx += Fx(kind, bx + (rng.nextFloat() - .5f) * 14f, by + (rng.nextFloat() - .5f) * 10f, z + rng.nextFloat() * 14f,
+                cos(a) * sp, sin(a) * sp * .75f, 45f + rng.nextFloat() * 75f, life, life, size * (.7f + rng.nextFloat() * .6f))
+        }
+    }
+
+    internal fun pop(text: String, px: Float, py: Float, color: Int) {
+        if (pops.size >= 16) pops.removeAt(0)
+        pops += Pop(text, px + (rng.nextFloat() - .5f) * 18f, py - 42f, color)
+    }
+
+    internal fun jolt(amount: Float, pause: Float = 0f) {
+        shake = max(shake, amount)
+        hitstop = max(hitstop, pause)
+    }
+
+    private fun safeDrop(tx: Float, ty: Float): Pair<Float, Float> {
+        if (world.biomeAt(tx, ty) != Biome.TRENCH) return tx to ty
+        // Pull drops back toward walkable ground so nothing is lost in the trench.
+        for (r in 1..6) for (k in 0 until 8) {
+            val a = k * World.TAU / 8f
+            val px = tx + cos(a) * r * 26f
+            val py = ty + sin(a) * r * 26f
+            if (world.biomeAt(px, py) != Biome.TRENCH) return px to py
+        }
+        return if (world.biomeAt(x, y) != Biome.TRENCH) x to y else World.MID to World.MID + 40f
+    }
+
     internal fun spill(i: Item, n: Int, tx: Float, ty: Float, dur: Int = i.durability, fresh: Float = 1f) {
-        world.add(Thing(Kind.DROP, tx, ty).also { it.item = i; it.count = n; it.dur = dur; it.fresh = fresh })
+        val (px, py) = safeDrop(tx, ty)
+        world.add(Thing(Kind.DROP, px, py).also { it.item = i; it.count = n; it.dur = dur; it.fresh = fresh })
     }
 
     /** One use off a tool. Fenn's go twice as far. */
@@ -212,6 +263,9 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         if (hero.wear < 1f && rng.nextFloat() > hero.wear) return
         if (--s.dur > 0) return
         slots.remove(s)
+        cues += Cue.BREAK
+        jolt(4f)
+        pop("${s.item.title} broke", x, y, 0xFFE0A184.toInt())
         say("Your ${s.item.title.lowercase()} gave out")
     }
 
@@ -315,21 +369,65 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
 
     private fun eat(s: Slot) {
         val f = hero.feast.takeIf { s.item.keeps > 4 } ?: 1f
+        val healed = s.item.heal * f
         belly = min(100f, belly + s.item.food * f)
-        health = (health + s.item.heal * f).coerceIn(1f, hero.maxHealth)
+        health = (health + healed).coerceIn(1f, hero.maxHealth)
+        if (healed >= 1f) pop("+${healed.toInt()} HP", x, y, 0xFF9FB88A.toInt())
+        else if (healed <= -1f) pop("${healed.toInt()} HP", x, y, 0xFFE07A5F.toInt())
         s.item.boon?.let { b -> boons[b] = b.seconds; say("${b.title} for ${b.seconds.toInt()} seconds") }
         if (s.item == Item.CAPTAINS_CAKE) for (b in Boon.entries) boons[b] = b.seconds
         spend(s); cues += Cue.EAT
     }
 
-    /** Tapping the belly gauge: eat whatever is plainest and closest to turning. */
+    /** Tapping the belly gauge: eat whatever is plainest and will spoil soonest. */
     fun eatSomething() {
-        val s = slots.filter { it.item.food > 0 && it.item.heal >= 0 && it.item.boon == null }.minByOrNull { it.fresh * 100 + it.item.food * .3f }
+        val s = slots.filter { it.item.food > 0 && it.item.heal >= 0 && it.item.boon == null }
+            .minByOrNull { (if (it.item.keeps > 0f) it.fresh * it.item.keeps else 999f) * 10f + it.item.food * .2f }
         when {
             s == null -> deny(if (slots.any { it.item.food > 0 }) "Only raw food or treats left. Tap one to eat it" else "Nothing to eat")
             belly > 97f -> deny("You're full")
             else -> eat(s)
         }
+    }
+
+    /** Classic Don't Starve-style character commentary when inspecting an item. */
+    fun inspect(i: Item): String {
+        val voice = when (hero) {
+            Hero.OLLA -> when (i) {
+                Item.MEAT, Item.FISH -> "Give me a flame and two minutes."
+                Item.GRAPES -> "Sweet enough for jam if I stop eating them."
+                Item.ROT -> "Even I can't save that."
+                Item.POT -> "Now we're properly at sea."
+                Item.CHOWDER, Item.STEW, Item.CAPTAINS_CAKE -> "My finest work."
+                Item.AMBERGRIS -> "Worth a galley full of spices."
+                else -> i.blurb
+            }
+            Hero.MARROW -> when (i) {
+                Item.WIDOW_LURE -> "I heard stories about her in the deep dark."
+                Item.BELL_HEART -> "Still humming. Don't like it."
+                Item.LANTERN, Item.BRASS_LANTERN -> "Good brass never fails a diver."
+                Item.BOOTS -> "Feels just like the old lead shoes."
+                Item.HARPOON, Item.TRIDENT -> "Heavy enough to answer back."
+                else -> i.blurb
+            }
+            Hero.FENN -> when (i) {
+                Item.BENCH -> "A flat plank is half an engine."
+                Item.KILN -> "Hot enough to bend salt and wreck-plate."
+                Item.SCRAP, Item.BRASS -> "Every rivet remembers a ship."
+                Item.TIDE_GLASS -> "Time keeps better than I thought."
+                Item.STORM_JAR -> "Best opened at arm's length. Or longer."
+                else -> i.blurb
+            }
+            Hero.PIM -> when (i) {
+                Item.LENS -> "The lamp's been waiting a long time for this."
+                Item.TORCH, Item.LANTERN, Item.BRASS_LANTERN -> "Keep the dark at arm's length."
+                Item.DRIFTFIRE, Item.HEARTH -> "Better than wet boots."
+                Item.BELL_HEART -> "Too loud for my pockets."
+                Item.WIDOW_LURE -> "It burns colder than it looks."
+                else -> i.blurb
+            }
+        }
+        return voice
     }
 
     private fun toggle(s: Slot) {
@@ -341,8 +439,9 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     }
 
     private fun refill(s: Slot): Boolean {
-        if (!has(Item.OIL)) { deny("The lantern needs lamp oil"); s.on = false; return false }
-        drain(slots, Item.OIL, 1); s.dur = s.item.durability
+        if (stock(Item.OIL) <= 0) { deny("The lantern needs lamp oil"); s.on = false; return false }
+        take(Item.OIL, 1); s.dur = s.item.durability
+        say("Refilled the brass lantern")
         return true
     }
 
@@ -387,7 +486,17 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     fun takeDown() {
         val t = removable ?: return
         t.store?.forEach { spill(it.item, it.count, t.x + rng.nextInt(-40, 40), t.y + rng.nextInt(-30, 30), it.dur, it.fresh) }
-        t.item?.let { if (t.count > 0) spill(it, t.count, t.x, t.y + 10f) }
+        when (t.kind) {
+            Kind.RACK -> if (t.count > 0) {
+                if (t.regrow <= 0) spill(Item.JERKY, t.count, t.x, t.y + 10f)
+                else spill(t.item ?: Item.MEAT, t.count, t.x, t.y + 10f)
+            }
+            Kind.BARREL -> if (t.count > 0) {
+                if (t.regrow <= 0) spill(Item.RATION, t.count * 2, t.x, t.y + 10f)
+                else { spill(t.item ?: Item.MEAT, t.count, t.x - 14f, t.y + 10f); spill(Item.SALT, t.count, t.x + 14f, t.y + 10f) }
+            }
+            else -> t.item?.let { if (t.count > 0) spill(it, t.count, t.x, t.y + 10f) }
+        }
         world.remove(t)
         loot(t.kind.item!!, 1, t.x, t.y)
         cues += Cue.PLACE
@@ -522,6 +631,7 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         if (gap >= 120f) return null
         return Target("Fish", "The trench", bx, by, 95f, true, pace = 1.3f) {
             swingItem = Item.LINE; wear(line); cues += Cue.SPLASH
+            burst(FxKind.SPLASH, bx, by, 6, 70f, 8f, 3.5f)
             if (rng.nextFloat() < if (tide > .3f) .62f else .4f) loot(Item.FISH, 1, x, y) else say("Nothing bites")
         }
     }
@@ -533,15 +643,18 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         fun pickUp(label: String, days: Float, vararg what: Pair<Item, Int>) = if (t.regrow > 0) null else act(label) {
             if (days > 0) t.regrow = DAY * days else world.remove(t)
             for ((i, n) in what) loot(i, n, t.x, t.y)
+            burst(FxKind.LEAF, t.x, t.y, 4, 55f, 18f, 3f)
             cues += Cue.PICK
         }
         fun work(label: String, cue: Cue, vararg tools: Item, done: (Slot) -> Unit) = if (t.regrow > 0) null else act(label, tools.any { has(it) }) {
             val tool = best(*tools)
             if (tool == null) { deny("Needs a ${tools.last().title.lowercase()}"); return@act }
             swingItem = tool.item; cues += cue; t.shake = 1f
+            burst(if (cue == Cue.MINE) FxKind.SPARK else FxKind.CHIP, t.x, t.y, 5, 95f, 36f, 3.8f)
+            jolt(2.2f)
             t.hp -= if (tool.item == Item.BRASS_HATCHET || tool.item == Item.BRASS_PICK) 2 else 1
             wear(tool)
-            if (t.hp <= 0) { t.hp = World.toughness(t.kind); done(tool) }
+            if (t.hp <= 0) { t.hp = World.toughness(t.kind); jolt(4.2f, .028f); burst(if (cue == Cue.MINE) FxKind.SPARK else FxKind.CHIP, t.x, t.y, 9, 120f, 30f, 4.5f); done(tool) }
         }
         fun panel(label: String) = act(label, panel = true) { opened = t }
         return when (t.kind) {
@@ -651,7 +764,7 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     /** Racks and barrels: load raw food, come back later. */
     private fun cure(t: Thing, label: String, time: Float, extra: Item?, into: Item, each: Int, act: (String, Boolean, Boolean, () -> Unit) -> Target): Target? {
         if (t.count > 0) return if (t.regrow > 0) null else act("Take", true, false) {
-            loot(into, t.count * each, t.x, t.y); log.made += into; t.count = 0; cues += Cue.PICK
+            loot(into, t.count * each, t.x, t.y); log.made += into; t.count = 0; t.item = null; cues += Cue.PICK
         }
         val raw = slots.filter { it.item.raw }.minByOrNull { it.fresh }?.item
         val ok = raw != null && (extra == null || has(extra))
@@ -660,7 +773,7 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
             if (!ok) { deny("Needs ${extra!!.title.lowercase()}"); return@act }
             val n = min(3, min(count(raw), extra?.let { count(it) } ?: 3))
             take(raw, n); extra?.let { take(it, n) }
-            t.count = n; t.regrow = time; cues += Cue.PLACE
+            t.item = raw; t.count = n; t.regrow = time; cues += Cue.PLACE
         }
     }
 
@@ -722,8 +835,25 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     fun step(dt: Float) {
         if (dead) return
         messageAge += dt; bannerAge += dt
+        shake = (shake - dt * 22f).coerceAtLeast(0f)
         for (g in gains) g.age += dt
         gains.removeAll { it.age > 3.5f }
+        var k = fx.size
+        while (--k >= 0) {
+            val f = fx[k]
+            f.life -= dt
+            if (f.life <= 0f) { fx.removeAt(k); continue }
+            f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt
+            if (f.kind != FxKind.DUST) f.vz -= 290f * dt
+            if (f.z < 0f) { f.z = 0f; f.vz *= -.3f; f.vx *= .5f; f.vy *= .5f }
+        }
+        var j = pops.size
+        while (--j >= 0) {
+            val q = pops[j]
+            q.age += dt; q.y -= 28f * dt
+            if (q.age >= q.maxAge) pops.removeAt(j)
+        }
+        if (hitstop > 0f) { hitstop = (hitstop - dt).coerceAtLeast(0f); return }
         clock(dt)
         findLights()
         findTargets()
@@ -773,13 +903,18 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     }
 
     private fun spoil(list: ArrayList<Slot>, rot: Float) {
-        for (k in list.indices) {
+        var k = list.size
+        while (--k >= 0) {
             val s = list[k]
             if (s.item.keeps <= 0f) continue
             s.fresh -= rot / s.item.keeps
             if (s.fresh > 0) continue
-            list[k] = Slot(Item.ROT, min(s.count, Item.ROT.stack))
-            if (list === slots) say("Your ${s.item.title.lowercase()} rotted")
+            val name = s.item.title.lowercase()
+            val n = s.count
+            list.removeAt(k)
+            val left = put(list, if (list === slots) SLOTS else CHEST_ROOM, Item.ROT, n, 0, 1f)
+            if (left > 0) spill(Item.ROT, left, x, y + 14f)
+            if (list === slots) say("Your $name rotted")
         }
     }
 
@@ -882,6 +1017,11 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         if (rung > 0) v *= .5f
         if (gust > 0 && mx < 0) v *= 1 - .35f * gust // the wind always blows from the west
         stride += v * sp
+        stepDist += v * sp
+        if (stepDist > 42f) {
+            stepDist = 0f
+            burst(if (tide > .4f && !world.cave) FxKind.SPLASH else FxKind.DUST, x, y, 2, 26f, 2f, 3.2f)
+        }
         slide(mx * v, my * v)
     }
 
@@ -975,9 +1115,9 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         belly = (belly - dt * .23f * hero.hunger * if (Boon.FULL in boons) .35f else 1f).coerceAtLeast(0f)
 
         val lit = litAt(x, y)
-        val drowning = tide > .35f && !lit && !won
+        drowning = tide > .35f && !lit && !won
         val guard = hero.soak * (if (body == Item.OILSKIN) .5f else 1f) * (if (using(Item.BOOTS)) .55f else 1f) * if (Boon.DRYSHOD in boons) .4f else 1f
-        val chilled = season == Season.COLD && !world.cave && lights.none { it.warm && hypot(it.x - x, it.y - y) < it.r }
+        chilled = season == Season.COLD && !world.cave && lights.none { it.warm && hypot(it.x - x, it.y - y) < it.r }
         dry += dt * when { drowning -> -5.5f * tide * guard; chilled -> -1.1f * guard; lit -> 12f; else -> 4f }
         dry = dry.coerceIn(0f, 100f)
         if (belly <= 0f) health -= dt * 1.1f
@@ -991,7 +1131,7 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         lampTick -= 1f
         lightSlot?.let { s ->
             if (s.item == Item.TORCH || tide > .1f) {
-                if (s.item == Item.BRASS_LANTERN) { if (--s.dur <= 0) { s.dur = 0; refill(s) } } else if (--s.dur <= 0) { slots.remove(s); say("Your ${s.item.title.lowercase()} burned out") }
+                if (s.item == Item.BRASS_LANTERN) { if (--s.dur <= 0) { s.dur = 0; refill(s) } } else if (--s.dur <= 0) { slots.remove(s); cues += Cue.BREAK; say("Your ${s.item.title.lowercase()} burned out") }
             }
         }
         if (tide > .35f) slots.firstOrNull { it.on && it.item == Item.CLOAK }?.let { wear(it) }
@@ -999,11 +1139,15 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     }
 
     internal fun hurt(amount: Float) {
-        slots.firstOrNull { it.on && it.item == Item.SHIELD }?.let { if (shieldRest <= 0) { shieldRest = 7f; wear(it); cues += Cue.BLOCK; say("Blocked"); return } }
+        slots.firstOrNull { it.on && it.item == Item.SHIELD }?.let { if (shieldRest <= 0) { shieldRest = 7f; wear(it); cues += Cue.BLOCK; jolt(3.5f, .025f); burst(FxKind.SPARK, x, y, 6, 110f, 36f, 4f); pop("Blocked", x, y, 0xFFD9A44E.toInt()); say("Blocked"); return } }
         val suit = slots.firstOrNull { it.on && it.item.wear == Wear.BODY && it.item != Item.CLOAK }
-        health -= amount * (1 + .2f * year) * when (suit?.item) { Item.OILSKIN -> .6f; Item.SHELL_ARMOUR -> .42f; else -> 1f }
+        val dmg = amount * (1 + .2f * year) * when (suit?.item) { Item.OILSKIN -> .6f; Item.SHELL_ARMOUR -> .42f; else -> 1f }
+        health -= dmg
         suit?.let { wear(it) }
         hurtFlash = 1f; cues += Cue.HURT
+        jolt(6f, .032f)
+        burst(FxKind.BLOOD, x, y, 7, 115f, 30f, 4.2f)
+        pop("-${max(1, round(dmg).toInt())}", x, y, 0xFFE07A5F.toInt())
     }
 
     private fun fall() {

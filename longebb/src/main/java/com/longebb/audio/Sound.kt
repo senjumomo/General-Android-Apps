@@ -51,12 +51,16 @@ class Synth {
             Cue.BLOCK -> { hit(620f, .14f, .3f, .3f); hit(140f, .12f, .34f, .4f) }
             Cue.PAGE -> { hit(1200f, .08f, .22f, 1f); hit(440f, .5f, .17f, delay = .1f); hit(659f, .7f, .17f, delay = .22f) }
             Cue.ROAR -> { hit(92f, .8f, .42f, .35f, .5f); hit(61f, 1f, .3f, .2f, -.3f) }
+            Cue.BREAK -> { hit(410f, .07f, .34f, .75f, -.6f); hit(165f, .14f, .3f, .55f, -.45f, .04f) }
             Cue.WIN -> floatArrayOf(294f, 370f, 440f, 587f, 740f, 880f).forEachIndexed { i, f -> hit(f, 1.8f, .17f, delay = i * .19f) }
             Cue.DIE -> floatArrayOf(294f, 233f, 175f, 98f).forEachIndexed { i, f -> hit(f, 1.6f, .24f, delay = i * .34f) }
         }
     }
 
-    fun fill(out: ShortArray, tide: Float, wind: Float = 0f) {
+    private var drip = 1.6f
+    private var pulse = 0f
+
+    fun fill(out: ShortArray, tide: Float, wind: Float = 0f, cave: Boolean = false, danger: Boolean = false) {
         val dt = 1f / RATE
         for (i in out.indices) {
             t += dt
@@ -64,18 +68,40 @@ class Synth {
             if (nextNote <= 0) {
                 // A lydian music box by day; darker, lower and lonelier once the water is in.
                 degree = (degree + rnd.nextInt(-3, 4)).coerceIn(0, 9)
-                val scale = if (tide > .4f) DARK else LIGHT
-                val f = scale[degree % scale.size] * (1 shl degree / scale.size) * if (tide > .4f) .5f else 1f
+                val scale = if (tide > .4f || cave) DARK else LIGHT
+                val f = scale[degree % scale.size] * (1 shl degree / scale.size) * if (tide > .4f || cave) .5f else 1f
                 hit(f, 1.9f, .075f)
                 if (rnd.nextFloat() < .3f) hit(f * 1.5f, 1.6f, .04f, delay = .26f)
-                nextNote = (if (tide > .4f) 1.1f else .52f) * rnd.nextInt(1, 5)
+                nextNote = (if (tide > .4f || cave) 1.1f else .52f) * rnd.nextInt(1, 5)
+            }
+            if (cave) {
+                drip -= dt
+                if (drip <= 0f) {
+                    val f = 760f + rnd.nextFloat() * 520f
+                    hit(f, .16f, .055f, bend = -.35f)
+                    drip = 1.4f + rnd.nextFloat() * 2.8f
+                }
+            }
+            if (danger) {
+                pulse -= dt
+                if (pulse <= 0f) {
+                    hit(64f, .14f, .18f, bend = -.25f)
+                    hit(52f, .16f, .12f, bend = -.2f, delay = .19f)
+                    pulse = .92f
+                }
+            } else {
+                pulse = 0f
             }
             val white = rnd.nextFloat() * 2 - 1
             surf += (white - surf) * .06f; deep += (white - deep) * .012f
             val swell = .5f + .5f * sin(t * .55).toFloat()
-            var s = surf * (.05f + .16f * swell * (.35f + tide)) + deep * tide * .8f
+            var s = if (cave) {
+                deep * .55f + sin(t * 2 * PI * 41).toFloat() * .055f * (.65f + .35f * sin(t * .45).toFloat())
+            } else {
+                surf * (.05f + .16f * swell * (.35f + tide)) + deep * tide * .8f +
+                    sin(t * 2 * PI * 49).toFloat() * .05f * tide * (.6f + .4f * sin(t * .9).toFloat())
+            }
             gale += (white - gale) * (.03f + .025f * sin(t * 1.7).toFloat()); s += gale * wind * .9f
-            s += sin(t * 2 * PI * 49).toFloat() * .05f * tide * (.6f + .4f * sin(t * .9).toFloat())
             var k = voices.size
             while (--k >= 0) {
                 val v = voices[k]
@@ -105,6 +131,8 @@ class Sound {
     @Volatile var on = true
     @Volatile var tide = 0f
     @Volatile var wind = 0f
+    @Volatile var cave = false
+    @Volatile var danger = false
     @Volatile private var running = false
     private var thread: Thread? = null
     private val cues = ConcurrentLinkedQueue<Cue>()
@@ -136,7 +164,7 @@ class Sound {
         track.play()
         while (running) {
             while (true) synth.cue(cues.poll() ?: break)
-            if (on) synth.fill(buf, tide, wind) else buf.fill(0)
+            if (on) synth.fill(buf, tide, wind, cave, danger) else buf.fill(0)
             if (track.write(buf, 0, buf.size) < 0) break
         }
         track.release()

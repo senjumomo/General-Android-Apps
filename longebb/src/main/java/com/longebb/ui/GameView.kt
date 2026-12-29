@@ -97,6 +97,8 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
         sim.cues.clear()
         sound?.tide = sim.tide
         sound?.wind = if (sceneIsTitle()) 0f else sim.gust
+        sound?.cave = !sceneIsTitle() && sim.world.cave
+        sound?.danger = !sceneIsTitle() && (sim.drowning || sim.world.mobs.any { it.beast.boss && kotlin.math.hypot(it.x - sim.x, it.y - sim.y) < 580f })
     }
 
     private fun play(dt: Float) {
@@ -144,6 +146,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
         // On the title the scene slides right, to leave room for the name.
         val shift = if (sceneIsTitle()) width / z * 0.2f else 0f
         scene.placing = if (mode == Mode.PLAY) ui.placing?.places else null
+        scene.showMarks = !sceneIsTitle()
         scene.draw(c, sim, width / z + shift * 2, VIEW, clock)
         c.restore()
         c.save(); c.scale(unit, unit)
@@ -240,8 +243,8 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
             id == "title" -> { save(); go(Mode.TITLE); sim = Sim(7).also { dress(it) } }
             id == "map" -> { hud.survey(sim.world); go(Mode.MAP) }
 
-            id == "craft" -> { go(Mode.CRAFT); ui.page = 0; ui.hint = ""; if (ui.recipe == null || hud.recipes(sim, ui.tab).none { it.makes == ui.recipe }) ui.recipe = hud.recipes(sim, ui.tab).firstOrNull()?.makes }
-            id.startsWith("tab") -> { ui.tab = num(id); ui.page = 0; ui.hint = ""; ui.recipe = hud.recipes(sim, ui.tab).let { l -> l.firstOrNull { sim.canCraft(it) } ?: l.firstOrNull() }?.makes }
+            id == "craft" -> { go(Mode.CRAFT); ui.page = 0; ui.hint = ""; ui.recipeBack.clear(); if (ui.recipe == null || hud.recipes(sim, ui.tab).none { it.makes == ui.recipe }) ui.recipe = hud.recipes(sim, ui.tab).firstOrNull()?.makes }
+            id.startsWith("tab") -> { ui.tab = num(id); ui.page = 0; ui.hint = ""; ui.recipeBack.clear(); ui.recipe = hud.recipes(sim, ui.tab).let { l -> l.firstOrNull { sim.canCraft(it) } ?: l.firstOrNull() }?.makes }
             id == "more" -> ui.page = if ((ui.page + 1) * 20 < hud.recipes(sim, ui.tab).size) ui.page + 1 else 0
             id == "make" || id.startsWith("many") -> ui.recipe?.let { recipeFor(it) }?.let { r ->
                 repeat(if (id == "make") 1 else num(id)) { if (sim.canCraft(r) || id == "make") sim.craft(r) }
@@ -249,13 +252,20 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
             }
             id == "pin" -> sim.pinned = if (sim.pinned == ui.recipe) null else ui.recipe
             id == "pinned" -> sim.pinned?.let { recipeFor(it) }?.let { r ->
-                if (sim.canCraft(r)) { sim.craft(r); sim.pinned = null } else { go(Mode.CRAFT); ui.tab = r.makes.group.ordinal + 1; ui.page = 0; ui.recipe = r.makes; ui.hint = "" }
+                if (sim.canCraft(r)) { sim.craft(r); sim.pinned = null } else { go(Mode.CRAFT); ui.tab = r.makes.group.ordinal + 1; ui.page = 0; ui.recipe = r.makes; ui.recipeBack.clear(); ui.hint = "" }
             }
-            id.startsWith("pick") -> { ui.recipe = Item.valueOf(id.drop(4)); ui.hint = "" }
+            id.startsWith("pick") -> { ui.recipe = Item.valueOf(id.drop(4)); ui.recipeBack.clear(); ui.hint = "" }
+            id == "recipeback" -> if (ui.recipeBack.isNotEmpty()) {
+                val (prev, tab) = ui.recipeBack.removeAt(ui.recipeBack.lastIndex)
+                ui.recipe = prev; ui.tab = tab; ui.page = 0; ui.hint = ""
+            }
             id.startsWith("need") -> Item.valueOf(id.drop(4)).let { i ->
                 val r = recipeFor(i)
                 ui.hint = i.from
-                if (r != null) { ui.recipe = i; ui.tab = i.group.ordinal + 1; ui.page = 0 }
+                if (r != null) {
+                    ui.recipe?.takeIf { it != i }?.let { cur -> if (ui.recipeBack.size < 8) ui.recipeBack += cur to ui.tab }
+                    ui.recipe = i; ui.tab = i.group.ordinal + 1; ui.page = 0
+                }
             }
 
             id == "alike" -> ui.chest?.let { sim.stashAlike(it) }

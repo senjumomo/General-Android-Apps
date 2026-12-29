@@ -20,6 +20,7 @@ class Ui {
     var tab = 0
     var page = 0
     var recipe: Item? = null
+    val recipeBack = ArrayList<Pair<Item, Int>>()
     var hint = ""
     var selected = -1
     var placing: Item? = null
@@ -145,10 +146,14 @@ class Hud(private val scene: Scene, private val face: Typeface) {
 
     fun play(c: Canvas, s: Sim, ui: Ui, t: Float, stick: FloatArray?, held: Boolean) {
         lefty = ui.lefty
-        gauge(c, 0, "Health", s.health * 100 / s.hero.maxHealth, 0xFF7A4436.toInt(), t); gauge(c, 1, "Belly", s.belly, Ink.BRASS, t); gauge(c, 2, "Dry", s.dry, 0xFF66716A.toInt(), t)
+        gauge(c, 0, "Health", s.health * 100 / s.hero.maxHealth, 0xFF7A4436.toInt(), t); gauge(c, 1, "Belly", s.belly, Ink.BRASS, t); gauge(c, 2, if (s.chilled) "Warm" else "Dry", s.dry, if (s.chilled) 0xFF56768A.toInt() else 0xFF66716A.toInt(), t)
         if (s.belly < 70 && s.slots.any { it.item.food > 0 && it.item.heal >= 0 && it.item.boon == null }) { button(c, "Eat", inset + 187, 49f, 34f, "eat", Ink.RUST, 21f) }
         hit(inset, 37f, inset + 166, 61f, "eat")
         var x = inset; var y = 92f
+        if (s.drowning) x = chip(c, "Soaking", x, y, 0xFF7A3A2E.toInt())
+        else if (s.chilled) x = chip(c, "Chilled", x, y, 0xFF4C6472.toInt())
+        if (s.gust > .5f && !s.sheltered) x = chip(c, "Wind", x, y, 0xFF7A5634.toInt())
+        if (s.snuffed > 0f) x = chip(c, "Snuffed", x, y, 0xFF5A2A22.toInt())
         for ((b, left) in s.boons.entries.sortedBy { it.key }) { if (x > inset + 150) { x = inset; y += 23 }; x = chip(c, "${b.title} ${ceil(left).toInt()}", x, y, Ink.FLAME) }
         if (s.held > 0) x = chip(c, "Clock held ${ceil(s.held).toInt()}", x, y, Ink.FLAME)
         if (x > inset) y += 25
@@ -312,7 +317,7 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         val i = it.item; val x = w / 2 - 206; val y = h - 116
         card(c, x, y, x + 412, y + 64, Ink.PAPER, 1.8f, 40); hit(x, y, x + 412, y + 64, "none")
         picture(c, i, x + 28, y + 32, 46f)
-        text(c, i.title, x + 56, y + 19, 18f, Ink.LINE); prose(c, i.blurb, x + 56, y + 34, 13.5f, Ink.SEPIA, 178f)
+        text(c, i.title, x + 56, y + 19, 18f, Ink.LINE); prose(c, s.inspect(i), x + 56, y + 34, 13.5f, Ink.SEPIA, 178f)
         val state = when {
             i.keeps > 0 -> { val d = it.fresh * i.keeps / s.hero.spoil; if (d < 1) "Rots within a day" else "Keeps ${d.toInt()} more day" + if (d.toInt() == 1) "" else "s" }
             i.durability > 0 && i.wear == Wear.LIGHT -> "${it.dur} seconds of light"
@@ -371,6 +376,10 @@ class Hud(private val scene: Scene, private val face: Typeface) {
             if (known) picture(c, r.makes, x + 32, y + 32, 48f, if (can) 255 else 165) else { picture(c, r.makes, x + 32, y + 32, 48f, 34); text(c, "?", x + 32, y + 46, 38f, Ink.LINE, Paint.Align.CENTER) }
             text(c, if (known) r.makes.title else "Unknown", x + 32, y + 71, 13f, Ink.LINE, Paint.Align.CENTER, 58f)
             if (can) { p.color = Ink.EMBER; c.drawCircle(x + 57, y + 8, 3.6f, p) }
+            else if (known && !s.near(r.at)) {
+                val badge = when (r.at) { Station.BENCH -> "B"; Station.KILN -> "K"; Station.POT -> "P"; else -> "" }
+                if (badge.isNotEmpty()) { p.color = 0xFF5A4A39.toInt(); c.drawCircle(x + 55, y + 10, 7f, p); text(c, badge, x + 55, y + 14, 10.5f, Ink.PAPER, Paint.Align.CENTER) }
+            }
             if (s.pinned == r.makes) text(c, "Pin", x + 6, y + 14, 12f, Ink.RUST)
             hit(x, y, x + 67, y + 80, "pick${r.makes.name}")
         }
@@ -385,10 +394,12 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         if (!s.knows(r)) {
             text(c, "?", x + 130, 150f, 90f, Ink.SEPIA, Paint.Align.CENTER)
             prose(c, "Somebody wrote this down once. Look for logbook pages in old satchels, wrecks and buried chests.", x + 130, 190f, 17f, Ink.LINE, 220f, Paint.Align.CENTER)
+            if (ui.recipeBack.isNotEmpty()) button(c, "Back", x + 130, 345f, 100f, "recipeback", Ink.PLUM, 38f)
             return
         }
         picture(c, r.makes, x + 32, 86f, 66f)
-        text(c, r.makes.title + if (r.count > 1) " x${r.count}" else "", x + 70, 74f, 22f, Ink.LINE, max = 186f)
+        text(c, r.makes.title + if (r.count > 1) " x${r.count}" else "", x + 70, 74f, 22f, Ink.LINE, max = if (ui.recipeBack.isNotEmpty()) 136f else 186f)
+        if (ui.recipeBack.isNotEmpty()) button(c, "< Back", x + 230, 68f, 52f, "recipeback", Ink.PLUM, 22f)
         prose(c, r.makes.blurb, x + 70, 91f, 15f, Ink.SEPIA, 186f)
         val here = s.near(r.at)
         text(c, if (r.at == Station.HAND) "Made by hand, anywhere" else if (here) "Made at the ${r.at.title.lowercase()}" else "Stand by a ${r.at.title.lowercase()} to make this", x + 2, 142f, 15f, if (here) Ink.LINE else 0xFF7A2415.toInt())
@@ -400,12 +411,45 @@ class Hud(private val scene: Scene, private val face: Typeface) {
             text(c, if (recipeFor(i) != null) "How?" else "Where?", x + 250, y + 20, 13f, Ink.SEPIA, Paint.Align.RIGHT)
             hit(x, y, 622f, y + 33, "need${i.name}")
         }
-        if (ui.hint.isNotEmpty()) prose(c, ui.hint, x + 4, 270f + if (r.needs.size > 3) 28 else 0, 14.5f, Ink.RUST, 246f)
+        val statsY = 158f + r.needs.size * 34f
+        var sx = x + 2f
+        val stats = itemStats(r.makes)
+        for (st in stats) {
+            txt.textSize = 12f
+            val cw = txt.measureText(st) + 14
+            if (sx + cw > 622f) break
+            sx = chip(c, st, sx, statsY, 0xFF5A4A39.toInt(), 12f)
+        }
+        val hintY = if (stats.isNotEmpty()) statsY + 28f else statsY + 4f
+        if (ui.hint.isNotEmpty()) prose(c, ui.hint, x + 4, hintY, 14f, Ink.RUST, 246f)
         val can = s.canCraft(r)
         val many = if (can && r.makes.stack > 1) r.needs.minOf { (i, n) -> s.stock(i) / n }.coerceAtMost(10) else 1
         button(c, if (r.at == Station.POT) "Cook" else "Make", x + if (many > 1) 48f else 82f, 345f, if (many > 1) 92f else 162f, "make", if (can) Ink.RUST else 0xFF6E6250.toInt(), 42f)
         if (many > 1) button(c, "Make $many", x + 132, 345f, 66f, "many$many", Ink.RUST, 42f)
         button(c, if (s.pinned == r.makes) "Unpin" else "Pin", x + 214, 345f, 74f, "pin", Ink.PLUM, 42f)
+    }
+
+    private fun itemStats(i: Item): List<String> = buildList {
+        if (i.food > 0) add("Belly +${i.food}")
+        if (i.heal != 0) add(if (i.heal > 0) "HP +${i.heal}" else "HP ${i.heal}")
+        if (i == Item.CAPTAINS_CAKE) add("All boons")
+        else if (i.boon != null) add("${i.boon.title} ${i.boon.seconds.toInt()}s")
+        if (i.keeps > 0f) add("${i.keeps.toInt()}d fresh") else if (i.food > 0) add("Keeps")
+        when (i) {
+            Item.TRIDENT -> { add("Dmg 34"); add("Long") }
+            Item.CLUB -> add("Dmg 28")
+            Item.HARPOON -> { add("Dmg 20"); add("Long") }
+            Item.BRASS_HATCHET -> { add("Dmg 16"); add("2x cut") }
+            Item.HATCHET -> add("Dmg 11")
+            Item.BRASS_PICK -> add("2x mine")
+            Item.OILSKIN -> add("-40% dmg, -50% soak")
+            Item.SHELL_ARMOUR -> add("-58% dmg")
+            Item.SHIELD -> add("Block / 7s")
+            Item.BOOTS -> add("-45% soak")
+            else -> Unit
+        }
+        if (i.durability > 0 && i.wear == Wear.LIGHT) add("${i.durability}s light")
+        else if (i.durability > 0) add("${i.durability} uses")
     }
 
     fun chest(c: Canvas, s: Sim, ui: Ui) = sheet(c, 640f, 330f, "close") {
