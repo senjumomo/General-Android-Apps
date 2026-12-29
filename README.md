@@ -24,7 +24,7 @@ The sea walked out and never came back. You are a small lamplighter in a copper 
 - **Survive:** gather driftwood, shells and eelgrass, craft tools, cook, and keep a driftfire burning. Light holds the tide back; outside it you soak, then drown. Every fifth night is a king tide.
 - **Win:** mend the Dead Lamp in three stages to bring the sea home.
 - **A new seabed each game:** five kinds of ground, five creatures, 22 items. The game saves itself; dying ends the save.
-- **Made in code:** all art is drawn at run time as linocut prints, and all sound and music is synthesised. No Compose and no runtime dependencies: `game/` is plain Kotlin rules, `ui/` draws them on a `View`.
+- **Made in code:** all art is drawn at run time with a scratchy, cross-hatched pen in muted sepia, and all sound and music is synthesised. No Compose and no runtime dependencies: `game/` is plain Kotlin rules, `ui/` draws them on a `View`.
 
 Screenshots are in `longebb/screenshots/` and are redrawn by the tests.
 
@@ -38,4 +38,4 @@ Screenshots are in `longebb/screenshots/` and are redrawn by the tests.
 ./gradlew :bestiary:recordRoborazziDebug   # re-render screenshots (Robolectric)
 ```
 
-Fonts: Fraunces, Manrope and Londrina Solid, SIL Open Font License.
+Fonts: Fraunces, Manrope and IM Fell DW Pica, SIL Open Font License.

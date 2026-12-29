@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">The Long Ebb</string>
-    <color name="ink">#FF1B2440</color>
-    <color name="coral">#FFE4603F</color>
+    <color name="ink">#FF17120F</color>
+    <color name="paper">#FF8C7B58</color>
     <style name="Theme.LongEbb" parent="android:Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@color/ink</item>
         <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="28">shortEdges</item>

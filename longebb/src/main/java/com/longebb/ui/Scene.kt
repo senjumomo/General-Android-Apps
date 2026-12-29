@@ -1,7 +1,10 @@
 package com.longebb.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -14,17 +17,17 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/** Prints the seabed, everything on it, and the ghost tide over the top. */
+/** Draws the seabed, everything on it, and the ghost tide over the top. */
 class Scene(private val scale: Float) {
     val blocks = Blocks(scale)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
-        shader = RadialGradient(0f, 0f, 1f, intArrayOf(Color.BLACK, Color.BLACK, 0), floatArrayOf(0f, .86f, 1f), Shader.TileMode.CLAMP)
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(Color.BLACK, Color.BLACK, 0), floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP)
     }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = RadialGradient(0f, 0f, 1f, intArrayOf(0x66F0B83A, 0x22F0B83A, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(0x70C9853A, 0x30A5642C, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
     }
     private val box = RectF()
 
@@ -49,68 +52,90 @@ class Scene(private val scale: Float) {
         for (q in queue) q.draw(c)
         if (tide > 0.01f) ghostTide(c, s, left, top, vw, vh, tide, t)
         c.restore()
-        if (s.hurtFlash > 0) c.drawColor(Color.argb((s.hurtFlash * 90).toInt(), 228, 96, 63))
+        page(c, vw, vh)
+        if (s.hurtFlash > 0) c.drawColor(Color.argb((s.hurtFlash * 100).toInt(), 96, 24, 16))
     }
 
     // ---- ground ----
 
+    /** Damp, uneven colour laid over all the ground so no patch of it is flat. */
+    private val damp = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        shader = BitmapShader(tile(256) { x, y ->
+            val n = wrapped(x / 32f, y / 32f, 8, 3) * .55f + wrapped(x / 10.667f, y / 10.667f, 24, 4) * .3f + World.hash(x, y, 5) * .15f
+            if (n > .5f) Color.argb(((n - .5f) * 300).toInt().coerceIn(0, 120), 20, 13, 8) else Color.argb(((.5f - n) * 120).toInt(), 226, 206, 160)
+        }, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply { setLocalMatrix(Matrix().apply { setScale(2.6f, 1.9f) }) }
+    }
+    /** Paper grain, fixed to the page rather than the world. */
+    private val grain = Paint().apply {
+        shader = BitmapShader(tile(128) { x, y -> val h = World.hash(x, y, 31); if (h > .5f) Color.argb(((h - .5f) * 52).toInt(), 0, 0, 0) else Color.argb(((.5f - h) * 30).toInt(), 255, 236, 190) },
+            Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+    }
+    private val corners = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(0, 0, 0x66100B07, 0xE60C0805.toInt()), floatArrayOf(0f, .5f, .78f, 1.08f / 1.1f), Shader.TileMode.CLAMP)
+    }
+
+    private inline fun tile(n: Int, at: (Int, Int) -> Int): Bitmap =
+        Bitmap.createBitmap(IntArray(n * n) { at(it % n, it / n) }, n, n, Bitmap.Config.ARGB_8888)
+
+    private fun wrapped(x: Float, y: Float, n: Int, s: Int): Float {
+        val xi = floor(x).toInt(); val yi = floor(y).toInt()
+        fun ease(t: Float) = t * t * (3 - 2 * t)
+        val u = ease(x - xi); val v = ease(y - yi)
+        fun h(a: Int, b: Int) = World.hash(a % n, b % n, s)
+        return (h(xi, yi) * (1 - u) + h(xi + 1, yi) * u) * (1 - v) + (h(xi, yi + 1) * (1 - u) + h(xi + 1, yi + 1) * u) * v
+    }
+
+    /** The page itself: grain over everything, and the dark leaning in from the edges. */
+    private fun page(c: Canvas, vw: Float, vh: Float) {
+        c.drawRect(0f, 0f, vw, vh, grain)
+        c.save(); c.translate(vw / 2, vh / 2); c.scale(vw * .66f, vh * .84f)
+        c.drawRect(-1f, -1f, 1f, 1f, corners); c.restore()
+    }
+
     private fun ground(c: Canvas, w: World, left: Float, top: Float, vw: Float, vh: Float) {
-        c.drawColor(TRENCH)
+        c.drawColor(GROUND[0])
         val x0 = World.cell(left) - 1; val x1 = World.cell(left + vw) + 1
         val y0 = World.cell(top / TILT) - 1; val y1 = World.cell((top + vh) / TILT) + 1
-        // Contour marks sinking into the dark.
-        line.color = 0xFF2F4568.toInt(); line.strokeWidth = 3f
-        for (cy in y0..y1) for (cx in x0..x1) if (w.biomeAt(cx, cy) == Biome.TRENCH) {
-            val x = cx * 100f + World.hash(cx, cy, 1) * 50; val y = (cy * 100f + 50) * TILT
-            c.drawLine(x, y, x + 44, y + 3, line); c.drawLine(x + 24, y + 26, x + 56, y + 28, line)
+        // The cut edge of the seabed, dropping away into nothing.
+        for (cy in y0..y1) for (cx in x0..x1) if (w.biomeAt(cx, cy) != Biome.TRENCH && !inner(w, cx, cy)) {
+            stamp(c, cx, cy, true, 0xFF4A3D2E.toInt(), 20f); stamp(c, cx, cy, false, 0xFF30271D.toInt(), 17f)
         }
-        // Each biome is a heap of overlapping rounds, cut once in ink and once in colour,
-        // so the borders come out scalloped like a hand-cut block.
-        patch(c, w, x0, y0, x1, y1, 0, 22f, Ink.LINE)
+        // Each kind of ground is a heap of torn clumps with scratchy rims.
         for (b in 1 until World.BIOMES.size) {
-            if (b > 1) patch(c, w, x0, y0, x1, y1, b, 5f, Ink.LINE)
-            patch(c, w, x0, y0, x1, y1, b, 0f, GROUND[b])
-        }
-        for (cy in y0..y1) for (cx in x0..x1) cuts(c, w.biomeAt(cx, cy), cx, cy)
-    }
-
-    private fun patch(c: Canvas, w: World, x0: Int, y0: Int, x1: Int, y1: Int, b: Int, grow: Float, color: Int) {
-        p.color = color
-        for (cy in y0..y1) for (cx in x0..x1) {
-            val here = w.biomeAt(cx, cy).ordinal
-            if (if (b == 0) here == 0 else here != b) continue
-            val rx = 72f + World.hash(cx, cy, 5) * 16 + grow; val ry = 72f + World.hash(cx, cy, 6) * 14 + grow
-            val x = cx * 100f + 50 + (World.hash(cx, cy, 7) - .5f) * 22
-            val y = (cy * 100f + 50 + (World.hash(cx, cy, 8) - .5f) * 22) * TILT
-            box.set(x - rx, y - ry * TILT, x + rx, y + ry * TILT + if (b == 0) 14f else 0f)
-            c.drawOval(box, p)
-        }
-    }
-
-    /** Gouge marks that give each kind of ground its grain. */
-    private fun cuts(c: Canvas, b: Biome, cx: Int, cy: Int) {
-        if (b == Biome.TRENCH) return
-        val h = World.hash(cx, cy, 11); val k = World.hash(cx, cy, 12)
-        val x = cx * 100f + h * 55; val y = (cy * 100f + 12 + k * 60) * TILT
-        line.color = CUT[b.ordinal]; line.strokeWidth = 2.6f
-        when (b) {
-            Biome.SAND -> for (i in 0..2) {
-                val yy = y + i * 9; box.set(x + i * 7, yy - 5, x + 34 + i * 7, yy + 5)
-                c.drawArc(box, 200f, 140f, false, line); box.offset(30f, 0f); c.drawArc(box, 200f, 120f, false, line)
+            for (cy in y0..y1) for (cx in x0..x1) if (w.biomeAt(cx, cy).ordinal == b && !inner(w, cx, cy)) stamp(c, cx, cy, true, 0xB81D1510.toInt(), 0f)
+            for (cy in y0..y1) for (cx in x0..x1) if (w.biomeAt(cx, cy).ordinal == b) {
+                if (inner(w, cx, cy)) { p.color = GROUND[b]; c.drawRect(cx * 100f, cy * 100f * TILT, cx * 100f + 101, (cy + 1) * 100f * TILT + 1, p) }
+                else stamp(c, cx, cy, false, GROUND[b], 0f)
             }
-            Biome.KELP -> for (i in 0..3) c.drawLine(x + i * 15, y + (i % 2) * 9, x + i * 15 + 5, y - 10 + (i % 2) * 9, line)
-            Biome.CORAL -> for (i in 0..2) { p.color = CUT[b.ordinal]; c.drawCircle(x + i * 21, y + (i * 17) % 22, 3f + i * 1.6f, p) }
-            Biome.WRECKS -> { c.drawLine(x, y, x + 46, y - 9, line); c.drawLine(x + 8, y + 9, x + 40, y + 3, line) }
-            Biome.SALT -> { c.drawLine(x, y, x + 24, y + 11, line); c.drawLine(x + 24, y + 11, x + 50, y + 2, line); c.drawLine(x + 24, y + 11, x + 20, y + 27, line) }
-            Biome.TRENCH -> Unit
         }
+        c.drawRect(left, top, left + vw, top + vh, damp)
+        for (cy in y0..y1) for (cx in x0..x1) {
+            c.save(); c.translate(cx * 100f + 50 + (World.hash(cx, cy, 11) - .5f) * 50, (cy * 100f + 50 + (World.hash(cx, cy, 12) - .5f) * 40) * TILT)
+            if (World.hash(cx, cy, 13) > .5f) c.scale(-1f, 1f)
+            put(c, blocks.litter(w.biomeAt(cx, cy), (World.hash(cx, cy, 14) * 4).toInt()), 0f, 0f); c.restore()
+        }
+    }
+
+    /** True when all eight neighbours match, so the cell can be a plain square. */
+    private fun inner(w: World, cx: Int, cy: Int): Boolean {
+        val b = w.biomeAt(cx, cy)
+        for (dy in -1..1) for (dx in -1..1) if (w.biomeAt(cx + dx, cy + dy) != b) return false
+        return true
+    }
+
+    private fun stamp(c: Canvas, cx: Int, cy: Int, fringe: Boolean, color: Int, drop: Float) {
+        p.color = color
+        val x = cx * 100f + 50 + (World.hash(cx, cy, 7) - .5f) * 12
+        val y = (cy * 100f + 50 + (World.hash(cx, cy, 8) - .5f) * 12) * TILT + drop
+        box.set(x - Blocks.CLUMP_W, y - Blocks.CLUMP_H, x + Blocks.CLUMP_W, y + Blocks.CLUMP_H)
+        c.drawBitmap(blocks.clump((World.hash(cx, cy, 9) * 5).toInt(), fringe), null, box, p)
+        p.alpha = 255
     }
 
     // ---- standing things ----
 
     private fun shadow(c: Canvas, x: Float, y: Float, r: Float) {
-        p.color = 0x4D1B2440
-        box.set(x - r, y * TILT - r * .3f, x + r * 1.25f, y * TILT + r * .34f); c.drawOval(box, p)
+        c.save(); c.translate(x + r * .15f, y * TILT); c.scale(r / 44, r / 44); put(c, blocks.scribble, 0f, 0f); c.restore()
     }
 
     fun put(c: Canvas, s: Sprite, x: Float, y: Float, alpha: Int = 255) {
@@ -124,7 +149,7 @@ class Scene(private val scale: Float) {
             val y = t.y * TILT
             when (t.kind) {
                 Kind.DROP -> { shadow(c, t.x, t.y, 15f); put(c, blocks.item(t.item!!), t.x, y - 20 + sin(clock * 3 + t.x) * 3) }
-                Kind.LIGHTHOUSE -> { shadow(c, t.x, t.y, 116f); put(c, blocks.lighthouse(s.stage), t.x, y) }
+                Kind.LIGHTHOUSE -> { shadow(c, t.x, t.y + 14, 122f); put(c, blocks.lighthouse(s.stage), t.x, y) }
                 else -> {
                     if (t.kind.radius > 0) shadow(c, t.x, t.y, t.kind.radius * 1.35f)
                     c.save(); c.translate(t.x, y)
@@ -161,33 +186,33 @@ class Scene(private val scale: Float) {
         c.restore()
         if (m.hp < m.beast.hp) {
             val y = m.y * TILT + 14; val w = 26f
-            line.strokeWidth = 8f; line.color = Ink.LINE; c.drawLine(m.x - w, y, m.x + w, y, line)
-            line.strokeWidth = 4f; line.color = Ink.CORAL; c.drawLine(m.x - w, y, m.x - w + 2 * w * (m.hp / m.beast.hp).coerceIn(0f, 1f), y, line)
+            line.strokeWidth = 5f; line.color = Ink.LINE; c.drawLine(m.x - w, y, m.x + w, y, line)
+            line.strokeWidth = 2.4f; line.color = Ink.EMBER; c.drawLine(m.x - w, y, m.x - w + 2 * w * (m.hp / m.beast.hp).coerceIn(0f, 1f), y, line)
         }
     }
 
     fun lamplighter(c: Canvas, s: Sim, t: Float) {
         shadow(c, s.x, s.y, 24f)
-        c.save(); c.translate(s.x, s.y * TILT); c.scale(if (s.faceLeft) -1f else 1f, 1f)
+        c.save(); c.translate(s.x, s.y * TILT); c.scale(if (s.faceLeft) -.9f else .9f, .9f)
         val step = if (s.walking) sin(s.stride * .075f) else 0f
         val bob = if (s.walking) abs(step) * 4 else sin(t * 2) * 1.2f
-        for (side in intArrayOf(-1, 1)) { c.save(); c.translate(side * 8f, -23f); c.rotate(step * side * 28); put(c, blocks.leg, 0f, 0f); c.restore() }
+        for (side in intArrayOf(-1, 1)) { c.save(); c.translate(side * 6f, -34f); c.rotate(step * side * 26); put(c, blocks.leg, 0f, 0f); c.restore() }
         c.translate(0f, -bob)
-        c.save(); c.translate(-15f, -53f); c.rotate(14 + step * 26); put(c, blocks.arm, 0f, 0f); c.restore()
-        put(c, blocks.coat, 0f, -21f)
-        if (s.wearing) put(c, blocks.oilskin, 0f, -21f)
-        c.save(); c.translate(0f, -56f); c.rotate(step * 3); put(c, blocks.helmet, 0f, 0f)
-        // Two eyes in the porthole. They blink.
+        c.save(); c.translate(-11f, -65f); c.rotate(16 + step * 26); put(c, blocks.arm, 0f, 0f); c.restore()
+        put(c, blocks.coat, 0f, -32f)
+        if (s.wearing) put(c, blocks.oilskin, 0f, -32f)
+        c.save(); c.translate(0f, -66f); c.rotate(-3 + step * 4); put(c, blocks.helmet, 0f, 0f)
+        // Two mismatched eyes in the porthole. They blink.
         if (t % 3.7f > .13f) {
-            p.color = Ink.PAPER
-            for (ex in floatArrayOf(3f, 13f)) { box.set(ex - 2.6f, -30f, ex + 2.6f, -21f); c.drawOval(box, p) }
+            p.color = Ink.BONE; c.drawCircle(1.5f, -29f, 4.2f, p); c.drawCircle(13f, -28.4f, 3.5f, p)
+            p.color = Ink.LINE; c.drawCircle(2.6f, -28.6f, 1.3f, p); c.drawCircle(13.8f, -28f, 1.2f, p)
         }
         c.restore()
         val sw = s.swing
-        c.translate(16f, -52f); c.rotate(-12 - step * 26 - sin(sw * 3.14f) * 105)
+        c.translate(11f, -65f); c.rotate(-14 - step * 26 - sin(sw * 3.14f) * 105)
         put(c, blocks.arm, 0f, 0f)
         val held = if (sw > 0 && s.swingItem != null) s.swingItem else if (s.lanternLit) Item.LANTERN else null
-        held?.let { c.translate(1f, 20f); c.rotate(if (it == Item.LANTERN) 12 + step * 20 else 42f); put(c, blocks.item(it), if (it == Item.LANTERN) 0f else 9f, if (it == Item.LANTERN) 20f else -12f) }
+        held?.let { c.translate(1f, 27f); c.rotate(if (it == Item.LANTERN) 12 + step * 20 else 42f); put(c, blocks.item(it), if (it == Item.LANTERN) 0f else 9f, if (it == Item.LANTERN) 20f else -12f) }
         c.restore()
     }
 
@@ -196,13 +221,13 @@ class Scene(private val scale: Float) {
     private fun ghostTide(c: Canvas, s: Sim, left: Float, top: Float, vw: Float, vh: Float, tide: Float, t: Float) {
         for (l in s.lights) round(c, l, glow, 1f, tide)
         c.saveLayer(left, top, left + vw, top + vh, null)
-        c.drawColor(if (s.won) Color.argb((tide * 95).toInt(), 31, 122, 122) else if (s.kingTide) Color.argb((tide * 240).toInt(), 44, 26, 62) else Color.argb((tide * 232).toInt(), 12, 40, 62))
-        // Rows of printed waves, sliding against each other.
-        line.strokeWidth = 3f
+        c.drawColor(if (s.won) Color.argb((tide * 95).toInt(), 34, 52, 48) else if (s.kingTide) Color.argb((tide * 247).toInt(), 22, 9, 10) else Color.argb((tide * 240).toInt(), 9, 14, 14))
+        // Rows of scratched waves, sliding against each other.
+        line.strokeWidth = 1.5f
         var row = floor(top / 46).toInt()
         while (row * 46 < top + vh + 20) {
             val drift = t * (if (row % 2 == 0) 14 else -10) + row * 37
-            line.color = Color.argb((tide * 95).toInt(), 124, 192, 174)
+            line.color = Color.argb((tide * 62).toInt(), 163, 178, 162)
             var i = floor((left - drift) / 118).toInt()
             while (i * 118 + drift < left + vw + 60) {
                 val x = i * 118 + drift; val y = row * 46 + sin(t + x * .02f) * 5
@@ -216,15 +241,18 @@ class Scene(private val scale: Float) {
         }
         shoal(c, left, top, vw, vh, tide, t)
         for (l in s.lights) round(c, l, hole, 1f, 1f)
+        if (s.lanternLit) { // the lantern lights whoever holds it, not just the ground
+            c.save(); c.translate(s.x, s.y * TILT - 58); c.scale(105f, 105f); hole.alpha = 255; c.drawCircle(0f, 0f, 1f, hole); c.restore()
+        }
         c.restore()
         // Foam where the water meets the light.
-        line.strokeWidth = 4f
-        for (l in s.lights) for (k in 0 until 36) {
-            val a = k * World.TAU / 36
-            val r = l.r * (.95f + .018f * sin(t * 2.4f + k * 1.9f))
+        for (l in s.lights) for (k in 0 until 54) {
+            val a = k * World.TAU / 54
+            val r = l.r * (.93f + (k % 3) * .022f + .012f * sin(t * 2.4f + k * 1.9f))
+            line.strokeWidth = 1f + (k * 7 % 5) * .32f
             box.set(l.x - r, (l.y - r) * TILT, l.x + r, (l.y + r) * TILT)
-            line.color = Color.argb((tide * (if (k % 3 == 0) 110 else 225)).toInt(), 191, 243, 228)
-            c.drawArc(box, Math.toDegrees(a.toDouble()).toFloat(), 5.5f + 2.5f * sin(t * 1.7f + k), false, line)
+            line.color = Color.argb((tide * (60 + k * 5 % 4 * 32)).toInt(), 176, 190, 172)
+            c.drawArc(box, Math.toDegrees(a.toDouble()).toFloat(), 8f + 4f * sin(t * 1.7f + k), false, line)
         }
         // Out in the dark you only ever see the lure.
         for (m in s.world.mobs) if (m.beast == Beast.ANGLER) lure(c, m, t, tide)
@@ -240,35 +268,32 @@ class Scene(private val scale: Float) {
         val y = m.y * TILT - 14 + sin(t * 2.2f + m.homeX) * 7
         val lx = m.x + d * 62; val ly = y - 88 + sin(t * 3) * 4
         val a = (tide * 255).toInt()
-        line.color = Color.argb(a, 124, 192, 174); line.strokeWidth = 3f
-        c.drawLine(m.x + d * 14, y - 82, m.x + d * 34, y - 108, line); c.drawLine(m.x + d * 34, y - 108, lx, ly, line)
+        line.color = Color.argb(a * 3 / 4, 150, 160, 140); line.strokeWidth = 1.7f
+        c.drawLine(m.x + d * 16, y - 94, m.x + d * 30, y - 122, line); c.drawLine(m.x + d * 30, y - 122, m.x + d * 52, y - 118, line); c.drawLine(m.x + d * 52, y - 118, lx, ly, line)
         c.save(); c.translate(lx, ly); c.scale(46f, 46f); glow.alpha = a; c.drawCircle(0f, 0f, 1f, glow); c.restore()
-        p.color = Color.argb(a, 240, 184, 58); c.drawCircle(lx, ly, 9f, p)
-        p.color = Color.argb(a, 244, 234, 210); c.drawCircle(lx, ly, 4f, p)
-        c.drawCircle(m.x + d * 26, y - 56, 6.5f, p)
-        p.color = Color.argb(a, 27, 36, 64); c.drawCircle(m.x + d * 28, y - 56, 2.6f, p)
+        p.color = Color.argb(a, 201, 140, 62); c.drawCircle(lx, ly, 7f, p)
+        p.color = Color.argb(a, 236, 216, 164); c.drawCircle(lx, ly, 3.4f, p)
+        p.color = Color.argb(a, 214, 203, 174); c.drawCircle(m.x + d * 22, y - 66, 7f, p)
+        p.color = Color.argb(a, 23, 18, 15); c.drawCircle(m.x + d * 24, y - 65, 1.8f, p)
     }
 
     /** Ghosts of the fish that used to live here. */
     private fun shoal(c: Canvas, left: Float, top: Float, vw: Float, vh: Float, tide: Float, t: Float) {
-        p.color = Color.argb((tide * 80).toInt(), 191, 243, 228)
         for (i in 0 until 14) {
             val span = vw + 300; val dir = if (i % 2 == 0) 1 else -1
             val world = World.hash(i, 0, 21) * span + t * dir * (22 + i * 2)
             val x = left - 150 + (((world - left) % span) + span) % span
             val base = World.hash(i, 1, 21) * vh
             val y = top + (((base - top) % vh) + vh) % vh + sin(t + i) * 10
-            val r = 9f + i % 4 * 5
-            box.set(x - r * 1.7f, y - r * .6f, x + r * 1.7f, y + r * .6f); c.drawOval(box, p)
-            box.set(x - dir * r * 2.1f - r * .6f, y - r * .7f, x - dir * r * 2.1f + r * .6f, y + r * .7f); c.drawOval(box, p)
+            val k = .5f + i % 4 * .22f
+            c.save(); c.translate(x, y); c.rotate(sin(t * 1.3f + i) * 5); c.scale(dir * k, k)
+            put(c, blocks.bones, 0f, 0f, (tide * 120).toInt()); c.restore()
         }
     }
 
     companion object {
         /** How far the ground leans away from the viewer. */
         const val TILT = 0.74f
-        private val TRENCH = 0xFF14203A.toInt()
-        private val GROUND = intArrayOf(TRENCH, 0xFFECD6A6.toInt(), 0xFF9CC3A4.toInt(), 0xFFF0AE93.toInt(), 0xFFCDB48F.toInt(), 0xFFE3E8E0.toInt())
-        private val CUT = intArrayOf(0, 0xFFD0AF74.toInt(), 0xFF6FA085.toInt(), 0xFFDC8468.toInt(), 0xFFA98A62.toInt(), 0xFFB3C1BE.toInt())
+        private val GROUND = intArrayOf(0xFF14100D.toInt(), 0xFF928364.toInt(), 0xFF65644F.toInt(), 0xFF7E6B5D.toInt(), 0xFF6C5E4C.toInt(), 0xFF979282.toInt())
     }
 }

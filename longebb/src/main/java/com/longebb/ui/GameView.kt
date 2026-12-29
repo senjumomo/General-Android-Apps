@@ -9,6 +9,7 @@ import android.view.View
 import com.longebb.audio.Sound
 import com.longebb.game.*
 import java.io.File
+import kotlin.concurrent.thread
 import kotlin.math.hypot
 
 enum class Mode { TITLE, PLAY, CRAFT, PAUSE, HELP, CONFIRM, OVER, WON }
@@ -22,6 +23,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
     private val typeface = face
     private var unit = 1f
     private var last = 0L
+    private var warming = false
     var clock = 0f
     var mode = Mode.TITLE
     private var backTo = Mode.TITLE
@@ -57,6 +59,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
     }
 
     override fun onDraw(c: Canvas) {
+        if (!warming) { warming = true; val b = scene.blocks; thread(name = "sketching", priority = Thread.MIN_PRIORITY) { b.warm() } }
         val now = System.nanoTime()
         val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, 0.05f)
         last = now

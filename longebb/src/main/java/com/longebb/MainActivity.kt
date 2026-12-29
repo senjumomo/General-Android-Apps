@@ -15,7 +15,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        game = GameView(this, resources.getFont(R.font.londrina_solid), sound)
+        game = GameView(this, resources.getFont(R.font.im_fell_pica), sound)
         setContentView(game)
         if (Build.VERSION.SDK_INT >= 28) game.setOnApplyWindowInsetsListener { _, insets ->
             game.cutout = insets.displayCutout?.let { maxOf(it.safeInsetLeft, it.safeInsetRight).toFloat() } ?: 0f

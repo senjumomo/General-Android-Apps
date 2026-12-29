@@ -25,7 +25,7 @@ class ScreenshotTest {
     private val wide = 1600
     private val high = 720
 
-    private fun view() = GameView(ctx, ctx.resources.getFont(R.font.londrina_solid), null).apply {
+    private fun view() = GameView(ctx, ctx.resources.getFont(R.font.im_fell_pica), null).apply {
         measure(View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(high, View.MeasureSpec.EXACTLY))
         layout(0, 0, wide, high)
         clock = 2f
@@ -91,6 +91,19 @@ class ScreenshotTest {
     @Test fun crafting() { play("09_craft", Sim(5).apply { kit(); time = 60f }, Mode.CRAFT) }
 
     @Test fun lampMended() { play("10_lamp", Sim(5).apply { stage = 3; won = true; time = Sim.DAY * .8f; y += 90 }) }
+
+    @Test fun everyDrawingCanBeDrawn() {
+        val t = System.nanoTime()
+        com.longebb.ui.Blocks(1.8f).warm()
+        println("warm-up ${(System.nanoTime() - t) / 1_000_000} ms")
+    }
+
+    @Test fun kingTide() {
+        play("11_king_tide", at(Biome.SALT).apply {
+            time = Sim.DAY * 4.8f; lanternLit = true; give(Item.LANTERN, 1); health = 41f; belly = 33f; dry = 70f
+            world.mobs += Mob(Beast.ANGLER, x + 215, y + 20).also { it.faceLeft = true }
+        })
+    }
 
     @Test fun menus() {
         val v = view().also { it.sim = Sim(5).apply { time = 60f } }
