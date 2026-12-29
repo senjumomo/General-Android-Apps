@@ -99,6 +99,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
         sound?.wind = if (sceneIsTitle()) 0f else sim.gust
         sound?.cave = !sceneIsTitle() && sim.world.cave
         sound?.danger = !sceneIsTitle() && (sim.drowning || sim.world.mobs.any { it.beast.boss && kotlin.math.hypot(it.x - sim.x, it.y - sim.y) < 580f })
+        sound?.dread = if (sceneIsTitle()) 0f else sim.dread
     }
 
     private fun play(dt: Float) {
@@ -279,6 +280,8 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
                 sim.useSlot(i)
             }
             id == "takedown" -> sim.takeDown()
+            id == "dodge" -> sim.dodge()
+            id == "stoke" -> sim.stokeNearby()
             id == "unplace" -> ui.placing = null
             id.startsWith("use") -> { ui.selected = -1; use(num(id)) }
             id.startsWith("one") -> sim.dropSlot(num(id), all = false)

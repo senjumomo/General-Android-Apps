@@ -35,6 +35,11 @@ internal class Beasts(private val s: Sim) {
 
     fun wound(m: Mob, amount: Float) {
         m.hp -= amount; m.hurt = 1f; m.angry = 12f; m.awake = true
+        if (m.beast == Beast.BOATBACK) {
+            for (o in world.mobs) if (o !== m && o.beast == Beast.BOATBACK && hypot(o.x - m.x, o.y - m.y) < 420f) {
+                o.angry = 12f; o.awake = true
+            }
+        }
         s.burst(if (m.beast == Beast.JELLY) FxKind.SPLASH else FxKind.INK, m.x, m.y, 5, 110f, 24f, 3.8f)
         s.pop("-${kotlin.math.round(amount).toInt()}", m.x, m.y, 0xFFD9A44E.toInt())
         if (m.hp <= 0 && world.mobs.remove(m)) {

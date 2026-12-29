@@ -480,4 +480,63 @@ class RulesTest {
         val pim = bare(Hero.PIM)
         assertNotEquals(olla.inspect(Item.POT), pim.inspect(Item.POT))
     }
+
+    // ---- wave 2 ----
+
+    @Test fun nerveDrainsInDarkRecoversByFireAndPersists() {
+        val s = bare(at = Sim.DAY * .8f)
+        s.run(6f) { s.world.mobs.clear() }
+        assertTrue("nerve drained in dark: ${s.nerve}", s.nerve < 90f)
+        val low = s.nerve
+        s.put(Kind.HEARTH, 40f).fuel = 200f
+        s.run(6f) { s.world.mobs.clear() }
+        assertTrue("nerve recovered by hearth: ${s.nerve}", s.nerve > low)
+        val out = ByteArrayOutputStream().also { Save.write(s, it) }.toByteArray()
+        val loaded = Save.read(ByteArrayInputStream(out))!!
+        assertEquals(s.nerve, loaded.nerve, .01f)
+    }
+
+    @Test fun wraithSpawnsAtLowNerveAndDissolvesWhenSafe() {
+        val s = bare()
+        s.nerve = 15f
+        s.run(14f)
+        assertTrue("wraith manifested", s.wraiths.isNotEmpty())
+        s.nerve = 70f
+        s.run(.5f)
+        assertTrue("wraith dissolved when nerve recovered", s.wraiths.isEmpty())
+    }
+
+    @Test fun dodgeGrantsInvulnerabilityAndCooldown() {
+        val s = bare()
+        val startX = s.x
+        s.faceX = 1f; s.faceY = 0f
+        assertTrue(s.dodge())
+        assertFalse("on cooldown", s.dodge())
+        val hp = s.health
+        s.hurt(20f)
+        assertEquals("iFrames negated hit", hp, s.health, .01f)
+        s.run(.25f)
+        assertTrue("dashed forward", s.x > startX + 60f)
+    }
+
+    @Test fun boatbacksDefendTheirHerd() {
+        val s = bare()
+        val a = s.beast(Beast.BOATBACK, 120f, 0f)
+        val b = s.beast(Beast.BOATBACK, 260f, 0f)
+        s.striking = true
+        s.run(.2f)
+        assertTrue("b should rally to defend a", b.angry > 0f && a.hp < a.beast.hp)
+    }
+
+    @Test fun stokeNearbyWorksWhileCarryingRawFood() {
+        val s = bare()
+        val fire = s.put(Kind.FIRE, 40f).apply { fuel = 80f }
+        s.give(Item.MEAT, 2); s.give(Item.TIMBER, 2)
+        s.step(1 / 30f)
+        assertEquals("Cook", s.target?.label)
+        assertNotNull(s.stokeable)
+        s.stokeNearby()
+        assertEquals(120f, fire.fuel, 1f)
+        assertEquals(1, s.count(Item.TIMBER))
+    }
 }

@@ -24,6 +24,9 @@ class Fx(val kind: FxKind, var x: Float, var y: Float, var z: Float, var vx: Flo
 /** A floating ink number or short callout above an event. */
 class Pop(val text: String, var x: Float, var y: Float, val color: Int, var age: Float = 0f, val maxAge: Float = 1.05f)
 
+/** A shadow that manifests when your nerve breaks. */
+class Wraith(var x: Float, var y: Float, var hp: Float = 36f, var hurt: Float = 0f, var windup: Float = 0f, var cooldown: Float = 0f, var faceLeft: Boolean = false)
+
 class Light(val x: Float, val y: Float, val r: Float, val warm: Boolean = false)
 
 /** Something just picked up, for the running list at the side of the screen. */
@@ -36,6 +39,7 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     var world = surface
         internal set
     val rng = Random(seed xor 0x5EA)
+    private val fxRng = Random(seed xor 0xF1F1)
     private val beasts = Beasts(this)
     var log = Journal()
 
@@ -49,6 +53,7 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     var health = hero.maxHealth
     var belly = 100f
     var dry = 100f
+    var nerve = 100f
     var time = 0f
     var stage = 0
     var won = false
@@ -91,8 +96,18 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     private var shieldRest = 0f
     private var lampTick = 0f
     private var miteTick = 30f
+    private var wraithTick = 12f
     private var autoLit = false
     private var hushed = false
+    var dashTime = 0f
+        private set
+    private var dashX = 0f
+    private var dashY = 0f
+    var dodgeCool = 0f
+        private set
+    private var iFrames = 0f
+    private var steerDir = 0
+    private var steerLeft = 0f
 
     /** Set when an action wants a panel opened: a bench, kiln, pot or chest. */
     var opened: Thing? = null
@@ -109,6 +124,8 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     val gains = ArrayList<Gain>()
     val fx = ArrayList<Fx>()
     val pops = ArrayList<Pop>()
+    val wraiths = ArrayList<Wraith>()
+    val dread get() = ((45f - nerve) / 45f).coerceIn(0f, 1f)
     var shake = 0f
     internal var hitstop = 0f
     private var stepDist = 0f
@@ -223,17 +240,17 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     internal fun burst(kind: FxKind, bx: Float, by: Float, n: Int, speed: Float = 85f, z: Float = 26f, size: Float = 4f) {
         repeat(n) {
             if (fx.size >= 140) fx.removeAt(0)
-            val a = rng.nextFloat() * World.TAU
-            val sp = speed * (.45f + rng.nextFloat() * .85f)
-            val life = .28f + rng.nextFloat() * .34f
-            fx += Fx(kind, bx + (rng.nextFloat() - .5f) * 14f, by + (rng.nextFloat() - .5f) * 10f, z + rng.nextFloat() * 14f,
-                cos(a) * sp, sin(a) * sp * .75f, 45f + rng.nextFloat() * 75f, life, life, size * (.7f + rng.nextFloat() * .6f))
+            val a = fxRng.nextFloat() * World.TAU
+            val sp = speed * (.45f + fxRng.nextFloat() * .85f)
+            val life = .28f + fxRng.nextFloat() * .34f
+            fx += Fx(kind, bx + (fxRng.nextFloat() - .5f) * 14f, by + (fxRng.nextFloat() - .5f) * 10f, z + fxRng.nextFloat() * 14f,
+                cos(a) * sp, sin(a) * sp * .75f, 45f + fxRng.nextFloat() * 75f, life, life, size * (.7f + fxRng.nextFloat() * .6f))
         }
     }
 
     internal fun pop(text: String, px: Float, py: Float, color: Int) {
         if (pops.size >= 16) pops.removeAt(0)
-        pops += Pop(text, px + (rng.nextFloat() - .5f) * 18f, py - 42f, color)
+        pops += Pop(text, px + (fxRng.nextFloat() - .5f) * 18f, py - 42f, color)
     }
 
     internal fun jolt(amount: Float, pause: Float = 0f) {
@@ -372,11 +389,51 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         val healed = s.item.heal * f
         belly = min(100f, belly + s.item.food * f)
         health = (health + healed).coerceIn(1f, hero.maxHealth)
+        val nerveDelta = when {
+            s.item == Item.ROT -> -12f
+            s.item.raw -> -4f
+            s.item == Item.CAPTAINS_CAKE -> 50f
+            s.item.boon != null || s.item.keeps > 4f -> 15f * f
+            s.item == Item.ROAST || s.item == Item.GRILLED || s.item == Item.TOASTED -> 5f
+            else -> 0f
+        }
+        if (nerveDelta != 0f) nerve = (nerve + nerveDelta).coerceIn(0f, 100f)
         if (healed >= 1f) pop("+${healed.toInt()} HP", x, y, 0xFF9FB88A.toInt())
         else if (healed <= -1f) pop("${healed.toInt()} HP", x, y, 0xFFE07A5F.toInt())
         s.item.boon?.let { b -> boons[b] = b.seconds; say("${b.title} for ${b.seconds.toInt()} seconds") }
         if (s.item == Item.CAPTAINS_CAKE) for (b in Boon.entries) boons[b] = b.seconds
         spend(s); cues += Cue.EAT
+    }
+
+    /** Short cooldown sidestep with brief invulnerability frames. */
+    fun dodge(): Boolean {
+        if (dead || dodgeCool > 0f || dashTime > 0f) return false
+        val len = hypot(moveX, moveY)
+        if (len > .15f) { dashX = moveX / len; dashY = moveY / len }
+        else { dashX = faceX; dashY = faceY }
+        faceX = dashX; faceY = dashY
+        if (abs(dashX) > .1f) faceLeft = dashX < 0
+        dashTime = .17f; iFrames = .28f; dodgeCool = 2.1f
+        dropErrand(); cues += Cue.SPLASH
+        burst(FxKind.DUST, x, y, 6, 85f, 6f, 4f)
+        return true
+    }
+
+    /** A nearby burning fire that can take driftwood while the main button is busy cooking. */
+    val stokeable: Thing? get() {
+        if (!has(Item.TIMBER) || target?.label != "Cook") return null
+        return world.built.firstOrNull {
+            (it.kind == Kind.FIRE || it.kind == Kind.HEARTH) && it.fuel > 0f &&
+                it.fuel < (if (it.kind == Kind.HEARTH) 480f else 150f) - 10f &&
+                hypot(it.x - x, it.y - y) < it.kind.radius + 54f
+        }
+    }
+
+    fun stokeNearby() {
+        val f = stokeable ?: return
+        val full = if (f.kind == Kind.HEARTH) 480f else 150f
+        take(Item.TIMBER, 1); f.fuel = min(full, f.fuel + 40f); f.shake = .6f
+        cues += Cue.FIRE; burst(FxKind.SPARK, f.x, f.y, 5, 80f, 22f, 3.2f)
     }
 
     /** Tapping the belly gauge: eat whatever is plainest and will spoil soonest. */
@@ -607,6 +664,30 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
                 loot(if (m.beast == Beast.JELLY) Item.JELLY else Item.MEAT, if (m.beast == Beast.JELLY) 2 else 1, m.x, m.y)
             }, 0f)
             else offer(hit, 40f)
+        }
+        for (w in wraiths) {
+            val d = hypot(w.x - x, w.y - y)
+            if (d > 340f) continue
+            val wp = best(Item.TRIDENT, Item.CLUB, Item.HARPOON, Item.BRASS_HATCHET, Item.HATCHET)
+            val long = wp?.item == Item.TRIDENT || wp?.item == Item.HARPOON
+            val hit = Target("Strike", "Tide wraith", w.x, w.y, 24f + if (long) 78f else 52f, true) {
+                swingItem = wp?.item
+                val dmg = (when (wp?.item) { Item.TRIDENT -> 34f; Item.CLUB -> 28f; Item.HARPOON -> 20f; Item.BRASS_HATCHET -> 16f; Item.HATCHET -> 11f; else -> 6f }) * hero.hit * if (Boon.STRONG in boons) 1.5f else 1f
+                wp?.let { wear(it) }
+                cues += Cue.HIT
+                w.hp -= dmg; w.hurt = 1f
+                burst(FxKind.INK, w.x, w.y, 7, 120f, 30f, 4.2f)
+                pop("-${round(dmg).toInt()}", w.x, w.y, 0xFFB8A2D4.toInt())
+                jolt(3f, .024f)
+                if (w.hp <= 0f && wraiths.remove(w)) {
+                    nerve = min(100f, nerve + 18f)
+                    pop("+18 Nerve", x, y, 0xFFB8A2D4.toInt())
+                    spill(if (rng.nextFloat() < .25f) Item.PEARL else Item.JELLY, 1, w.x, w.y)
+                    burst(FxKind.INK, w.x, w.y, 14, 140f, 28f, 4.8f)
+                }
+            }
+            if (d < gap) { gap = d; enemy = hit }
+            offer(hit, -70f)
         }
         val holding = acting && ranThisHold
         world.near(x, y, 300f) { t ->
@@ -929,6 +1010,8 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         belly = (belly - 22f * hero.hunger).coerceAtLeast(1f)
         health = min(hero.maxHealth, health + rest)
         dry = 100f
+        nerve = min(100f, nerve + 35f)
+        wraiths.clear()
         if (--t.hp <= 0) world.remove(t)
         morning()
     }
@@ -938,19 +1021,27 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         log.bestDay = max(log.bestDay, day)
         log.seasons += season
         val turned = seasonOn(day - 1) != season
+        val afterKing = day > 1 && (day - 1) % 5 == 0
         if (turned) announce(season.title, season.blurb)
+        else if (afterKing) announce("The king tide retreated", "It left strange salvage behind")
         else announce("Day $day", when { kingTide -> "King tide tonight. Be ready"; day % 5 == 4 -> "King tide tomorrow night"; else -> "The tide left you things" })
         cues += Cue.TIDE_OUT
         surface.mobs.removeAll { it.beast == Beast.ANGLER || it.beast == Beast.HOLLOW || it.beast == Beast.MITE && season != Season.BLOOM }
         fun washUp(k: Kind, px: Float, py: Float) { if (surface.things.size < 3800) surface.plant(k, px, py, rng) }
-        repeat(50) {
+        repeat(if (afterKing) 70 else 50) {
             val k = when (rng.nextInt(12)) { in 0..4 -> Kind.DRIFTWOOD; in 5..7 -> Kind.SHELLS; in 8..9 -> Kind.SCRAP_HEAP; else -> Kind.BONES }
             washUp(k, rng.nextFloat() * World.SIZE * World.CELL, rng.nextFloat() * World.SIZE * World.CELL)
         }
         if (!world.cave) {
             repeat(4) { washUp(Kind.DRIFTWOOD, x + rng.nextInt(-400, 400), y + rng.nextInt(-400, 400)) }
             val ax = x + rng.nextInt(-700, 700); val ay = y + rng.nextInt(-700, 700)
-            if (rng.nextFloat() < .22f && surface.free(ax, ay, 20f)) spill(Item.AMBERGRIS, 1, ax, ay)
+            if (rng.nextFloat() < (if (afterKing) .6f else .22f) && surface.free(ax, ay, 20f)) spill(Item.AMBERGRIS, 1, ax, ay)
+            if (afterKing) {
+                repeat(2) {
+                    val bx = x + rng.nextInt(-500, 500); val by = y + rng.nextInt(-500, 500)
+                    spill(if (it == 0) Item.PEARL else Item.BRASS, 1, bx, by)
+                }
+            }
         }
         if (surface.mobs.size < 60) surface.spawnMobs(rng, 30, if (world.cave) mouthX else x, if (world.cave) mouthY else y)
         if (day >= 10 && (day - 10) % 20 == 0) wakeToller()
@@ -988,6 +1079,7 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         world = to
         if (to.leftAt > 0) age(time - to.leftAt, true)
         x = px; y = py
+        wraiths.clear()
         dropErrand(); target = null; foe = null
         cues += Cue.SPLASH
     }
@@ -995,10 +1087,20 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     // ---- the body ----
 
     private fun movePlayer(dt: Float) {
+        dodgeCool = (dodgeCool - dt).coerceAtLeast(0f)
+        iFrames = (iFrames - dt).coerceAtLeast(0f)
+        if (dashTime > 0f) {
+            dashTime = (dashTime - dt).coerceAtLeast(0f)
+            walking = true
+            val v = SPEED * 3.1f * dt
+            slide(dashX * v, dashY * v)
+            if (fxRng.nextFloat() < .65f) burst(FxKind.DUST, x, y, 1, 28f, 4f, 3.6f)
+            return
+        }
         var mx = moveX; var my = moveY
         val push = hypot(mx, my)
         if (push > 1f) { mx /= push; my /= push }
-        if (push >= .12f) dropErrand()
+        if (push >= .12f) { dropErrand(); steerLeft = 0f; steerDir = 0 }
         else {
             mx = 0f; my = 0f
             fun toward(tx: Float, ty: Float, reach: Float) { val d = hypot(tx - x, ty - y); if (d > reach) { mx = (tx - x) / d; my = (ty - y) / d } }
@@ -1022,7 +1124,19 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
             stepDist = 0f
             burst(if (tide > .4f && !world.cave) FxKind.SPLASH else FxKind.DUST, x, y, 2, 26f, 2f, 3.2f)
         }
-        slide(mx * v, my * v)
+        if (steerLeft > 0f && push < .12f) {
+            steerLeft -= dt
+            val sx = -my * steerDir; val sy = mx * steerDir
+            if (open(x + mx * v, y + my * v)) { steerLeft = 0f; x += mx * v; y += my * v }
+            else slide(sx * v, sy * v)
+        } else {
+            val ox = x; val oy = y
+            slide(mx * v, my * v)
+            if (push < .12f && hypot(x - ox, y - oy) < v * .25f) {
+                steerDir = if (open(x - my * 18f, y + mx * 18f)) 1 else -1
+                steerLeft = .45f
+            }
+        }
     }
 
     private fun runErrand(dt: Float, toward: (Float, Float, Float) -> Unit) {
@@ -1120,6 +1234,21 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         chilled = season == Season.COLD && !world.cave && lights.none { it.warm && hypot(it.x - x, it.y - y) < it.r }
         dry += dt * when { drowning -> -5.5f * tide * guard; chilled -> -1.1f * guard; lit -> 12f; else -> 4f }
         dry = dry.coerceIn(0f, 100f)
+
+        // Nerve: drains in caves, fog, darkness, and near bosses; recovers by warm fire and the Dead Lamp.
+        var nerveRate = 0f
+        val warmHere = lights.any { it.warm && hypot(it.x - x, it.y - y) < it.r }
+        if (warmHere) nerveRate += 1.9f
+        if (!world.cave && stage > 0 && hypot(World.MID - x, World.MID - 60f - y) < LAMP_REACH[stage]) nerveRate += .35f + stage * .08f
+        if (lightSlot?.item == Item.LANTERN || lightSlot?.item == Item.BRASS_LANTERN) nerveRate += .25f
+        if (has(Item.CHARM)) nerveRate += .2f
+        if (drowning) nerveRate -= 2.6f
+        else if (world.cave && !warmHere) nerveRate -= .35f
+        else if (season == Season.FOG && !lit) nerveRate -= .35f
+        if (world.mobs.any { it.beast.boss && hypot(it.x - x, it.y - y) < 520f }) nerveRate -= .9f
+        nerve = (nerve + dt * nerveRate).coerceIn(0f, 100f)
+        stepWraiths(dt)
+
         if (belly <= 0f) health -= dt * 1.1f
         if (dry <= 0f) health -= dt * if (drowning) 5f else 1.5f
         if (gust > .5f && !sheltered) health -= dt * if (body != null) .5f else 1f
@@ -1138,7 +1267,47 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         if (drowning) slots.firstOrNull { it.on && it.item == Item.BOOTS }?.let { wear(it) }
     }
 
+    private fun stepWraiths(dt: Float) {
+        if (nerve > 55f && wraiths.isNotEmpty()) {
+            for (w in wraiths) burst(FxKind.INK, w.x, w.y, 8, 90f, 24f, 4f)
+            wraiths.clear()
+            return
+        }
+        if (nerve < 25f && !won) {
+            wraithTick -= dt
+            if (wraithTick <= 0f && wraiths.size < 2) {
+                val a = rng.nextFloat() * World.TAU
+                wraiths += Wraith(x + cos(a) * 320f, y + sin(a) * 320f)
+                wraithTick = 18f
+                say("Something stepped out of the dark")
+                cues += Cue.ROAR
+            }
+        }
+        var k = wraiths.size
+        while (--k >= 0) {
+            val w = wraiths[k]
+            w.hurt = (w.hurt - dt * 4f).coerceAtLeast(0f)
+            w.cooldown = (w.cooldown - dt).coerceAtLeast(0f)
+            val dx = x - w.x; val dy = y - w.y; val d = hypot(dx, dy).coerceAtLeast(1f)
+            w.faceLeft = dx < 0
+            if (w.windup > 0f) {
+                w.windup -= dt
+                if (w.windup <= 0f) {
+                    w.cooldown = 1.6f
+                    if (d < 78f) hurt(14f)
+                }
+                continue
+            }
+            if (d < 56f) { if (w.cooldown <= 0f) w.windup = .55f }
+            else {
+                val sp = 148f * dt
+                w.x += dx / d * sp; w.y += dy / d * sp
+            }
+        }
+    }
+
     internal fun hurt(amount: Float) {
+        if (iFrames > 0f) { pop("Dodged", x, y, 0xFFD6CBAE.toInt()); return }
         slots.firstOrNull { it.on && it.item == Item.SHIELD }?.let { if (shieldRest <= 0) { shieldRest = 7f; wear(it); cues += Cue.BLOCK; jolt(3.5f, .025f); burst(FxKind.SPARK, x, y, 6, 110f, 36f, 4f); pop("Blocked", x, y, 0xFFD9A44E.toInt()); say("Blocked"); return } }
         val suit = slots.firstOrNull { it.on && it.item.wear == Wear.BODY && it.item != Item.CLOAK }
         val dmg = amount * (1 + .2f * year) * when (suit?.item) { Item.OILSKIN -> .6f; Item.SHELL_ARMOUR -> .42f; else -> 1f }
@@ -1153,7 +1322,7 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     private fun fall() {
         val charm = slots.firstOrNull { it.item == Item.CHARM }
         if (charm != null) {
-            spend(charm); health = 45f; dry = max(dry, 70f); belly = max(belly, 35f)
+            spend(charm); health = 45f; dry = max(dry, 70f); belly = max(belly, 35f); nerve = max(nerve, 60f); wraiths.clear()
             beasts.scare(420f, 7f); flash = .7f; cues += Cue.PAGE; announce("The pearl charm broke", "You didn't")
             return
         }
@@ -1162,12 +1331,12 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         // A gentle game: you wake at the lamp at first light, and your things wait where you fell.
         graveX = x; graveY = y; graveCave = world.cave; hasGrave = slots.isNotEmpty()
         slots.forEachIndexed { k, s -> spill(s.item, s.count, x + cos(k * .8f) * (18 + k * 3), y + sin(k * .8f) * (14 + k * 2), s.dur, s.fresh) }
-        slots.clear(); boons.clear()
+        slots.clear(); boons.clear(); wraiths.clear()
         if (world.cave) move(surface, World.MID, World.MID + 60f)
         x = World.MID; y = World.MID + 60f
         val gone = (time / DAY).toInt() * DAY + DAY - time
         age(gone, true); time += gone
-        health = hero.maxHealth * .6f; belly = max(belly, 45f); dry = 100f
+        health = hero.maxHealth * .6f; belly = max(belly, 45f); dry = 100f; nerve = 100f
         morning()
         announce("You washed up by the lamp", "Your things are where you fell")
     }

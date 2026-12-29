@@ -146,12 +146,16 @@ class Hud(private val scene: Scene, private val face: Typeface) {
 
     fun play(c: Canvas, s: Sim, ui: Ui, t: Float, stick: FloatArray?, held: Boolean) {
         lefty = ui.lefty
-        gauge(c, 0, "Health", s.health * 100 / s.hero.maxHealth, 0xFF7A4436.toInt(), t); gauge(c, 1, "Belly", s.belly, Ink.BRASS, t); gauge(c, 2, if (s.chilled) "Warm" else "Dry", s.dry, if (s.chilled) 0xFF56768A.toInt() else 0xFF66716A.toInt(), t)
+        gauge(c, 0, "Health", s.health * 100 / s.hero.maxHealth, 0xFF7A4436.toInt(), t)
+        gauge(c, 1, "Belly", s.belly, Ink.BRASS, t)
+        gauge(c, 2, if (s.chilled) "Warm" else "Dry", s.dry, if (s.chilled) 0xFF56768A.toInt() else 0xFF66716A.toInt(), t)
+        gauge(c, 3, "Nerve", s.nerve, 0xFF645473.toInt(), t)
         if (s.belly < 70 && s.slots.any { it.item.food > 0 && it.item.heal >= 0 && it.item.boon == null }) { button(c, "Eat", inset + 187, 49f, 34f, "eat", Ink.RUST, 21f) }
         hit(inset, 37f, inset + 166, 61f, "eat")
-        var x = inset; var y = 92f
+        var x = inset; var y = 117f
         if (s.drowning) x = chip(c, "Soaking", x, y, 0xFF7A3A2E.toInt())
         else if (s.chilled) x = chip(c, "Chilled", x, y, 0xFF4C6472.toInt())
+        if (s.nerve < 35f) x = chip(c, "Dread", x, y, 0xFF4A3859.toInt())
         if (s.gust > .5f && !s.sheltered) x = chip(c, "Wind", x, y, 0xFF7A5634.toInt())
         if (s.snuffed > 0f) x = chip(c, "Snuffed", x, y, 0xFF5A2A22.toInt())
         for ((b, left) in s.boons.entries.sortedBy { it.key }) { if (x > inset + 150) { x = inset; y += 23 }; x = chip(c, "${b.title} ${ceil(left).toInt()}", x, y, Ink.FLAME) }
@@ -221,7 +225,27 @@ class Hud(private val scene: Scene, private val face: Typeface) {
                 ring(c, lx, ly, 25f, if (s.lightSlot != null) Ink.FLAME else 0xFF3B3028.toInt()); picture(c, lamp, lx, ly, 34f)
                 hit(lx - 30, ly - 30, lx + 30, ly + 30, "light")
             }
-            s.removable?.let { button(c, "Take down", ax + 12 * -out, ay - 72, 82f, "takedown", Ink.PLUM, 25f) }
+            val threat = foe != null || s.world.mobs.any { it.windup > 0f && hypot(it.x - s.x, it.y - s.y) < 380f } || s.wraiths.isNotEmpty()
+            if (threat) {
+                val dx = if (lamp != null) ax + out * 14 else ax + out * 76
+                val dy = ay - 76
+                val ready = s.dodgeCool <= 0f
+                ring(c, dx, dy, 26f, if (ready) 0xFF45473A.toInt() else 0xB33B3028.toInt())
+                if (!ready) {
+                    p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = Ink.PAPER
+                    val frac = 1f - (s.dodgeCool / 2.1f).coerceIn(0f, 1f)
+                    c.drawArc(RectF(dx - 23, dy - 23, dx + 23, dy + 23), -90f, 360f * frac, false, p)
+                    p.style = Paint.Style.FILL
+                }
+                text(c, "Step", dx, dy + 5, 14.5f, if (ready) Ink.BONE else Ink.PAPER, Paint.Align.CENTER, 46f)
+                hit(dx - 30, dy - 30, dx + 30, dy + 30, "dodge")
+            }
+            val extraY = if (threat) ay - 118 else ay - 72
+            s.removable?.let { button(c, "Take down", ax + 12 * -out, extraY, 82f, "takedown", Ink.PLUM, 25f) }
+            if (s.stokeable != null) {
+                val sy = if (s.removable != null) extraY - 30 else extraY
+                button(c, "Stoke", ax + 12 * -out, sy, 74f, "stoke", Ink.EMBER, 25f)
+            }
         }
         val bx = stick?.get(0) ?: side(inset + 84f); val by = stick?.get(1) ?: (h - 104)
         p.color = Color.argb(if (stick == null) 80 else 120, 15, 11, 8); c.drawCircle(bx, by, 48f, p)

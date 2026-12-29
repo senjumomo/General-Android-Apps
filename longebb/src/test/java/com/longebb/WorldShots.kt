@@ -53,4 +53,13 @@ class WorldShots : Studio() {
         play("17_widow", below().apply { val w = world.mobs.first { it.beast == Beast.WIDOW }; x = w.x - 190; y = w.y + 20; give(Item.BRASS_LANTERN, 1); useSlot(slots.indexOfFirst { it.item == Item.BRASS_LANTERN }); w.hp = 300f; w.faceLeft = true })
         play("18_toller", at(Biome.SAND, 9).apply { time = Sim.DAY * 9.4f; clear(300f); world.mobs += Mob(Beast.TOLLER, x + 210, y + 10).also { it.windup = .3f; it.angry = 9f; it.hp = 400f; it.faceLeft = true; it.ring = .5f }; give(Item.TRIDENT, 1) })
     }
+
+    @Test fun dread() {
+        play("22_dread", at(Biome.SAND).apply {
+            time = Sim.DAY * .8f; nerve = 18f
+            put(Kind.FIRE, 70f, -10f) { fuel = 90f }
+            wraiths += Wraith(x - 140f, y + 20f, hp = 24f, windup = .25f)
+            give(Item.TRIDENT, 1)
+        })
+    }
 }

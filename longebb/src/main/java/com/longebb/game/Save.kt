@@ -8,11 +8,11 @@ import kotlin.random.Random
 
 /** A flat binary save. Version 1 games are read and brought up to date. */
 object Save {
-    private const val VERSION = 2
+    private const val VERSION = 3
 
     fun write(s: Sim, out: OutputStream) = DataOutputStream(out.buffered()).use { o ->
         o.writeInt(VERSION); o.writeLong(s.seed); o.writeUTF(s.hero.name)
-        for (f in floatArrayOf(s.x, s.y, s.health, s.belly, s.dry, s.time, s.mouthX, s.mouthY, s.graveX, s.graveY, s.held)) o.writeFloat(f)
+        for (f in floatArrayOf(s.x, s.y, s.health, s.belly, s.dry, s.nerve, s.time, s.mouthX, s.mouthY, s.graveX, s.graveY, s.held)) o.writeFloat(f)
         for (b in booleanArrayOf(s.won, s.gentle, s.graveCave, s.hasGrave, s.world.cave)) o.writeBoolean(b)
         o.writeInt(s.stage); o.writeInt(s.widowFell); o.writeUTF(s.pinned?.name ?: "")
         o.writeInt(s.mended.size); for ((i, n) in s.mended) { o.writeUTF(i.name); o.writeInt(n) }
@@ -42,15 +42,17 @@ object Save {
 
     /** Null when the save is missing, damaged or from a version this one can't read. */
     fun read(input: InputStream): Sim? = try {
-        DataInputStream(input.buffered()).use { i -> when (i.readInt()) { VERSION -> current(i); 1 -> first(i); else -> null } }
+        DataInputStream(input.buffered()).use { i -> when (i.readInt()) { VERSION -> current(i, hasNerve = true); 2 -> current(i, hasNerve = false); 1 -> first(i); else -> null } }
     } catch (_: java.io.IOException) {
         null
     } catch (_: IllegalArgumentException) {
         null
     }
 
-    private fun current(i: DataInputStream) = Sim(i.readLong(), fresh = false, hero = Hero.valueOf(i.readUTF())).apply {
-        x = i.readFloat(); y = i.readFloat(); health = i.readFloat(); belly = i.readFloat(); dry = i.readFloat(); time = i.readFloat()
+    private fun current(i: DataInputStream, hasNerve: Boolean) = Sim(i.readLong(), fresh = false, hero = Hero.valueOf(i.readUTF())).apply {
+        x = i.readFloat(); y = i.readFloat(); health = i.readFloat(); belly = i.readFloat(); dry = i.readFloat()
+        nerve = if (hasNerve) i.readFloat() else 100f
+        time = i.readFloat()
         mouthX = i.readFloat(); mouthY = i.readFloat(); graveX = i.readFloat(); graveY = i.readFloat(); held = i.readFloat()
         won = i.readBoolean(); gentle = i.readBoolean(); graveCave = i.readBoolean(); hasGrave = i.readBoolean()
         val below = i.readBoolean()

@@ -54,18 +54,32 @@ class Scene(private val scale: Float) {
         s.world.within(left - 120, top / TILT - 40, left + vw + 120, (top + vh) / TILT + 420) { queueThing(it, s, t) }
         for (m in s.world.mobs) if (abs(m.x - s.x) < vw && abs(m.y - s.y) < vh * 1.4f) queue += Item3(m.y) { beast(it, m, t) }
         queue += Item3(s.y) { lamplighter(it, s, t) }
+        for (w in s.wraiths) queue += Item3(w.y) { drawWraith(it, w, t) }
         placing?.let { k -> val (px, py, ok) = s.spot(k); queue += Item3(py) { preview(it, k, px, py, ok, t) } }
         queue.sortBy { it.y }
         if (showMarks) groundRings(c, s)
         for (m in s.world.mobs) omen(c, m)
+        for (w in s.wraiths) if (w.windup > 0f) {
+            val k = (1f - w.windup / .55f).coerceIn(0f, 1f)
+            box.set(w.x - 56f, (w.y - 56f) * TILT, w.x + 56f, (w.y + 56f) * TILT)
+            p.color = Color.argb((32 + k * 60).toInt(), 74, 48, 92); c.drawOval(box, p)
+            line.color = Color.argb((130 + k * 110).toInt(), 184, 162, 212); line.strokeWidth = 2.2f
+            c.drawArc(box, -90f, 360f * k, false, line)
+        }
         for (q in queue) q.draw(c)
         particles(c, s)
         if (!s.world.cave) weather(c, s, left, top, vw, vh, t)
         if (tide > 0.01f) ghostTide(c, s, left, top, vw, vh, tide, t)
+        if (showMarks && s.nerve < 40f) shadowEyes(c, s, t)
         if (showMarks) marks(c, s, t)
         popups(c, s)
         c.restore()
         page(c, vw, vh)
+        if (s.dread > 0f && showMarks) {
+            c.save(); c.translate(vw / 2, vh / 2); c.scale(vw * .66f, vh * .84f)
+            dreadRim.alpha = (s.dread * 175).toInt()
+            c.drawRect(-1f, -1f, 1f, 1f, dreadRim); c.restore()
+        }
         if (s.chilled && showMarks) {
             c.save(); c.translate(vw / 2, vh / 2); c.scale(vw * .66f, vh * .84f)
             c.drawRect(-1f, -1f, 1f, 1f, frost); c.restore()
@@ -101,6 +115,9 @@ class Scene(private val scale: Float) {
     }
     private val frost = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = RadialGradient(0f, 0f, 1f, intArrayOf(0, 0, 0x4898AEBA, 0xAA5A7482.toInt()), floatArrayOf(0f, .55f, .82f, 1f), Shader.TileMode.CLAMP)
+    }
+    private val dreadRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(0, 0, 0x55392847, 0xD01C1226.toInt()), floatArrayOf(0f, .5f, .82f, 1f), Shader.TileMode.CLAMP)
     }
     private val dangerRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = RadialGradient(0f, 0f, 1f, intArrayOf(0, 0, 0x557A2014, 0xCC58120B.toInt()), floatArrayOf(0f, .52f, .82f, 1f), Shader.TileMode.CLAMP)
@@ -453,6 +470,51 @@ class Scene(private val scale: Float) {
             c.drawText(q.text, q.x, y, popTxt)
             popTxt.style = Paint.Style.FILL; popTxt.color = (a shl 24) or (q.color and 0xFFFFFF)
             c.drawText(q.text, q.x, y, popTxt)
+        }
+    }
+
+    private fun drawWraith(c: Canvas, w: Wraith, t: Float) {
+        val bob = sin(t * 3.8f + w.x * .03f) * 8f
+        val y = w.y * TILT - 34f + bob
+        val d = if (w.faceLeft) -1f else 1f
+        val alpha = if (w.hurt > 0f) 150 else 220
+        c.save(); c.translate(w.x, y)
+        p.color = Color.argb(alpha, 18, 12, 24)
+        val body = android.graphics.Path().apply {
+            moveTo(-22f, 22f)
+            quadTo(-26f, -26f, 0f, -46f)
+            quadTo(26f, -26f, 22f, 22f)
+            lineTo(12f, 10f); lineTo(5f, 28f); lineTo(-3f, 12f); lineTo(-12f, 26f); close()
+        }
+        c.drawPath(body, p)
+        line.color = Color.argb((alpha * .7f).toInt(), 184, 162, 212); line.strokeWidth = 1.6f
+        c.drawPath(body, line)
+        // Pale watching eyes
+        p.color = Color.argb(alpha, 232, 222, 248)
+        c.drawCircle(d * 3f - 5f, -18f, 3.8f, p); c.drawCircle(d * 3f + 7f, -17f, 3.2f, p)
+        p.color = Color.argb(alpha, 24, 16, 30)
+        c.drawCircle(d * 4f - 5f, -18f, 1.4f, p); c.drawCircle(d * 4f + 7f, -17f, 1.2f, p)
+        c.restore()
+        if (w.hp < 36f) {
+            val by = w.y * TILT + 10f
+            line.strokeWidth = 4.5f; line.color = Ink.LINE; c.drawLine(w.x - 22f, by, w.x + 22f, by, line)
+            line.strokeWidth = 2.2f; line.color = 0xFFB8A2D4.toInt(); c.drawLine(w.x - 22f, by, w.x - 22f + 44f * (w.hp / 36f).coerceIn(0f, 1f), by, line)
+        }
+    }
+
+    /** Watching eyes at the edge of perception when Nerve drops low. */
+    private fun shadowEyes(c: Canvas, s: Sim, t: Float) {
+        val k = ((40f - s.nerve) / 40f).coerceIn(0f, 1f)
+        val count = (2 + (k * 3).toInt()).coerceAtMost(5)
+        for (i in 0 until count) {
+            val blink = ((t + i * 1.7f) % 4.3f)
+            if (blink < .22f) continue
+            val a = i * World.TAU / count + sin(t * .18f + i) * .35f
+            val dist = 250f + (i % 2) * 55f
+            val ex = s.x + kotlin.math.cos(a).toFloat() * dist
+            val ey = (s.y + sin(a) * dist) * TILT - 30f
+            p.color = Color.argb((k * 185).toInt(), 218, 206, 236)
+            c.drawCircle(ex - 5f, ey, 2.3f, p); c.drawCircle(ex + 5f, ey, 2.3f, p)
         }
     }
 

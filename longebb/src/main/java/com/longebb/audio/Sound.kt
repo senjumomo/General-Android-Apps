@@ -59,8 +59,9 @@ class Synth {
 
     private var drip = 1.6f
     private var pulse = 0f
+    private var whisper = 2.4f
 
-    fun fill(out: ShortArray, tide: Float, wind: Float = 0f, cave: Boolean = false, danger: Boolean = false) {
+    fun fill(out: ShortArray, tide: Float, wind: Float = 0f, cave: Boolean = false, danger: Boolean = false, dread: Float = 0f) {
         val dt = 1f / RATE
         for (i in out.indices) {
             t += dt
@@ -68,7 +69,7 @@ class Synth {
             if (nextNote <= 0) {
                 // A lydian music box by day; darker, lower and lonelier once the water is in.
                 degree = (degree + rnd.nextInt(-3, 4)).coerceIn(0, 9)
-                val scale = if (tide > .4f || cave) DARK else LIGHT
+                val scale = if (tide > .4f || cave || dread > .35f) DARK else LIGHT
                 val f = scale[degree % scale.size] * (1 shl degree / scale.size) * if (tide > .4f || cave) .5f else 1f
                 hit(f, 1.9f, .075f)
                 if (rnd.nextFloat() < .3f) hit(f * 1.5f, 1.6f, .04f, delay = .26f)
@@ -80,6 +81,14 @@ class Synth {
                     val f = 760f + rnd.nextFloat() * 520f
                     hit(f, .16f, .055f, bend = -.35f)
                     drip = 1.4f + rnd.nextFloat() * 2.8f
+                }
+            }
+            if (dread > .1f) {
+                whisper -= dt
+                if (whisper <= 0f) {
+                    val f = 220f + rnd.nextFloat() * 140f
+                    hit(f, .75f, .08f * dread, noise = .85f, bend = -.18f)
+                    whisper = (2.6f - dread * 1.3f) + rnd.nextFloat() * 1.8f
                 }
             }
             if (danger) {
@@ -133,6 +142,7 @@ class Sound {
     @Volatile var wind = 0f
     @Volatile var cave = false
     @Volatile var danger = false
+    @Volatile var dread = 0f
     @Volatile private var running = false
     private var thread: Thread? = null
     private val cues = ConcurrentLinkedQueue<Cue>()
@@ -164,7 +174,7 @@ class Sound {
         track.play()
         while (running) {
             while (true) synth.cue(cues.poll() ?: break)
-            if (on) synth.fill(buf, tide, wind, cave, danger) else buf.fill(0)
+            if (on) synth.fill(buf, tide, wind, cave, danger, dread) else buf.fill(0)
             if (track.write(buf, 0, buf.size) < 0) break
         }
         track.release()
