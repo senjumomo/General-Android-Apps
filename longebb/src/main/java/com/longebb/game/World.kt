@@ -35,6 +35,8 @@ class Mob(val beast: Beast, var x: Float, var y: Float) {
     var hurt = 0f
     var faceLeft = false
     var walk = 0f
+    /** 0 standing, 1 in full stride. Only the drawing cares. */
+    var gait = 0f
     var pinned = 0f
     var scared = 0f
     /** Bosses and lungers count down to their next trick here. */

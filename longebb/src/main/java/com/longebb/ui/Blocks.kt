@@ -237,47 +237,63 @@ class Blocks(scale: Float) {
 
     // ---- beasts ----
 
-    fun beast(b: Beast, awake: Boolean): Sprite = when (b) {
-        Beast.SKITTER -> skitter; Beast.PINCHER -> pincher; Beast.BOATBACK -> boatback; Beast.JELLY -> moonJelly; Beast.ANGLER -> angler
-        else -> { val o = Props.bounds(b); book.get("$b$awake", o[0], o[1], o[2], o[3]) { beast(b, awake) } }
+    fun beast(b: Beast, awake: Boolean): Sprite { val o = edges(b); return book.get(nameOf(b, awake), o[0], o[1], o[2], o[3]) { creature(b, awake) } }
+
+    /** The same creature in pieces, so its legs can walk and its jaws can open. */
+    fun rig(b: Beast, awake: Boolean): Rig { val o = edges(b); return book.rig(nameOf(b, awake), o[0], o[1], o[2], o[3]) { creature(b, awake) } }
+
+    private fun nameOf(b: Beast, awake: Boolean) = if (b in OLDEST) "$b" else "$b$awake"
+    private fun edges(b: Beast) = when (b) {
+        Beast.SKITTER -> floatArrayOf(-40f, -48f, 42f, 14f)
+        Beast.PINCHER -> floatArrayOf(-80f, -86f, 82f, 18f)
+        Beast.BOATBACK -> floatArrayOf(-104f, -148f, 112f, 22f)
+        Beast.JELLY -> floatArrayOf(-38f, -92f, 40f, 6f)
+        Beast.ANGLER -> floatArrayOf(-98f, -112f, 82f, 14f)
+        else -> Props.bounds(b)
     }
-    private val skitter = book.get("skitter", -40f, -48f, 42f, 14f) {
-        for (s in listOf(-1f, 1f)) for (i in 0..2) { limb(Ink.RUST, 3f, s * 8f, -11f, s * (20f + i * 3), -27f + i * 7, s * (25f + i * 4), -10f + i * 5, 2f, out = 1.2f); limb(Ink.RUST, 2f, s * (25f + i * 4), -10f + i * 5, s * (25f + i * 4), 0f + i * 3, s * (21f + i * 4), 6f + i * 2, .8f, out = 1.1f) }
+    private fun Pen.creature(b: Beast, awake: Boolean) = when (b) {
+        Beast.SKITTER -> skitter(); Beast.PINCHER -> pincher(); Beast.BOATBACK -> boatback(); Beast.JELLY -> moonJelly(); Beast.ANGLER -> angler()
+        else -> beast(b, awake)
+    }
+    private fun Pen.skitter() {
+        for (s in listOf(-1f, 1f)) for (i in 0..2) joint(s * 8f, -11f, Move.STEP, 17f, i * 2.1f + s) { limb(Ink.RUST, 3f, s * 8f, -11f, s * (20f + i * 3), -27f + i * 7, s * (25f + i * 4), -10f + i * 5, 2f, out = 1.2f); limb(Ink.RUST, 2f, s * (25f + i * 4), -10f + i * 5, s * (25f + i * 4), 0f + i * 3, s * (21f + i * 4), 6f + i * 2, .8f, out = 1.1f) }
         slab(Ink.RUST, -15f, -9f, -18f, -18f, -9f, -26f, 0f, -24f, 9f, -27f, 18f, -18f, 14f, -8f, 0f, -3f, shade = .7f, out = 2f)
-        for (s in listOf(-6f, 7f)) { limb(Ink.RUST, 2f, s, -23f, s * 1.5f, -31f, s * 1.1f, -38f, 1.2f, out = 1f); oval(Ink.BONE, s * 1.1f, -40f, 4f, 4.4f, 0f, 1.4f); dot(Ink.LINE, s * 1.1f + .8f, -39.6f, 1.3f) }
+        for (s in listOf(-6f, 7f)) joint(s, -23f, Move.TRAIL, 8f, s) { limb(Ink.RUST, 2f, s, -23f, s * 1.5f, -31f, s * 1.1f, -38f, 1.2f, out = 1f); oval(Ink.BONE, s * 1.1f, -40f, 4f, 4.4f, 0f, 1.4f); dot(Ink.LINE, s * 1.1f + .8f, -39.6f, 1.3f) }
     }
-    private val pincher = book.get("pincher", -80f, -86f, 82f, 18f) {
-        for (s in listOf(-1f, 1f)) for (i in 0..2) { limb(Ink.PLUM, 6f, s * 15f, -18f, s * (34f + i * 5), -48f + i * 11, s * (45f + i * 6), -20f + i * 6, 3.4f); limb(Ink.PLUM, 3.6f, s * (45f + i * 6), -20f + i * 6, s * (46f + i * 7), -4f + i * 3, s * (39f + i * 7), 8f + i * 2, 1f) }
+    private fun Pen.pincher() {
+        for (s in listOf(-1f, 1f)) for (i in 0..2) joint(s * 15f, -18f, Move.STEP, 11f, i * 2.1f + s) { limb(Ink.PLUM, 6f, s * 15f, -18f, s * (34f + i * 5), -48f + i * 11, s * (45f + i * 6), -20f + i * 6, 3.4f); limb(Ink.PLUM, 3.6f, s * (45f + i * 6), -20f + i * 6, s * (46f + i * 7), -4f + i * 3, s * (39f + i * 7), 8f + i * 2, 1f) }
         slab(Ink.PLUM, -28f, -6f, -37f, -24f, -29f, -37f, -26f, -57f, -17f, -43f, -9f, -68f, 0f, -47f, 11f, -66f, 17f, -44f, 28f, -55f, 30f, -35f, 38f, -23f, 28f, -5f, 0f, 3f, shade = .85f, out = 2.6f)
         oval(Ink.BONE, 6f, -25f, 6f, 4.6f, 0f, 1.6f); oval(Ink.BONE, 22f, -25f, 5.4f, 4.4f, 0f, 1.6f); dot(Ink.LINE, 8f, -24f, 1.5f); dot(Ink.LINE, 23f, -24f, 1.5f)
         scratch(-3f, -34f, 13f, -28f, 2.2f); scratch(30f, -34f, 16f, -28f, 2.2f)
         for (i in 0..4) slab(Ink.BONE, 1f + i * 5.6f, -13f, 4f + i * 5.6f, -4f, 6f + i * 5.6f, -13f, shade = 0f, out = 1f)
-        slab(Ink.RUST, 32f, -18f, 38f, -44f, 53f, -66f, 53f, -46f, 60f, -42f, 71f, -56f, 68f, -30f, 52f, -16f, shade = .7f)
-        slab(Ink.RUST, -30f, -18f, -44f, -26f, -58f, -51f, -48f, -42f, -44f, -56f, -36f, -34f, -28f, -28f, shade = .7f)
+        joint(34f, -20f, Move.BITE, -34f, front = true) { slab(Ink.RUST, 32f, -18f, 38f, -44f, 53f, -66f, 53f, -46f, 60f, -42f, 71f, -56f, 68f, -30f, 52f, -16f, shade = .7f) }
+        joint(-30f, -22f, Move.BITE, 26f, 1.4f, true) { slab(Ink.RUST, -30f, -18f, -44f, -26f, -58f, -51f, -48f, -42f, -44f, -56f, -36f, -34f, -28f, -28f, shade = .7f) }
     }
-    private val boatback = book.get("boatback", -104f, -148f, 112f, 22f) {
-        for (i in 0..3) { limb(Ink.FLESH, 8f, -42f + i * 24f, -26f, -54f + i * 30f, -36f, -56f + i * 32f, -13f, 5f); limb(Ink.FLESH, 5f, -56f + i * 32f, -13f, -52f + i * 32f, 0f, -60f + i * 32f, 13f, 1.4f) }
-        blob(Ink.FLESH, 26f, -20f, 38f, -48f, 66f, -56f, 90f, -38f, 86f, -14f, 66f, -5f, 42f, -9f, shade = .6f)
-        for (i in 0..4) limb(Ink.FLESH, 3.4f, 60f + i * 6, -11f, 64f + i * 6, 0f, 59f + i * 7, 7f + (i % 2) * 4, 1f, out = 1.2f) // whiskers
-        oval(Ink.BONE, 74f, -37f, 6f, 6.6f, 0f, 1.6f); dot(Ink.LINE, 76f, -35f, 1.6f); scratch(64f, -46f, 82f, -41f, 2.2f); scratch(68f, -29f, 80f, -28f, 1f)
-        limb(Ink.FLESH, 3f, 64f, -52f, 74f, -80f, 98f, -84f, .8f, out = 1.2f); limb(Ink.FLESH, 3f, 54f, -52f, 60f, -88f, 80f, -102f, .8f, out = 1.2f)
+    private fun Pen.boatback() {
+        for (i in 0..3) joint(-42f + i * 24f, -28f, Move.STEP, 14f, i * 1.7f) { limb(Ink.FLESH, 8f, -42f + i * 24f, -26f, -54f + i * 30f, -36f, -56f + i * 32f, -13f, 5f); limb(Ink.FLESH, 5f, -56f + i * 32f, -13f, -52f + i * 32f, 0f, -60f + i * 32f, 13f, 1.4f) }
+        joint(36f, -34f, Move.BITE, -13f) {
+            blob(Ink.FLESH, 26f, -20f, 38f, -48f, 66f, -56f, 90f, -38f, 86f, -14f, 66f, -5f, 42f, -9f, shade = .6f)
+            for (i in 0..4) limb(Ink.FLESH, 3.4f, 60f + i * 6, -11f, 64f + i * 6, 0f, 59f + i * 7, 7f + (i % 2) * 4, 1f, out = 1.2f) // whiskers
+            oval(Ink.BONE, 74f, -37f, 6f, 6.6f, 0f, 1.6f); dot(Ink.LINE, 76f, -35f, 1.6f); scratch(64f, -46f, 82f, -41f, 2.2f); scratch(68f, -29f, 80f, -28f, 1f)
+            limb(Ink.FLESH, 3f, 64f, -52f, 74f, -80f, 98f, -84f, .8f, out = 1.2f); limb(Ink.FLESH, 3f, 54f, -52f, 60f, -88f, 80f, -102f, .8f, out = 1.2f)
+        }
         slab(Ink.WOOD, -93f, -28f, -84f, -58f, -60f, -92f, -28f, -112f, 6f, -106f, 34f, -84f, 52f, -52f, 63f, -26f, 20f, -20f, -40f, -22f, shade = .8f, out = 2.8f)
         scratch(-82f, -54f, 48f, -50f, 1.6f); scratch(-64f, -80f, 34f, -76f, 1.4f); scratch(-40f, -99f, 14f, -96f, 1.2f)
         slab(Ink.LINE, -22f, -88f, -10f, -91f, -4f, -78f, -18f, -76f, shade = 0f, out = 1f); limb(Ink.WOOD, 6f, -32f, -88f, -14f, -85f, 6f, -82f, 5f)
         limb(Ink.WOOD, 5f, -40f, -106f, -50f, -124f, -47f, -142f, 2f); limb(Ink.WOOD, 3f, -49f, -124f, -58f, -128f, -64f, -138f, 1f)
     }
-    private val moonJelly = book.get("mjelly", -38f, -92f, 40f, 6f) {
-        for (i in 0..6) limb(Ink.FLESH, 2.4f, -16f + i * 5.4f, -48f, -26f + i * 9f + (i % 2) * 9, -30f, -21f + i * 7f + j(4f), -4f - (i % 3) * 8, .6f, out = .9f)
+    private fun Pen.moonJelly() {
+        for (i in 0..6) joint(-16f + i * 5.4f, -48f, Move.TRAIL, 13f, i * .9f) { limb(Ink.FLESH, 2.4f, -16f + i * 5.4f, -48f, -26f + i * 9f + (i % 2) * 9, -30f, -21f + i * 7f + j(4f), -4f - (i % 3) * 8, .6f, out = .9f) }
         slab(Ink.GHOST, -27f, -44f, -25f, -62f, -13f, -77f, 0f, -82f, 14f, -77f, 25f, -62f, 28f, -43f, 20f, -50f, 14f, -40f, 7f, -49f, 0f, -39f, -8f, -49f, -15f, -40f, -20f, -50f, shade = .6f)
         for (s in listOf(-9f, 0f, 9f)) oval(Ink.PLUM, s, -63f, 2.6f, 4f, 0f, 1f)
     }
-    private val angler = book.get("angler", -98f, -112f, 82f, 14f) {
-        slab(Ink.LINE, -48f, -50f, -70f, -78f, -92f, -90f, -80f, -66f, -90f, -52f, -76f, -44f, -88f, -20f, -64f, -30f, -48f, -36f, shade = 0f)
+    private fun Pen.angler() {
+        joint(-50f, -44f, Move.TRAIL, 15f) { slab(Ink.LINE, -48f, -50f, -70f, -78f, -92f, -90f, -80f, -66f, -90f, -52f, -76f, -44f, -88f, -20f, -64f, -30f, -48f, -36f, shade = 0f) }
         slab(Ink.MOSS, -56f, -44f, -40f, -68f, -30f, -92f, -18f, -78f, -8f, -102f, 6f, -84f, 20f, -98f, 28f, -78f, 50f, -68f, 66f, -46f, 58f, -30f, 40f, -6f, 6f, -3f, -26f, -12f, -48f, -30f, shade = .9f, out = 2.6f)
         slab(Ink.LINE, 0f, -42f, 26f, -52f, 66f, -47f, 60f, -28f, 44f, -9f, 18f, -9f, shade = 0f)
         for (i in 0..6) slab(Ink.BONE, 6f + i * 8.4f, -47f, 10f + i * 8f, -25f + (i % 2) * 6, 11f + i * 8.4f, -48f, shade = 0f, out = .8f)
-        for (i in 0..5) slab(Ink.BONE, 15f + i * 7f, -9f, 20f + i * 7.4f, -27f - (i % 2) * 5, 20f + i * 7f, -10f, shade = 0f, out = .8f)
-        slab(Ink.PLUM, -18f, -34f, -46f, -8f, -34f, -10f, -36f, 2f, -20f, -9f, -14f, -2f, -6f, -28f, shade = .4f, out = 1.7f)
+        joint(12f, -20f, Move.BITE, 6f, front = true) { for (i in 0..5) slab(Ink.BONE, 15f + i * 7f, -9f, 20f + i * 7.4f, -27f - (i % 2) * 5, 20f + i * 7f, -10f, shade = 0f, out = .8f) }
+        joint(-13f, -31f, Move.TRAIL, 14f, 1.2f, true) { slab(Ink.PLUM, -18f, -34f, -46f, -8f, -34f, -10f, -36f, 2f, -20f, -9f, -14f, -2f, -6f, -28f, shade = .4f, out = 1.7f) }
         for (i in 0..3) scratch(-36f + i * 10, -58f, -30f + i * 10, -34f, 1f)
     }
 
@@ -322,9 +338,12 @@ class Blocks(scale: Float) {
         repeat(26) { val y = -14f + it * 1.15f; val w = 48f * kotlin.math.sqrt(1 - (y / 16f) * (y / 16f)); scratch(-w + j(7f), y + 2, w + j(7f), y - 2, 1.1f, 0x780F0B08) }
     }
 
-    /** One torn-edged clump of ground, as a mask to be tinted; [fringe] is the scratchy rim round it. */
-    fun clump(v: Int, fringe: Boolean): android.graphics.Bitmap = clumps.getOrPut(v * 2 + if (fringe) 1 else 0) {
-        book.get("clump$v$fringe", -CLUMP_W, -CLUMP_H, CLUMP_W, CLUMP_H, stained = false) {
+    /**
+     * One torn-edged clump of ground, as a mask to be tinted; [fringe] is the scratchy rim round it.
+     * [thin] ink is thinned in the mask itself, since a warped picture ignores how see-through its paint is.
+     */
+    fun clump(v: Int, fringe: Boolean, thin: Boolean = false): android.graphics.Bitmap = clumps.getOrPut(v * 4 + (if (fringe) 1 else 0) + if (thin) 2 else 0) {
+        book.get("clump$v$fringe$thin", -CLUMP_W, -CLUMP_H, CLUMP_W, CLUMP_H, stained = false) {
             val n = 46
             fun r(i: Int) = 78f + 13f * (World.noise((i % n) * .45f, v * 9f, 5) - .5f) + 7f * (World.hash(i % n, v, 9) - .5f)
             fun px(i: Int, q: Float) = kotlin.math.cos(i * World.TAU / n) * q
@@ -333,7 +352,7 @@ class Blocks(scale: Float) {
             else for (i in 0 until n * 3) { val k = i / 3; val a = i * World.TAU / (n * 3); val q = r(k) - 6
                 val out = q + 9 + World.hash(i, v, 13) * 11
                 val turn = a + (World.hash(i, v, 14) - .3f) * .11f
-                scratch(kotlin.math.cos(a) * q, sin(a) * q * Scene.TILT, kotlin.math.cos(turn) * out, sin(turn) * out * Scene.TILT, 1.5f)
+                scratch(kotlin.math.cos(a) * q, sin(a) * q * Scene.TILT, kotlin.math.cos(turn) * out, sin(turn) * out * Scene.TILT, 1.5f, if (thin) 0xB8000000.toInt() else Ink.LINE)
             }
         }.bmp.extractAlpha()
     }
@@ -343,15 +362,15 @@ class Blocks(scale: Float) {
 
     /** Draws everything ahead of time, so nothing stutters when it first comes into view. */
     fun warm() {
-        for (v in 0..4) { clump(v, true); clump(v, false) }
+        for (v in 0..4) { clump(v, true); clump(v, true, true); clump(v, false) }
         for (b in Biome.entries) for (v in 0..3) litter(b, v)
         for (v in 0..2) {
             flame(v)
-            for (k in Kind.entries) if (v == 0 || k in VARIED || !k.built) { val t = Thing(k, 0f, 0f, v); thing(t)?.cast; t.regrow = 1f; thing(t)?.cast; t.count = 1; thing(t)?.cast; t.regrow = 0f; thing(t)?.cast }
+            for (k in Kind.entries) if (v == 0 || k in VARIED || !k.built) { val t = Thing(k, 0f, 0f, v); thing(t)?.ready(); t.regrow = 1f; thing(t)?.ready(); t.count = 1; thing(t)?.ready(); t.regrow = 0f; thing(t)?.ready() }
         }
         for (i in Item.entries) item(i)
-        for (b in Beast.entries) { beast(b, false).cast; beast(b, true).cast }
-        for (h in Hero.entries) { helmet(h); coat(h); figure(h).cast }
+        for (b in Beast.entries) for (a in listOf(false, true)) { beast(b, a).ready(); rig(b, a).let { g -> g.body.relief; g.parts.forEach { it.relief } } }
+        for (h in Hero.entries) { helmet(h).ready(); coat(h).ready(); figure(h).cast }
         for (w in Item.entries) worn(w)
     }
 
@@ -386,6 +405,8 @@ class Blocks(scale: Float) {
     companion object {
         /** Kinds drawn three different ways. */
         private val VARIED = setOf(Kind.BONES, Kind.CORAL_TREE, Kind.SEA_KALE, Kind.SALT_CRUST, Kind.SEA_GLASS, Kind.GLOWCAP, Kind.CLAY_BED)
+        /** Beasts that look the same awake or not. */
+        private val OLDEST = setOf(Beast.SKITTER, Beast.PINCHER, Beast.BOATBACK, Beast.JELLY, Beast.ANGLER)
         const val CLUMP_W = 106f
         const val CLUMP_H = 80f
     }

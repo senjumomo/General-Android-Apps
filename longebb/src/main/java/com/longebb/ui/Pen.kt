@@ -40,14 +40,45 @@ object Ink {
 class Sprite(val bmp: Bitmap, val left: Float, val top: Float, val w: Float, val h: Float, val res: Float) {
     val shiver by lazy { Shiver(this) }
     val cast by lazy { Cast(this) }
+    val relief by lazy { Relief(this) }
+
+    /** Makes the shadow and the light on it ahead of time. */
+    fun ready() { cast; relief }
 }
+
+/** How a part of a creature moves. */
+enum class Move {
+    /** Swings with each pace, and rests when standing. */ STEP,
+    /** Hangs or drifts, all the time. */ TRAIL,
+    /** Opens when it is about to bite. */ BITE,
+}
+class Joint(val x: Float, val y: Float, val move: Move, val swing: Float, val phase: Float, val front: Boolean)
+
+/** A creature in pieces: a body, and a picture for each joint. */
+class Rig(val body: Sprite, val joints: List<Joint>, val parts: List<Sprite>)
 
 /**
  * Draws like a dip pen on damp paper: a muddy wash that gathers toward the lower
  * right, cross-hatching over it, then a nervous outline that swells, thins and
  * is gone over twice without quite landing in the same place.
  */
-class Pen(val c: Canvas, private val seed: Int) {
+class Pen(val c: Canvas, private val seed: Int, private val only: Int? = null) {
+    /** Every part that can move, in the order they were drawn. */
+    val joints = ArrayList<Joint>()
+    /** Drawing one part, or everything but the parts, means keeping the nib off the paper for the rest. */
+    private var up = only != null && only >= 0
+
+    /**
+     * Draws a leg, claw or jaw that turns about ([x], [y]). Drawn whole, it is just part of the picture;
+     * drawn as a [Rig], each joint gets a picture of its own. [front] puts it over the body and not behind it.
+     */
+    fun joint(x: Float, y: Float, move: Move, swing: Float, phase: Float = 0f, front: Boolean = false, draw: Pen.() -> Unit) {
+        val me = joints.size
+        joints += Joint(x, y, move, swing, phase, front)
+        if (only == null) { draw(); return }
+        val was = up; up = only != me; draw(); up = was
+    }
+
     private val rnd = Random(seed)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -78,6 +109,7 @@ class Pen(val c: Canvas, private val seed: Int) {
     }
 
     fun ink(p: Path, color: Int, shade: Float = 0.5f, out: Float = 2.3f) {
+        if (up) return
         fill.color = color
         c.drawPath(p, fill)
         if (shade > 0) {
@@ -107,6 +139,7 @@ class Pen(val c: Canvas, private val seed: Int) {
     }
 
     fun outline(p: Path, w: Float) {
+        if (up) return
         line.color = key
         val m = PathMeasure(p, false)
         val at = FloatArray(2); val tan = FloatArray(2)
@@ -147,10 +180,11 @@ class Pen(val c: Canvas, private val seed: Int) {
         ink(path(p, true, minOf(rx, ry) * .1f), color, shade, out)
     }
 
-    fun dot(color: Int, x: Float, y: Float, r: Float) { fill.color = color; c.drawCircle(x, y, r, fill) }
+    fun dot(color: Int, x: Float, y: Float, r: Float) { if (up) return; fill.color = color; c.drawCircle(x, y, r, fill) }
 
     /** A single flick of the nib: sharp at both ends, never quite straight. */
     fun scratch(x0: Float, y0: Float, x1: Float, y1: Float, w: Float, color: Int = Ink.LINE) {
+        if (up) return
         val dx = x1 - x0; val dy = y1 - y0
         val d = hypot(dx, dy).coerceAtLeast(.1f)
         val nx = -dy / d * nib; val ny = dx / d * nib
@@ -215,4 +249,31 @@ class Sketchbook(private val scale: Float) {
             Pen(c, key.hashCode()).apply { draw(); if (stained) stain(left, top, w, h) }
             Sprite(bmp, left, top, w, h, scale)
         }
+
+    private val rigs = java.util.concurrent.ConcurrentHashMap<String, Rig>()
+
+    /** The same drawing as [get], taken apart at its joints. */
+    fun rig(key: String, left: Float, top: Float, right: Float, bottom: Float, draw: Pen.() -> Unit): Rig = rigs.getOrPut(key) {
+        val w = ((right - left) * scale).toInt() + 1; val h = ((bottom - top) * scale).toInt() + 1
+        val px = IntArray(w * h)
+        var joints: List<Joint> = emptyList()
+        fun lay(only: Int): Sprite {
+            val full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = Canvas(full); c.scale(scale, scale); c.translate(-left, -top)
+            val pen = Pen(c, key.hashCode(), only).apply(draw); joints = pen.joints
+            // Trim to what was drawn: a claw does not need a page to itself.
+            full.getPixels(px, 0, w, 0, 0, w, h)
+            var x0 = w; var x1 = 0; var y0 = h; var y1 = 0
+            for (y in 0 until h) for (x in 0 until w) if (px[y * w + x] ushr 24 != 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+            if (x1 < x0) { x0 = 0; x1 = 0; y0 = 0; y1 = 0 }
+            val bmp = Bitmap.createBitmap(x1 - x0 + 1, y1 - y0 + 1, Bitmap.Config.ARGB_8888)
+            bmp.setPixels(px, y0 * w + x0, w, 0, 0, bmp.width, bmp.height); full.recycle()
+            val l = left + x0 / scale; val t = top + y0 / scale; val pw = bmp.width / scale; val ph = bmp.height / scale
+            val on = Canvas(bmp); on.scale(scale, scale); on.translate(-l, -t)
+            Pen(on, key.hashCode() + only).stain(l, t, pw, ph)
+            return Sprite(bmp, l, t, pw, ph, scale)
+        }
+        val body = lay(-1)
+        Rig(body, joints, joints.indices.map { lay(it) })
+    }
 }

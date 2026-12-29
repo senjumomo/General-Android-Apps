@@ -20,7 +20,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
     private val file = File(context.filesDir, "world.sav")
     private val notes = File(context.filesDir, "journal.txt")
     private val prefs = context.getSharedPreferences("longebb", Context.MODE_PRIVATE)
-    private lateinit var scene: Scene
+    internal lateinit var scene: Scene
     private lateinit var hud: Hud
     private val typeface = face
     private var unit = 1f

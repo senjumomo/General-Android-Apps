@@ -652,7 +652,7 @@ class Hud(private val scene: Scene, private val face: Typeface) {
             Triple("sound", "Sound", ui.sound) to "Surf, wind, music box and knocks", Triple("buzz", "Vibration", ui.buzz) to "A nudge when something hurts you",
             Triple("autolight", "Light lamps for me", ui.autoLight) to "Uses what you carry when it gets dark", Triple("lefty", "Left-handed", ui.lefty) to "Swaps the stick and the buttons",
             Triple("hints", "Show what to do next", ui.hints) to "The line under the tide table",
-            Triple("ink", "Living ink", ui.ink) to "Fire shadows, shivering lines, hatched dark. Off runs lighter",
+            Triple("ink", "Living ink", ui.ink) to "Firelight, water, limbs and a restless page. Off runs lighter",
         ).forEachIndexed { k, (a, note) ->
             val y = 54f + k * 43
             card(c, 18f, y, 502f, y + 39, Ink.PAPER, 1.3f, 780 + k)

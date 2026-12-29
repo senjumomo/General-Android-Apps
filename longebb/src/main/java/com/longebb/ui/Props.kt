@@ -238,11 +238,13 @@ internal fun Pen.prop(k: Kind, state: Int, v: Int) {
 internal fun Pen.beast(b: Beast, awake: Boolean) {
     when (b) {
         Beast.EEL -> { // a ribbon of a thing with a face it doesn't deserve
-            limb(Ink.PLUM, 6f, -58f, -4f, -48f, -30f, -30f, -14f, 12f); limb(Ink.PLUM, 13f, -32f, -14f, -14f, 10f, 4f, -10f, 16f); limb(Ink.PLUM, 16f, 2f, -8f, 10f, -46f, 30f, -44f, 15f)
+            joint(-31f, -14f, Move.TRAIL, 11f) { limb(Ink.PLUM, 6f, -58f, -4f, -48f, -30f, -30f, -14f, 12f) }; limb(Ink.PLUM, 13f, -32f, -14f, -14f, 10f, 4f, -10f, 16f); limb(Ink.PLUM, 16f, 2f, -8f, 10f, -46f, 30f, -44f, 15f)
             for (i in 0..5) slab(Ink.MOSS, -28f + i * 8, -14f + i % 3 * 4, -26f + i * 8, -26f - i % 2 * 6, -20f + i * 8, -12f, shade = 0f, out = 1.2f)
-            slab(Ink.PLUM, 18f, -40f, 24f, -58f, 42f, -60f, 62f, -48f, 44f, -45f, 60f, -36f, 40f, -31f, 26f, -30f, shade = .7f)
-            for (i in 0..3) { slab(Ink.BONE, 44f + i * 4, -49f, 46f + i * 4, -43f, 48f + i * 4, -49f, shade = 0f, out = .7f) }
-            oval(Ink.BONE, 34f, -51f, 5f, 5.4f, 0f, 1.5f); dot(Ink.LINE, 36f, -50f, 1.5f); scratch(27f, -58f, 40f, -55f, 1.6f)
+            joint(26f, -42f, Move.BITE, -16f, front = true) {
+                slab(Ink.PLUM, 18f, -40f, 24f, -58f, 42f, -60f, 62f, -48f, 44f, -45f, 60f, -36f, 40f, -31f, 26f, -30f, shade = .7f)
+                for (i in 0..3) { slab(Ink.BONE, 44f + i * 4, -49f, 46f + i * 4, -43f, 48f + i * 4, -49f, shade = 0f, out = .7f) }
+                oval(Ink.BONE, 34f, -51f, 5f, 5.4f, 0f, 1.5f); dot(Ink.LINE, 36f, -50f, 1.5f); scratch(27f, -58f, 40f, -55f, 1.6f)
+            }
         }
         Beast.URCHIN -> {
             for (i in 0 until 26) { val a = i * .2417f; val q = 30f + (i * 7) % 11; scratch(cos(a) * 14, -28f + sin(a) * 14, cos(a) * q, -28f + sin(a) * q, 2.3f, if (i % 3 == 0) Ink.SEPIA else Ink.LINE) }
@@ -251,48 +253,51 @@ internal fun Pen.beast(b: Beast, awake: Boolean) {
             else { oval(Ink.BONE, -5f, -30f, 5f, 3.6f, 0f, 1.4f); oval(Ink.BONE, 8f, -30f, 4f, 3.2f, 0f, 1.4f); dot(Ink.LINE, -4f, -29f, 1.3f); dot(Ink.LINE, 8.6f, -29f, 1.2f) }
         }
         Beast.HOLLOW -> { // the suit is empty; look inside
-            for (s in listOf(-1f, 1f)) { limb(Ink.SLATE, 12f, s * 9, -48f, s * 13, -24f, s * 11, -2f, 9f); slab(Ink.LINE, s * 11 - 9, 6f, s * 11 - 8, -7f, s * 11 + 9, -7f, s * 11 + 13, 6f, shade = 0f) }
-            limb(Ink.SLATE, 11f, -18f, -86f, -36f, -66f, -30f, -44f, 7f); limb(Ink.SLATE, 11f, 18f, -86f, 38f, -78f, 44f, -60f, 7f)
-            slab(Ink.BRASS, -36f, -44f, -25f, -46f, -23f, -34f, -31f, -30f, -37f, -35f, shade = .4f, out = 1.6f); slab(Ink.BRASS, 39f, -62f, 49f, -58f, 47f, -48f, 39f, -50f, shade = .4f, out = 1.6f)
+            for (s in listOf(-1f, 1f)) joint(s * 9, -48f, Move.STEP, 15f, s * 1.57f) { limb(Ink.SLATE, 12f, s * 9, -48f, s * 13, -24f, s * 11, -2f, 9f); slab(Ink.LINE, s * 11 - 9, 6f, s * 11 - 8, -7f, s * 11 + 9, -7f, s * 11 + 13, 6f, shade = 0f) }
+            joint(-18f, -84f, Move.STEP, 12f, 1.57f) { limb(Ink.SLATE, 11f, -18f, -86f, -36f, -66f, -30f, -44f, 7f); slab(Ink.BRASS, -36f, -44f, -25f, -46f, -23f, -34f, -31f, -30f, -37f, -35f, shade = .4f, out = 1.6f) }
+            joint(18f, -84f, Move.BITE, -62f) { limb(Ink.SLATE, 11f, 18f, -86f, 38f, -78f, 44f, -60f, 7f); slab(Ink.BRASS, 39f, -62f, 49f, -58f, 47f, -48f, 39f, -50f, shade = .4f, out = 1.6f) }
             slab(Ink.SLATE, -22f, -42f, -24f, -76f, -16f, -94f, 16f, -94f, 23f, -76f, 21f, -42f, 8f, -46f, -4f, -40f, shade = .85f, out = 2.5f)
             slab(Ink.LINE, -4f, -76f, 7f, -80f, 5f, -62f, -5f, -56f, shade = 0f, out = 1f); scratch(-18f, -54f, 16f, -52f, 2.2f, Ink.WOOD)
             blob(Ink.SLATE, -25f, -92f, -28f, -114f, -12f, -132f, 12f, -132f, 28f, -114f, 26f, -92f, 0f, -88f, shade = .8f, out = 2.7f)
             oval(Ink.BRASS, 5f, -110f, 15f, 15f, .5f, 2f); oval(Ink.LINE, 5f, -110f, 11f, 11f, 0f, 1f); scratch(-2f, -118f, 10f, -101f, 1.1f, Ink.SLATE); scratch(8f, -119f, 4f, -106f, .9f, Ink.SLATE)
-            rag(Ink.MOSS, -22f, -98f, 26f, 104f, 5f); rag(Ink.MOSS, 19f, -90f, 22f, 82f, 5f)
+            joint(-22f, -98f, Move.TRAIL, 9f, front = true) { rag(Ink.MOSS, -22f, -98f, 26f, 104f, 5f) }; joint(19f, -90f, Move.TRAIL, 9f, 2f, true) { rag(Ink.MOSS, 19f, -90f, 22f, 82f, 5f) }
         }
         Beast.MIMIC -> {
             blob(Ink.PLUM, -40f, 4f, -44f, -18f, -16f, -27f, 16f, -27f, 44f, -16f, 38f, 6f, 0f, 13f)
             slab(Ink.LINE, -42f, -18f, -38f, -56f, 0f, -70f, 38f, -56f, 43f, -18f, 0f, -10f, shade = 0f)
-            for (i in 0..7) { slab(Ink.BONE, -38f + i * 10, -20f + abs(i - 3.5f), -33f + i * 10, -40f - i % 2 * 6, -29f + i * 10, -20f + abs(i - 3.5f), shade = .2f, out = 1.1f); slab(Ink.BONE, -36f + i * 9.6f, -62f, -32f + i * 9.6f, -46f - i % 2 * 5, -28f + i * 9.6f, -62f, shade = .2f, out = 1.1f) }
-            slab(Ink.FLESH, -45f, -56f, -38f, -74f, -24f, -80f, -12f, -90f, 0f, -84f, 14f, -91f, 26f, -79f, 40f, -73f, 45f, -55f, 34f, -64f, 15f, -68f, -8f, -68f, -29f, -64f)
-            for (s in listOf(-1f, 1f)) { limb(Ink.FLESH, 3f, s * 22, -78f, s * 30, -86f, s * 28, -92f, 2f, out = 1f); oval(Ink.BONE, s * 28, -88f, 5f, 5.4f, 0f, 1.4f); dot(Ink.LINE, s * 28 + 1, -87f, 1.6f) }
-            slab(Ink.RUST, -8f, -22f, 4f, -34f, 22f, -28f, 40f, -6f, 30f, 2f, 14f, -14f, shade = .4f, out = 1.6f)
+            for (i in 0..7) slab(Ink.BONE, -38f + i * 10, -20f + abs(i - 3.5f), -33f + i * 10, -40f - i % 2 * 6, -29f + i * 10, -20f + abs(i - 3.5f), shade = .2f, out = 1.1f)
+            joint(-42f, -30f, Move.BITE, -19f, front = true) {
+                for (i in 0..7) slab(Ink.BONE, -36f + i * 9.6f, -62f, -32f + i * 9.6f, -46f - i % 2 * 5, -28f + i * 9.6f, -62f, shade = .2f, out = 1.1f)
+                slab(Ink.FLESH, -45f, -56f, -38f, -74f, -24f, -80f, -12f, -90f, 0f, -84f, 14f, -91f, 26f, -79f, 40f, -73f, 45f, -55f, 34f, -64f, 15f, -68f, -8f, -68f, -29f, -64f)
+                for (s in listOf(-1f, 1f)) { limb(Ink.FLESH, 3f, s * 22, -78f, s * 30, -86f, s * 28, -92f, 2f, out = 1f); oval(Ink.BONE, s * 28, -88f, 5f, 5.4f, 0f, 1.4f); dot(Ink.LINE, s * 28 + 1, -87f, 1.6f) }
+            }
+            joint(-4f, -24f, Move.TRAIL, 7f, front = true) { slab(Ink.RUST, -8f, -22f, 4f, -34f, 22f, -28f, 40f, -6f, 30f, 2f, 14f, -14f, shade = .4f, out = 1.6f) }
         }
         Beast.MITE -> {
-            for (i in -2..2) { limb(Ink.RUST, 2f, i * 3f, -7f, i * 6f, -11f, i * 6.4f, 4f, .8f, out = .9f) }
+            for (i in -2..2) joint(i * 3f, -7f, Move.STEP, 26f, i * 2.2f) { limb(Ink.RUST, 2f, i * 3f, -7f, i * 6f, -11f, i * 6.4f, 4f, .8f, out = .9f) }
             oval(Ink.RUST, 0f, -11f, 10f, 8f, .7f, 1.7f); for (i in 0..2) scratch(-6f + i * 5, -17f, -8f + i * 6, -23f, 1.2f); dot(Ink.BONE, 5f, -12f, 2.4f); dot(Ink.LINE, 5.6f, -12f, 1f)
         }
         Beast.TOLLER -> { // stilts under a stolen bell
-            for (s in listOf(-1f, 1f)) for (i in 0..1) {
+            for (s in listOf(-1f, 1f)) for (i in 0..1) joint(s * (28f + i * 26), -98f, Move.STEP, 6f, i * 3.14f + s * .9f) {
                 val hip = s * (28f + i * 26); val knee = s * (84f + i * 44)
                 limb(Ink.FLESH, 15f, hip, -96f, knee * .8f, -170f + i * 26, knee, -118f + i * 22, 9f, out = 2.2f); limb(Ink.FLESH, 10f, knee, -118f + i * 22, knee * 1.06f, -56f, knee * (.9f + i * .04f), 12f - i * 5, 3f, out = 2f)
                 for (q in 0..3) scratch(knee, -100f + i * 20 + q * 16, knee + s * 8, -92f + i * 20 + q * 16, 1.4f)
             }
             blob(Ink.LINE, -76f, -78f, -40f, -96f, 40f, -96f, 78f, -78f, 44f, -62f, -44f, -62f, shade = 0f)
             for ((x, y, q) in listOf(Triple(-26f, -78f, 8f), Triple(2f, -74f, 10f), Triple(29f, -79f, 7f))) { oval(Ink.BONE, x, y, q, q * .9f, 0f, 1.6f); dot(Ink.LINE, x + 2, y + 1, q * .3f) }
-            limb(Ink.FLESH, 11f, -4f, -66f, -10f, -40f, 2f, -24f, 9f); oval(Ink.BRASS, 3f, -20f, 13f, 14f, .7f, 2.2f)
+            joint(-4f, -70f, Move.TRAIL, 17f) { limb(Ink.FLESH, 11f, -4f, -66f, -10f, -40f, 2f, -24f, 9f); oval(Ink.BRASS, 3f, -20f, 13f, 14f, .7f, 2.2f) }
             slab(Ink.BRASS, -92f, -82f, -80f, -100f, -72f, -146f, -66f, -204f, -44f, -250f, -14f, -268f, 14f, -268f, 46f, -248f, 66f, -204f, 73f, -146f, 82f, -98f, 95f, -80f, 50f, -88f, 0f, -84f, -48f, -89f, shade = .95f, out = 3.2f)
             limb(Ink.SLATE, 9f, -80f, -104f, 0f, -94f, 82f, -104f, 9f, out = 1.8f); limb(Ink.SLATE, 7f, -62f, -212f, 0f, -200f, 62f, -212f, 7f, out = 1.7f)
             slab(Ink.LINE, 24f, -236f, 32f, -206f, 22f, -186f, 38f, -158f, 28f, -126f, 48f, -160f, 34f, -186f, 43f, -208f, shade = 0f, out = 1f)
-            slab(Ink.WOOD, -18f, -264f, -12f, -290f, 14f, -291f, 20f, -264f, shade = .5f, out = 2f); for (i in 0..5) scratch(-56f + i * 9, -180f + i * 7, -44f + i * 9, -150f + i * 5, 1.4f); rag(Ink.MOSS, -60f, -190f, 60f, 96f, 9f); rag(Ink.MOSS, 62f, -200f, 50f, 84f, 8f); rag(Ink.MOSS, -26f, -262f, 44f, 110f, 7f)
+            slab(Ink.WOOD, -18f, -264f, -12f, -290f, 14f, -291f, 20f, -264f, shade = .5f, out = 2f); for (i in 0..5) scratch(-56f + i * 9, -180f + i * 7, -44f + i * 9, -150f + i * 5, 1.4f); for ((k, q) in listOf(floatArrayOf(-60f, -190f, 60f, 96f, 9f), floatArrayOf(62f, -200f, 50f, 84f, 8f), floatArrayOf(-26f, -262f, 44f, 110f, 7f)).withIndex()) joint(q[0], q[1], Move.TRAIL, 7f, k * 1.9f, true) { rag(Ink.MOSS, q[0], q[1], q[2], q[3], q[4]) }
         }
         else -> { // the Widow: an angler in mourning
-            for (i in 0..6) rag(Ink.PLUM, -52f + i * 11, -70f, 84f + i * 13 % 30, 112f - i * 9f, 14f, 2f)
-            slab(Ink.LINE, -80f, -84f, -118f, -132f, -146f, -146f, -126f, -108f, -144f, -84f, -118f, -70f, -138f, -28f, -98f, -46f, -78f, -58f, shade = 0f)
+            for (i in 0..6) joint(-52f + i * 11, -70f, Move.TRAIL, 8f, i * .8f) { rag(Ink.PLUM, -52f + i * 11, -70f, 84f + i * 13 % 30, 112f - i * 9f, 14f, 2f) }
+            joint(-84f, -72f, Move.TRAIL, 13f) { slab(Ink.LINE, -80f, -84f, -118f, -132f, -146f, -146f, -126f, -108f, -144f, -84f, -118f, -70f, -138f, -28f, -98f, -46f, -78f, -58f, shade = 0f) }
             slab(Ink.PLUM, -92f, -72f, -66f, -112f, -48f, -150f, -28f, -126f, -8f, -168f, 14f, -138f, 38f, -160f, 50f, -128f, 86f, -112f, 112f, -76f, 98f, -48f, 66f, -12f, 10f, -8f, -44f, -24f, -80f, -48f, shade = .95f, out = 3f)
             slab(Ink.LINE, 0f, -68f, 44f, -86f, 112f, -78f, 102f, -46f, 74f, -16f, 30f, -14f, shade = 0f)
             for (i in 0..8) slab(Ink.BONE, 10f + i * 11f, -78f, 16f + i * 10.6f, -40f + i % 2 * 10, 19f + i * 11f, -79f, shade = .2f, out = 1f)
-            for (i in 0..7) slab(Ink.BONE, 26f + i * 8.6f, -14f - i * 1.5f, 32f + i * 9f, -44f - i % 2 * 8, 35f + i * 8.6f, -15f - i * 1.5f, shade = .2f, out = 1f)
+            joint(16f, -26f, Move.BITE, 6f, front = true) { for (i in 0..7) slab(Ink.BONE, 26f + i * 8.6f, -14f - i * 1.5f, 32f + i * 9f, -44f - i % 2 * 8, 35f + i * 8.6f, -15f - i * 1.5f, shade = .2f, out = 1f) }
             oval(Ink.BONE, 40f, -106f, 11f, 9f, 0f, 2f); dot(Ink.LINE, 44f, -104f, 2.4f); oval(Ink.BONE, 66f, -102f, 7f, 6f, 0f, 1.7f); dot(Ink.LINE, 68f, -101f, 1.7f); scratch(24f, -120f, 56f, -112f, 3f)
             for (i in 0..3) { val x = -30f + i * 24; limb(Ink.FLESH, 4f, x, -136f + i % 2 * 10, x + 6, -170f, x + 26, -172f + i * 7, 1.6f, out = 1.3f); oval(Ink.FLAME, x + 28, -168f + i * 7, 6f, 6f, 0f, 1.4f) }
             for (i in 0..6) scratch(-60f + i * 14, -96f, -52f + i * 14, -52f, 1.3f)

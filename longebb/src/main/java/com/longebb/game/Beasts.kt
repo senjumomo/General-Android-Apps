@@ -3,6 +3,7 @@ package com.longebb.game
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -120,6 +121,7 @@ internal class Beasts(private val s: Sim) {
     }
 
     private fun step(m: Mob, dt: Float) {
+        m.gait = max(0f, m.gait - dt * 4)
         m.think -= dt; m.cooldown -= dt
         m.angry = (m.angry - dt).coerceAtLeast(0f); m.hurt = (m.hurt - dt * 4).coerceAtLeast(0f)
         if (m.ring > 0) { m.ring += dt * 1.1f; if (m.ring > 1f) m.ring = 0f }
@@ -275,7 +277,7 @@ internal class Beasts(private val s: Sim) {
     private fun walk(m: Mob, vx: Float, vy: Float, speed: Float, dt: Float): Boolean {
         m.vx = vx; m.vy = vy
         if (abs(vx) > .1f) m.faceLeft = vx < 0
-        m.walk += speed * dt
+        m.walk += speed * dt; m.gait = min(1f, m.gait + dt * 14)
         return shove(m, vx * speed * dt, vy * speed * dt)
     }
 
