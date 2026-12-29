@@ -1,11 +1,37 @@
 package com.longebb.ui
 
+import com.longebb.game.Beast
 import com.longebb.game.Biome
+import com.longebb.game.Hero
 import com.longebb.game.Item
 import com.longebb.game.Kind
 import com.longebb.game.Thing
 import com.longebb.game.World
 import kotlin.math.sin
+
+internal fun Pen.razor(x: Float, y: Float, a: Float) {
+    c.save(); c.translate(x, y); c.rotate(a)
+    blob(Ink.BONE, -7f, 5f, -8f, -12f, -2f, -26f, 4f, -22f, 8f, -10f, 6f, 5f, shade = .5f, out = 1.8f)
+    for (i in -1..1) scratch(0f, 3f, i * 4f, -16f, .8f, Ink.SEPIA)
+    c.restore()
+}
+
+internal fun Pen.cog(x: Float, y: Float, r: Float) {
+    val n = 16
+    slab(Ink.BRASS, *FloatArray(n * 2) { i ->
+        val a = (i / 2) * 6.2832f / n; val q = if ((i / 2) % 2 == 0) r * 1.12f else r * .84f
+        if (i % 2 == 0) x + kotlin.math.cos(a) * q else y + sin(a) * q
+    }, out = 1.7f)
+    dot(Ink.LINE, x, y, r * .34f)
+}
+
+internal fun Pen.pot() {
+    limb(Ink.WOOD, 4f, -30f, 12f, -18f, -20f, -17f, -30f); limb(Ink.WOOD, 4f, 31f, 12f, 19f, -20f, 17f, -30f)
+    blob(Ink.PLUM, -26f, -38f, -35f, -16f, -18f, 4f, 16f, 5f, 35f, -14f, 27f, -38f, shade = .7f)
+    oval(Ink.WOOD, 0f, -37f, 26f, 6f, 0f, 2f)
+    dot(Ink.LICHEN, -9f, -38f, 3f); dot(Ink.FLESH, 7f, -36f, 3f)
+    limb(Ink.WOOD, 4f, 12f, -37f, 18f, -56f, 28f, -68f, 3f)
+}
 
 /** Every drawing in the game. Units are world units; (0,0) is where the thing touches the ground. */
 class Blocks(scale: Float) {
@@ -57,30 +83,21 @@ class Blocks(scale: Float) {
             scratch(-2f, -110f, -40f, -20f, 1.1f); scratch(4f, -110f, 32f, -52f, 1.1f)
         }
         Kind.LIGHTHOUSE, Kind.DROP -> null
+        else -> prop(t.kind, stateOf(t), if (t.kind in VARIED) t.variant else 0)
     }
 
-    private fun Pen.razor(x: Float, y: Float, a: Float) {
-        c.save(); c.translate(x, y); c.rotate(a)
-        blob(Ink.BONE, -7f, 5f, -8f, -12f, -2f, -26f, 4f, -22f, 8f, -10f, 6f, 5f, shade = .5f, out = 1.8f)
-        for (i in -1..1) scratch(0f, 3f, i * 4f, -16f, .8f, Ink.SEPIA)
-        c.restore()
+    private fun prop(k: Kind, state: Int, v: Int): Sprite {
+        val b = Props.bounds(k)
+        return book.get("$k$state$v", b[0], b[1], b[2], b[3], stained = k != Kind.CAVE_ROPE) { prop(k, state, v) }
     }
 
-    private fun Pen.cog(x: Float, y: Float, r: Float) {
-        val n = 16
-        slab(Ink.BRASS, *FloatArray(n * 2) { i ->
-            val a = (i / 2) * 6.2832f / n; val q = if ((i / 2) % 2 == 0) r * 1.12f else r * .84f
-            if (i % 2 == 0) x + kotlin.math.cos(a) * q else y + sin(a) * q
-        }, out = 1.7f)
-        dot(Ink.LINE, x, y, r * .34f)
-    }
-
-    private fun Pen.pot() {
-        limb(Ink.WOOD, 4f, -30f, 12f, -18f, -20f, -17f, -30f); limb(Ink.WOOD, 4f, 31f, 12f, 19f, -20f, 17f, -30f)
-        blob(Ink.PLUM, -26f, -38f, -35f, -16f, -18f, 4f, 16f, 5f, 35f, -14f, 27f, -38f, shade = .7f)
-        oval(Ink.WOOD, 0f, -37f, 26f, 6f, 0f, 2f)
-        dot(Ink.LICHEN, -9f, -38f, 3f); dot(Ink.FLESH, 7f, -36f, 3f)
-        limb(Ink.WOOD, 4f, 12f, -37f, 18f, -56f, 28f, -68f, 3f)
+    /** Which picture of itself a thing shows: 0 plain, 1 spent or empty, 2 and up part way through something. */
+    private fun stateOf(t: Thing) = when (t.kind) {
+        Kind.RACK -> if (t.count == 0) 1 else if (t.regrow > 0) 2 else 3
+        Kind.BARREL -> if (t.count == 0) 1 else 2
+        Kind.KELP_BED -> if (t.count == 0) 1 else if (t.regrow > 0) 2 else 3
+        Kind.TRAP -> if (t.regrow > 0) 1 else 2
+        else -> if (t.regrow > 0 && !t.kind.built) 1 else 0
     }
 
     private fun stump() = book.get("stump", -36f, -48f, 38f, 16f) {
@@ -139,7 +156,7 @@ class Blocks(scale: Float) {
         for (x in listOf(-70f, -48f, -20f, 50f)) dot(Ink.LINE, x, -3f, 1.4f)
     }
 
-    /** Four states of repair, from a leaning ruin to a working lamp. */
+    /** Eight states of repair, from a leaning ruin to a working lamp. */
     fun lighthouse(stage: Int) = book.get("light$stage", -124f, -420f, 128f, 38f) {
         fun lean(y: Float) = y * y * .00026f // it has been slowly giving up
         fun half(y: Float) = 52f + y * .085f
@@ -153,19 +170,23 @@ class Blocks(scale: Float) {
         }
         for (i in 0..15) { val y = -14f - (i * 61) % 240; val x = lean(y) - 32 + (i * 37) % 60; scratch(x, y, x + 9, y + 1, .8f); scratch(x + 9, y, x + 9, y + 6, .7f) } // bricks
         slab(Ink.LINE, -17f, 7f, -16f, -34f, -5f, -52f, 9f, -46f, 15f, -30f, 16f, 7f, shade = 0f)
-        slab(if (stage > 1) Ink.FLAME else Ink.LINE, 0f, -104f, 3f, -124f, 13f, -122f, 13f, -103f, shade = 0f); slab(if (stage > 0) Ink.FLAME else Ink.LINE, -2f, -184f, 0f, -202f, 10f, -200f, 10f, -184f, shade = 0f)
-        if (stage == 0) { // the wound in its side
+        slab(if (stage > 1) Ink.FLAME else Ink.LINE, 0f, -104f, 3f, -124f, 13f, -122f, 13f, -103f, shade = 0f); slab(if (stage > 3) Ink.FLAME else Ink.LINE, -2f, -184f, 0f, -202f, 10f, -200f, 10f, -184f, shade = 0f)
+        if (stage > 0) for (i in 0..5) slab(Ink.SLATE, -70f + i * 24, 12f, -68f + i * 24, -8f - i % 2 * 5, -50f + i * 24, -9f - i % 2 * 4, -47f + i * 24, 12f, shade = .5f, out = 1.7f)
+        if (stage < 3) { // the wound in its side
             slab(Ink.LINE, 20f, -146f, 33f, -160f, 30f, -172f, 46f, -186f, 44f, -214f, 30f, -206f, 28f, -188f, 14f, -174f, shade = 0f)
-            limb(Ink.WOOD, 7f, 4f, -150f, 26f, -168f, 54f, -178f, 6f); limb(Ink.WOOD, 7f, 10f, -196f, 28f, -192f, 56f, -200f, 6f)
-        }
+            if (stage > 0) { limb(Ink.WOOD, 7f, 4f, -150f, 26f, -168f, 54f, -178f, 6f); limb(Ink.WOOD, 7f, 10f, -196f, 28f, -192f, 56f, -200f, 6f) }
+        } else { slab(Ink.FLESH, 16f, -144f, 36f, -150f, 48f, -186f, 44f, -216f, 26f, -210f, 14f, -174f, shade = .5f, out = 1.4f); for (i in 0..4) scratch(20f, -156f - i * 12, 44f, -158f - i * 12, 1f) }
+        if (stage > 3) { cog(-40f, -128f, 15f); cog(-25f, -148f, 10f) }
         c.save(); c.translate(lean(-270f), 0f); c.rotate(5f, 0f, -268f)
         slab(Ink.WOOD, -46f, -260f, -50f, -274f, 48f, -278f, 46f, -260f, shade = .5f)
         for (i in -3..3) limb(Ink.LINE, 2f, i * 14f, -274f, i * 14.4f, -284f, i * 15f, -294f, 1.4f, out = .8f)
-        slab(when (stage) { 3 -> Ink.FLAME; 2 -> Ink.GHOST; else -> Ink.LINE }, -26f, -276f, -23f, -328f, 24f, -330f, 26f, -278f, shade = if (stage == 2) .3f else 0f)
+        slab(when (stage) { 7 -> Ink.FLAME; 6 -> Ink.GHOST; else -> Ink.LINE }, -26f, -276f, -23f, -328f, 24f, -330f, 26f, -278f, shade = if (stage == 6) .3f else 0f)
         for (x in listOf(-10f, 9f)) limb(Ink.LINE, 2.4f, x, -277f, x - 1, -300f, x, -329f, 2f, out = 1f)
-        if (stage == 3) { oval(Ink.BONE, 0f, -303f, 11f, 13f, 0f, 1.4f) }
-        if (stage < 2) slab(Ink.MOSS, -38f, -324f, -24f, -344f, -10f, -340f, -4f, -362f, 8f, -346f, 12f, -330f, 22f, -328f, shade = .7f)
+        if (stage == 7) { oval(Ink.BONE, 0f, -303f, 11f, 13f, 0f, 1.4f) }
+        if (stage == 6) oval(Ink.BRASS, 0f, -302f, 15f, 17f, .5f, 1.8f).also { oval(Ink.GHOST, 0f, -302f, 10f, 12f, .3f, 1.4f) }
+        if (stage < 3) slab(Ink.MOSS, -38f, -324f, -24f, -344f, -10f, -340f, -4f, -362f, 8f, -346f, 12f, -330f, 22f, -328f, shade = .7f)
         else { slab(Ink.MOSS, -42f, -325f, -26f, -346f, -8f, -372f, 0f, -392f, 8f, -372f, 28f, -346f, 42f, -327f, shade = .7f); oval(Ink.BRASS, 0f, -396f, 5f, 5f, .4f, 1.6f) }
+        if (stage > 4) { limb(Ink.WOOD, 5f, 40f, -270f, 58f, -278f, 74f, -280f, 3f); bell(66f, -250f, 13f) }
         c.restore()
     }
 
@@ -175,13 +196,13 @@ class Blocks(scale: Float) {
         limb(Ink.PLUM, 6f, 0f, -1f, 2.5f, 13f, 0f, 28f, 4f)
         slab(Ink.LINE, -4f, 25f, 4f, 24f, 6f, 29f, 12f, 31f, 12f, 35f, -5f, 35f, shade = 0f, out = 1.4f)
     }
-    val coat = book.get("coat", -28f, -46f, 30f, 16f) {
+    private val coatPim = book.get("coat", -28f, -46f, 30f, 16f) {
         slab(Ink.PAPER, -15f, 5f, -14f, -12f, -9f, -36f, 9f, -36f, 14f, -12f, 17f, 4f, 11f, 1f, 8f, 9f, 2f, 3f, -4f, 9f, -9f, 3f, shade = .7f)
         for (y in listOf(-24f, -16f, -8f, 0f)) scratch(-15f, y + j(1f), 16f, y + j(1f), 1.9f, Ink.PLUM)
         blob(Ink.RUST, -13f, -30f, -13f, -39f, 12f, -40f, 14f, -31f, 2f, -26f, out = 1.7f)
         slab(Ink.RUST, 3f, -30f, 10f, -31f, 14f, -14f, 17f, -4f, 12f, -7f, 10f, -1f, 7f, -8f, out = 1.7f)
     }
-    val oilskin = book.get("oilskin", -32f, -46f, 34f, 20f) {
+    private val oilskin = book.get("oilskin", -32f, -46f, 34f, 20f) {
         slab(Ink.PLUM, -21f, 11f, -18f, -12f, -10f, -38f, 10f, -38f, 18f, -12f, 23f, 10f, 15f, 6f, 9f, 14f, 1f, 8f, -7f, 15f, -13f, 7f, shade = .7f)
         scratch(-1f, -34f, 0f, 9f, 1.2f); for (y in listOf(-24f, -12f, 0f)) dot(Ink.BRASS, 4f, y, 1.7f)
     }
@@ -189,7 +210,15 @@ class Blocks(scale: Float) {
         limb(Ink.PAPER, 5.5f, 0f, 0f, 3.5f, 12f, 0f, 23f, 3.6f)
         slab(Ink.WOOD, -3f, 21f, 3f, 21f, 5f, 27f, 3f, 31f, 0f, 27f, -2f, 31f, -5f, 27f, shade = 0f, out = 1.3f)
     }
-    val helmet = book.get("helmet", -44f, -78f, 46f, 10f) {
+    fun coat(h: Hero) = if (h == Hero.PIM) coatPim else book.get("coat$h", -28f, -46f, 30f, 16f) { coat(h) }
+    fun helmet(h: Hero) = if (h == Hero.PIM) helmetPim else book.get("helmet$h", -44f, -84f, 46f, 10f) { helmet(h) }
+    /** What a worn thing looks like on, drawn over the coat. */
+    fun worn(i: Item) = when (i) {
+        Item.OILSKIN -> oilskin
+        Item.SHELL_ARMOUR, Item.CLOAK, Item.SHIELD, Item.BOOTS -> book.get("worn$i", -34f, -48f, 36f, 22f) { worn(i) }
+        else -> null
+    }
+    private val helmetPim = book.get("helmet", -44f, -78f, 46f, 10f) {
         limb(Ink.WOOD, 4f, -4f, -56f, -7f, -64f, -3f, -72f, 3f); slab(Ink.WOOD, -9f, -70f, 3f, -74f, 4f, -70f, -8f, -66f, shade = 0f, out = 1.4f)
         blob(Ink.BRASS, -29f, 3f, -35f, -20f, -28f, -48f, -6f, -61f, 18f, -56f, 33f, -34f, 32f, -10f, 30f, 3f, 0f, 6f, shade = .75f, out = 2.8f)
         slab(Ink.WOOD, -33f, -4f, 0f, -1f, 33f, -5f, 35f, 3f, 1f, 7f, -35f, 4f, shade = .5f, out = 1.9f)
@@ -201,12 +230,16 @@ class Blocks(scale: Float) {
 
     // ---- beasts ----
 
-    val skitter = book.get("skitter", -40f, -48f, 42f, 14f) {
+    fun beast(b: Beast, awake: Boolean): Sprite = when (b) {
+        Beast.SKITTER -> skitter; Beast.PINCHER -> pincher; Beast.BOATBACK -> boatback; Beast.JELLY -> moonJelly; Beast.ANGLER -> angler
+        else -> { val o = Props.bounds(b); book.get("$b$awake", o[0], o[1], o[2], o[3]) { beast(b, awake) } }
+    }
+    private val skitter = book.get("skitter", -40f, -48f, 42f, 14f) {
         for (s in listOf(-1f, 1f)) for (i in 0..2) { limb(Ink.RUST, 3f, s * 8f, -11f, s * (20f + i * 3), -27f + i * 7, s * (25f + i * 4), -10f + i * 5, 2f, out = 1.2f); limb(Ink.RUST, 2f, s * (25f + i * 4), -10f + i * 5, s * (25f + i * 4), 0f + i * 3, s * (21f + i * 4), 6f + i * 2, .8f, out = 1.1f) }
         slab(Ink.RUST, -15f, -9f, -18f, -18f, -9f, -26f, 0f, -24f, 9f, -27f, 18f, -18f, 14f, -8f, 0f, -3f, shade = .7f, out = 2f)
         for (s in listOf(-6f, 7f)) { limb(Ink.RUST, 2f, s, -23f, s * 1.5f, -31f, s * 1.1f, -38f, 1.2f, out = 1f); oval(Ink.BONE, s * 1.1f, -40f, 4f, 4.4f, 0f, 1.4f); dot(Ink.LINE, s * 1.1f + .8f, -39.6f, 1.3f) }
     }
-    val pincher = book.get("pincher", -80f, -86f, 82f, 18f) {
+    private val pincher = book.get("pincher", -80f, -86f, 82f, 18f) {
         for (s in listOf(-1f, 1f)) for (i in 0..2) { limb(Ink.PLUM, 6f, s * 15f, -18f, s * (34f + i * 5), -48f + i * 11, s * (45f + i * 6), -20f + i * 6, 3.4f); limb(Ink.PLUM, 3.6f, s * (45f + i * 6), -20f + i * 6, s * (46f + i * 7), -4f + i * 3, s * (39f + i * 7), 8f + i * 2, 1f) }
         slab(Ink.PLUM, -28f, -6f, -37f, -24f, -29f, -37f, -26f, -57f, -17f, -43f, -9f, -68f, 0f, -47f, 11f, -66f, 17f, -44f, 28f, -55f, 30f, -35f, 38f, -23f, 28f, -5f, 0f, 3f, shade = .85f, out = 2.6f)
         oval(Ink.BONE, 6f, -25f, 6f, 4.6f, 0f, 1.6f); oval(Ink.BONE, 22f, -25f, 5.4f, 4.4f, 0f, 1.6f); dot(Ink.LINE, 8f, -24f, 1.5f); dot(Ink.LINE, 23f, -24f, 1.5f)
@@ -215,7 +248,7 @@ class Blocks(scale: Float) {
         slab(Ink.RUST, 32f, -18f, 38f, -44f, 53f, -66f, 53f, -46f, 60f, -42f, 71f, -56f, 68f, -30f, 52f, -16f, shade = .7f)
         slab(Ink.RUST, -30f, -18f, -44f, -26f, -58f, -51f, -48f, -42f, -44f, -56f, -36f, -34f, -28f, -28f, shade = .7f)
     }
-    val boatback = book.get("boatback", -104f, -148f, 112f, 22f) {
+    private val boatback = book.get("boatback", -104f, -148f, 112f, 22f) {
         for (i in 0..3) { limb(Ink.FLESH, 8f, -42f + i * 24f, -26f, -54f + i * 30f, -36f, -56f + i * 32f, -13f, 5f); limb(Ink.FLESH, 5f, -56f + i * 32f, -13f, -52f + i * 32f, 0f, -60f + i * 32f, 13f, 1.4f) }
         blob(Ink.FLESH, 26f, -20f, 38f, -48f, 66f, -56f, 90f, -38f, 86f, -14f, 66f, -5f, 42f, -9f, shade = .6f)
         for (i in 0..4) limb(Ink.FLESH, 3.4f, 60f + i * 6, -11f, 64f + i * 6, 0f, 59f + i * 7, 7f + (i % 2) * 4, 1f, out = 1.2f) // whiskers
@@ -226,12 +259,12 @@ class Blocks(scale: Float) {
         slab(Ink.LINE, -22f, -88f, -10f, -91f, -4f, -78f, -18f, -76f, shade = 0f, out = 1f); limb(Ink.WOOD, 6f, -32f, -88f, -14f, -85f, 6f, -82f, 5f)
         limb(Ink.WOOD, 5f, -40f, -106f, -50f, -124f, -47f, -142f, 2f); limb(Ink.WOOD, 3f, -49f, -124f, -58f, -128f, -64f, -138f, 1f)
     }
-    val moonJelly = book.get("mjelly", -38f, -92f, 40f, 6f) {
+    private val moonJelly = book.get("mjelly", -38f, -92f, 40f, 6f) {
         for (i in 0..6) limb(Ink.FLESH, 2.4f, -16f + i * 5.4f, -48f, -26f + i * 9f + (i % 2) * 9, -30f, -21f + i * 7f + j(4f), -4f - (i % 3) * 8, .6f, out = .9f)
         slab(Ink.GHOST, -27f, -44f, -25f, -62f, -13f, -77f, 0f, -82f, 14f, -77f, 25f, -62f, 28f, -43f, 20f, -50f, 14f, -40f, 7f, -49f, 0f, -39f, -8f, -49f, -15f, -40f, -20f, -50f, shade = .6f)
         for (s in listOf(-9f, 0f, 9f)) oval(Ink.PLUM, s, -63f, 2.6f, 4f, 0f, 1f)
     }
-    val angler = book.get("angler", -98f, -112f, 82f, 14f) {
+    private val angler = book.get("angler", -98f, -112f, 82f, 14f) {
         slab(Ink.LINE, -48f, -50f, -70f, -78f, -92f, -90f, -80f, -66f, -90f, -52f, -76f, -44f, -88f, -20f, -64f, -30f, -48f, -36f, shade = 0f)
         slab(Ink.MOSS, -56f, -44f, -40f, -68f, -30f, -92f, -18f, -78f, -8f, -102f, 6f, -84f, 20f, -98f, 28f, -78f, 50f, -68f, 66f, -46f, 58f, -30f, 40f, -6f, 6f, -3f, -26f, -12f, -48f, -30f, shade = .9f, out = 2.6f)
         slab(Ink.LINE, 0f, -42f, 26f, -52f, 66f, -47f, 60f, -28f, 44f, -9f, 18f, -9f, shade = 0f)
@@ -270,6 +303,8 @@ class Blocks(scale: Float) {
             Biome.CORAL -> { repeat(3) { val x = x(); val y = y(); scratch(x, y, x + 2, y - 16, 1.4f, dark); scratch(x + 1, y - 7, x + 9, y - 14, 1.1f, dark); scratch(x + 1, y - 5, x - 7, y - 11, 1.1f, dark) }; repeat(9) { dot(dark, x(), y(), .8f + rndDot(it)) } }
             Biome.WRECKS -> { repeat(4) { val x = x(); val y = y(); scratch(x - 16, y + 3, x + 16, y - 3, 1.1f, dark); scratch(x - 11, y + 7, x + 13, y + 2, .8f, dark) }; repeat(4) { val x = x(); val y = y(); scratch(x, y, x + 6, y - 7, 1.2f, dark) } }
             Biome.SALT -> repeat(3) { val x = x() * .7f; val y = y() * .7f; scratch(x, y, x + 19, y + 7, 1.1f, dark); scratch(x, y, x - 13, y + 9, 1f, dark); scratch(x, y, x - 3, y - 15, 1f, dark); scratch(x + 19, y + 7, x + 25, y - 1, .8f, dark); scratch(x + 2, y + 3, x + 18, y + 10, .8f, pale) }
+            Biome.CAVE -> { repeat(4) { val x = x(); val y = y(); scratch(x - 14, y + 4, x + 3, y - 3, 1.4f, dark); scratch(x + 3, y - 3, x + 15, y + 5, 1f, dark) }; repeat(6) { dot(dark, x(), y(), 1f + rndDot(it)) } }
+            Biome.GLOWBED -> repeat(6) { val x = x(); val y = y(); scratch(x, y, x + 2, y - 8, .9f, dark); dot(0x5AC9CDB0, x + 2, y - 9, 1.6f); dot(0x3CC9CDB0, x + 9, y - 2, 1f) }
             Biome.TRENCH -> repeat(4) { val x = x(); val y = y(); scratch(x - 18, y, x + 18, y + 2, 1.2f, 0x663F352A) }
         }
         repeat(6) { scratch(x(), y(), x() * .2f + j(30f), y(), .35f, 0x331D1510) }
@@ -305,10 +340,12 @@ class Blocks(scale: Float) {
         for (b in Biome.entries) for (v in 0..3) litter(b, v)
         for (v in 0..2) {
             flame(v)
-            for (k in Kind.entries) { val t = Thing(k, 0f, 0f, v); thing(t); t.regrow = 1f; thing(t) }
+            for (k in Kind.entries) if (v == 0 || k in VARIED || !k.built) { val t = Thing(k, 0f, 0f, v); thing(t); t.regrow = 1f; thing(t); t.count = 1; thing(t); t.regrow = 0f; thing(t) }
         }
         for (i in Item.entries) item(i)
-        for (s in 0..3) lighthouse(s)
+        for (b in Beast.entries) beast(b, false).also { beast(b, true) }
+        for (h in Hero.entries) { helmet(h); coat(h) }
+        for (w in Item.entries) worn(w)
     }
 
     // ---- item pictures, drawn in a 48-unit square around (0,0) ----
@@ -335,10 +372,13 @@ class Blocks(scale: Float) {
             Item.DRIFTFIRE -> { slab(Ink.EMBER, -10f, 9f, -13f, -5f, -7f, -9f, -2f, -24f, 4f, -9f, 11f, -13f, 11f, 8f, shade = 0f, out = 1.7f); slab(Ink.FLAME, -4f, 7f, -5f, -2f, 0f, -11f, 5f, 0f, 4f, 7f, shade = 0f, out = 0f); limb(Ink.WOOD, 7f, -19f, 19f, 0f, 13f, 17f, 6f, 4f); limb(Ink.WOOD, 7f, 19f, 19f, 0f, 14f, -17f, 7f, 4f) }
             Item.POT -> { c.scale(.56f, .56f); c.translate(0f, 30f); pot() }
             Item.TENT -> { limb(Ink.WOOD, 3f, 0f, -14f, 1f, -20f, 5f, -25f, 1.6f, out = 1.2f); slab(Ink.MOSS, -21f, 17f, -13f, -2f, -8f, -14f, 0f, -21f, 8f, -12f, 14f, 0f, 21f, 16f, 10f, 14f, 0f, 19f, -10f, 14f, shade = .7f); slab(Ink.LINE, -5f, 16f, -4f, 3f, 0f, -6f, 5f, 4f, 7f, 16f, shade = 0f) }
+            else -> gear(i)
         }
     }
 
     companion object {
+        /** Kinds drawn three different ways. */
+        private val VARIED = setOf(Kind.BONES, Kind.CORAL_TREE, Kind.SEA_KALE, Kind.SALT_CRUST, Kind.SEA_GLASS, Kind.GLOWCAP, Kind.CLAY_BED)
         const val CLUMP_W = 106f
         const val CLUMP_H = 80f
     }

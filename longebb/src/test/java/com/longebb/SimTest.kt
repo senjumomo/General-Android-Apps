@@ -15,7 +15,7 @@ class SimTest {
     /** An empty flat stretch, so rules can be tested without the scenery interfering. */
     private fun bare() = Sim(1).apply {
         world.things.toList().forEach { world.remove(it) }
-        world.mobs.clear()
+        world.mobs.clear(); slots.clear()
     }
 
     @Test fun everyWorldCanBeWon() {
@@ -27,6 +27,8 @@ class SimTest {
             assertTrue("wrecks, seed $seed", n(Kind.WRECK) >= 3)
             assertTrue("kelp, seed $seed", n(Kind.MAST_KELP) >= 5)
             assertEquals(1, n(Kind.LIGHTHOUSE))
+            for ((k, least) in listOf(Kind.CLAY_BED to 6, Kind.BONES to 6, Kind.CORAL_TREE to 5, Kind.SEA_KALE to 5, Kind.SALT_CRUST to 4, Kind.CAVE_MOUTH to 3, Kind.BURIED_CHEST to 6, Kind.SATCHEL to 4, Kind.WHALE to 1))
+                assertTrue("$k ${n(k)}, seed $seed", n(k) >= least)
             val land = w.biomes.count { it.toInt() != 0 }
             assertTrue("land $land, seed $seed", land > 1000)
             for (t in w.things) assertNotEquals(Biome.TRENCH, w.biomeAt(t.x, t.y))
@@ -44,9 +46,10 @@ class SimTest {
 
     @Test fun craftingSpendsIngredients() {
         val s = bare()
-        assertFalse(s.craft(RECIPES[0]))
+        val hatchet = recipeFor(Item.HATCHET)!!
+        assertFalse(s.craft(hatchet))
         s.give(Item.TIMBER, 3); s.give(Item.SHELL, 2); s.give(Item.FIBRE, 1)
-        assertTrue(s.craft(RECIPES[0]))
+        assertTrue(s.craft(hatchet))
         assertTrue(s.has(Item.HATCHET))
         assertEquals(2, s.count(Item.TIMBER))
         assertEquals(0, s.count(Item.SHELL))
@@ -54,7 +57,7 @@ class SimTest {
 
     @Test fun nothingIsLostWhenThePackIsFull() {
         val s = bare()
-        assertEquals(0, s.give(Item.TIMBER, 240))
+        assertEquals(0, s.give(Item.TIMBER, 320))
         assertEquals(5, s.give(Item.STONE, 5))
         s.world.add(Thing(Kind.EELGRASS, s.x + 30, s.y))
         s.acting = true
@@ -97,20 +100,22 @@ class SimTest {
         assertTrue(s.world.mobs.none { it.beast == Beast.ANGLER })
     }
 
-    @Test fun mendingTheLampInThreeStagesWins() {
+    @Test fun mendingTheLampSevenTimesWins() {
         val s = Sim(3)
         s.world.mobs.clear()
         // Leave only the lamp, or the held button wanders off to gather driftwood.
         s.world.things.filter { it.kind != Kind.LIGHTHOUSE }.forEach { s.world.remove(it) }
         s.x = World.MID; s.y = World.MID + 10
         s.acting = true
-        for (needs in REPAIRS) {
-            needs.forEach { (i, n) -> assertEquals(0, s.give(i, n)) }
+        REPAIRS.forEachIndexed { k, job ->
+            s.slots.clear()
+            job.needs.forEach { (i, n) -> assertEquals(0, s.give(i, n)) }
             s.run(1.5f)
+            assertEquals(k + 1, s.stage)
+            assertTrue(s.slots.isEmpty())
         }
-        assertEquals(3, s.stage)
         assertTrue(s.won)
-        assertTrue(s.slots.none { slot -> REPAIRS.flatten().any { it.first == slot.item } })
+        assertEquals(1, s.log.lampsLit)
     }
 
     @Test fun savesComeBackTheSame() {
@@ -118,6 +123,8 @@ class SimTest {
         s.moveX = 1f
         s.give(Item.HATCHET, 1); s.slots[0].dur = 17; s.give(Item.JELLY, 4); s.mended[Item.STONE] = 3
         s.run(8f)
+        val box = s.world.add(Thing(Kind.CHEST, s.x + 60, s.y).also { it.store = arrayListOf(Slot(Item.KALE, 4, 0, .5f)) })
+        s.boons[Boon.QUICK] = 30f; s.learned += Item.CLOAK; s.gentle = true; s.pinned = Item.KILN
         val out = ByteArrayOutputStream().also { Save.write(s, it) }.toByteArray()
         val r = Save.read(ByteArrayInputStream(out))!!
         assertEquals(s.x, r.x, 0f); assertEquals(s.time, r.time, 0f)
@@ -125,6 +132,10 @@ class SimTest {
         assertEquals(s.world.things.size, r.world.things.size)
         assertEquals(s.world.mobs.size, r.world.mobs.size)
         assertArrayEquals(s.world.biomes, r.world.biomes)
+        assertArrayEquals(s.world.seen, r.world.seen)
+        val kept = r.world.built.single { it.kind == Kind.CHEST && it.x == box.x }.store!!.single()
+        assertEquals(Item.KALE, kept.item); assertEquals(4, kept.count); assertEquals(.5f, kept.fresh, 0f)
+        assertEquals(30f, r.boons[Boon.QUICK]); assertEquals(setOf(Item.CLOAK), r.learned); assertTrue(r.gentle); assertEquals(Item.KILN, r.pinned)
         assertNull(Save.read(ByteArrayInputStream(out.copyOf(500))))
         assertNull(Save.read(ByteArrayInputStream(ByteArray(0))))
     }
@@ -137,9 +148,9 @@ class SimTest {
             var fire: Thing? = null
             s.acting = true
             s.run(Sim.DAY + 5) {
-                if (!s.has(Item.HATCHET) && s.canCraft(RECIPES[0])) s.craft(RECIPES[0])
-                fire = s.world.things.firstOrNull { it.kind == Kind.FIRE }
-                if (s.has(Item.HATCHET) && s.canCraft(RECIPES[2]) && fire == null && !s.has(Item.DRIFTFIRE)) s.craft(RECIPES[2])
+                if (!s.has(Item.HATCHET) && s.canCraft(recipeFor(Item.HATCHET)!!)) s.craft(recipeFor(Item.HATCHET)!!)
+                fire = s.world.built.firstOrNull { it.kind == Kind.FIRE && it.fuel > 0 } // old camps have dead ones
+                if (s.has(Item.HATCHET) && s.canCraft(recipeFor(Item.DRIFTFIRE)!!) && fire == null && !s.has(Item.DRIFTFIRE)) s.craft(recipeFor(Item.DRIFTFIRE)!!)
                 val f = fire
                 if (f == null && s.phase > 0.55f) {
                     val i = s.slots.indexOfFirst { it.item == Item.DRIFTFIRE }

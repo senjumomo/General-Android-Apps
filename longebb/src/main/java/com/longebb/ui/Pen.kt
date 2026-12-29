@@ -49,6 +49,8 @@ class Pen(val c: Canvas, private val seed: Int) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     /** What the outline is drawn in. Ghosts swap it for something pale. */
     var key = Ink.LINE
+    /** How fat the nib is; small copies of big drawings need a fatter one. */
+    var nib = 1f
 
     fun j(a: Float) = (rnd.nextFloat() - 0.5f) * 2 * a
     private fun drift(s: Float) = World.noise(s, 0.5f, seed)
@@ -109,7 +111,7 @@ class Pen(val c: Canvas, private val seed: Int) {
             for (pass in 0..1) {
                 val off = rnd.nextInt(5000).toFloat()
                 val amp = if (pass == 0) .9f else 2.1f
-                val fat = if (pass == 0) w else w * .4f
+                val fat = (if (pass == 0) w else w * .4f) * nib
                 var px = Float.NaN; var py = 0f; var s = 0f
                 while (s <= len) {
                     m.getPosTan(s, at, tan)
@@ -147,8 +149,8 @@ class Pen(val c: Canvas, private val seed: Int) {
     fun scratch(x0: Float, y0: Float, x1: Float, y1: Float, w: Float, color: Int = Ink.LINE) {
         val dx = x1 - x0; val dy = y1 - y0
         val d = hypot(dx, dy).coerceAtLeast(.1f)
-        val nx = -dy / d; val ny = dx / d
-        val bend = j(d * .05f)
+        val nx = -dy / d * nib; val ny = dx / d * nib
+        val bend = j(d * .05f) / nib
         val mx = x0 + dx * .4f + nx * bend; val my = y0 + dy * .4f + ny * bend
         val p = Path().apply {
             moveTo(x0, y0); quadTo(mx + nx * w, my + ny * w, x1, y1); quadTo(mx - nx * w, my - ny * w, x0, y0); close()

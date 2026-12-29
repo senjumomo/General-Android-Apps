@@ -14,6 +14,11 @@ class Thing(val kind: Kind, var x: Float, var y: Float, val variant: Int = 0) {
     var dur = 0
     /** Purely visual wobble after being hit. */
     var shake = 0f
+    var fresh = 1f
+    /** What a sea chest holds. */
+    var store: ArrayList<Slot>? = null
+    /** Set once it leaves the world, so nobody keeps walking toward it. */
+    var gone = false
 }
 
 class Mob(val beast: Beast, var x: Float, var y: Float) {
@@ -30,13 +35,27 @@ class Mob(val beast: Beast, var x: Float, var y: Float) {
     var hurt = 0f
     var faceLeft = false
     var walk = 0f
+    var pinned = 0f
+    var scared = 0f
+    /** Bosses and lungers count down to their next trick here. */
+    var trick = 4f
+    /** 0 to 1 while a toll or a snuffing spreads outward; purely for show past the moment it lands. */
+    var ring = 0f
+    /** Has it noticed you? Snapjaws and urchins sit still until they do. */
+    var awake = false
 }
 
 /** The bare seabed: a biome per cell, and everything standing on it. */
-class World(val seed: Long) {
+class World(val seed: Long, val cave: Boolean = false) {
     val biomes = ByteArray(SIZE * SIZE)
     val things = ArrayList<Thing>()
     val mobs = ArrayList<Mob>()
+    /** Everything the player set down, so lights and stations are quick to find. */
+    val built = ArrayList<Thing>()
+    /** Cells the player has been near, for the map. */
+    val seen = ByteArray(SIZE * SIZE)
+    /** When the player last left; growth and burning catch up from here. */
+    var leftAt = 0f
     private val grid = Array(SIZE * SIZE) { ArrayList<Thing>(2) }
 
     fun biomeAt(cx: Int, cy: Int): Biome =
@@ -47,11 +66,13 @@ class World(val seed: Long) {
     private fun bucket(x: Float, y: Float) =
         grid[cell(y).coerceIn(0, SIZE - 1) * SIZE + cell(x).coerceIn(0, SIZE - 1)]
 
-    fun add(t: Thing) = t.also { things.add(it); bucket(it.x, it.y).add(it) }
+    fun add(t: Thing) = t.also { things.add(it); bucket(it.x, it.y).add(it); if (it.kind.built) built.add(it) }
 
     fun remove(t: Thing) {
         things.remove(t)
         bucket(t.x, t.y).remove(t)
+        if (t.kind.built) built.remove(t)
+        t.gone = true
     }
 
     inline fun near(x: Float, y: Float, r: Float, visit: (Thing) -> Unit) =
@@ -104,7 +125,96 @@ class World(val seed: Long) {
         repeat(6) { scatter(r, Kind.SHELLS, 120f, 480f) }
         repeat(6) { scatter(r, Kind.EELGRASS, 120f, 480f) }
         repeat(4) { scatter(r, Kind.GRAPES, 200f, 700f) }
-        spawnMobs(r, 60)
+        enrich(r)
+        spawnMobs(r, 90)
+    }
+
+    /** The second layer: newer materials and places. Also run on worlds saved before these existed. */
+    fun enrich(r: Random) {
+        for (y in 0 until SIZE) for (x in 0 until SIZE) {
+            val roll = r.nextFloat()
+            fun pick(vararg table: Pair<Kind, Float>): Kind? {
+                var acc = 0f
+                for ((k, p) in table) { acc += p; if (roll < acc) return k }
+                return null
+            }
+            val kind = when (biomeAt(x, y)) {
+                Biome.SAND -> pick(Kind.BONES to .02f, Kind.CLAY_BED to .03f)
+                Biome.KELP -> pick(Kind.SEA_KALE to .08f, Kind.BONES to .01f)
+                Biome.CORAL -> pick(Kind.CORAL_TREE to .16f)
+                Biome.WRECKS -> pick(Kind.BONES to .04f, Kind.CLAY_BED to .02f)
+                Biome.SALT -> pick(Kind.SALT_CRUST to .16f, Kind.CLAY_BED to .06f, Kind.BONES to .03f)
+                else -> null
+            } ?: continue
+            val px = (x + .2f + r.nextFloat() * .6f) * CELL; val py = (y + .2f + r.nextFloat() * .6f) * CELL
+            if (hypot(px - MID, py - MID) > 220f) plant(kind, px, py, r)
+        }
+        repeat(6) { scatter(r, Kind.CLAY_BED, 300f, 1700f) }
+        repeat(5) { scatter(r, Kind.BONES, 300f, 1700f) }
+        repeat(4) { scatter(r, Kind.SALT_CRUST, 500f, 2200f) }
+        repeat(5) { scatter(r, Kind.CORAL_TREE, 500f, 2300f) }
+        repeat(5) { scatter(r, Kind.SEA_KALE, 300f, 1700f) }
+        repeat(3) { scatter(r, Kind.CAVE_MOUTH, 800f, 2500f) }
+        repeat(7) { scatter(r, Kind.BURIED_CHEST, 700f, 3000f) }
+        scatter(r, Kind.WHALE, 1100f, 2700f)?.let { w -> repeat(9) { near(r, Kind.BONES, w, 110f, 260f) } }
+        // Somebody camped here once. Several somebodies.
+        repeat(4) {
+            scatter(r, Kind.SATCHEL, 800f, 2800f)?.let { s ->
+                near(r, Kind.FIRE, s, 60f, 100f); near(r, Kind.TENT, s, 100f, 170f)?.hp = 1
+                near(r, Kind.BONES, s, 60f, 200f); near(r, Kind.DRIFTWOOD, s, 60f, 200f); near(r, Kind.SCRAP_HEAP, s, 60f, 200f)
+            }
+        }
+    }
+
+    private fun near(r: Random, kind: Kind, t: Thing, min: Float, max: Float): Thing? {
+        repeat(20) {
+            val a = r.nextFloat() * TAU; val d = min + r.nextFloat() * (max - min)
+            plant(kind, t.x + kotlin.math.cos(a) * d, t.y + kotlin.math.sin(a) * d, r)?.let { return it }
+        }
+        return null
+    }
+
+    /** Down in the trench: winding passages that the tide never leaves. */
+    fun generateCave() {
+        val r = Random(seed)
+        val s1 = r.nextInt(); val s2 = r.nextInt(); val s3 = r.nextInt()
+        val c = SIZE / 2
+        var width = .075f
+        do {
+            for (y in 0 until SIZE) for (x in 0 until SIZE) {
+                val d = hypot((x - c).toFloat(), (y - c).toFloat())
+                val passage = kotlin.math.abs(noise(x / 8f, y / 8f, s1) - .5f) < width || noise(x / 7f, y / 7f, s2) > .74f
+                val floor = d < 3.5f || passage && d < SIZE * .4f
+                biomes[y * SIZE + x] = (if (!floor) Biome.TRENCH else if (noise(x / 6f, y / 6f, s3) > .6f) Biome.GLOWBED else Biome.CAVE).ordinal.toByte()
+            }
+            drownIslands(c)
+            width += .02f
+        } while (biomes.count { it.toInt() != 0 } < 750)
+        add(Thing(Kind.CAVE_ROPE, MID, MID - 60f))
+        for (y in 0 until SIZE) for (x in 0 until SIZE) {
+            val b = biomeAt(x, y)
+            if (b == Biome.TRENCH) continue
+            var roll = r.nextFloat()
+            val table = if (b == Biome.GLOWBED) listOf(Kind.GLOWCAP to .26f, Kind.SEA_GLASS to .06f, Kind.OIL_SEEP to .05f, Kind.CLAM to .05f)
+            else listOf(Kind.SEA_GLASS to .07f, Kind.OIL_SEEP to .05f, Kind.BOULDER to .07f, Kind.BONES to .06f, Kind.SCRAP_HEAP to .05f, Kind.GLOWCAP to .03f, Kind.CLAM to .04f)
+            val kind = table.firstOrNull { roll -= it.second; roll < 0 }?.first ?: continue
+            val px = (x + .25f + r.nextFloat() * .5f) * CELL; val py = (y + .25f + r.nextFloat() * .5f) * CELL
+            if (hypot(px - MID, py - MID) > 150f) plant(kind, px, py, r)
+        }
+        repeat(5) { scatter(r, Kind.BURIED_CHEST, 700f, 2700f) }
+        repeat(2) { scatter(r, Kind.SATCHEL, 600f, 2700f) }
+        spawnMobs(r, 300)
+        placeWidow()
+    }
+
+    /** She keeps to the floor furthest from the way out. */
+    fun placeWidow() {
+        var best = 0; var far = 0f
+        for (i in biomes.indices) if (biomes[i].toInt() != 0) {
+            val d = hypot(i % SIZE + .5f - SIZE / 2f, i / SIZE + .5f - SIZE / 2f)
+            if (d > far) { far = d; best = i }
+        }
+        mobs.add(Mob(Beast.WIDOW, (best % SIZE + .5f) * CELL, (best / SIZE + .5f) * CELL))
     }
 
     /** Anything not reachable on foot from the middle becomes trench. */
@@ -135,7 +245,7 @@ class World(val seed: Long) {
             Biome.CORAL -> pick(Kind.GRAPES to .14f, Kind.CLAM to .05f, Kind.SHELLS to .08f, Kind.BOULDER to .05f)
             Biome.WRECKS -> pick(Kind.WRECK to .11f, Kind.SCRAP_HEAP to .08f, Kind.DRIFTWOOD to .14f)
             Biome.SALT -> pick(Kind.BOULDER to .24f, Kind.SHELLS to .08f)
-            Biome.TRENCH -> null
+            else -> null
         } ?: return
         val x = (cx + 0.2f + r.nextFloat() * 0.6f) * CELL
         val y = (cy + 0.2f + r.nextFloat() * 0.6f) * CELL
@@ -143,18 +253,18 @@ class World(val seed: Long) {
         plant(kind, x, y, r)
     }
 
-    fun plant(kind: Kind, x: Float, y: Float, r: Random): Boolean {
-        if (!free(x, y, maxOf(24f, kind.radius))) return false
-        add(Thing(kind, x, y, r.nextInt(3)).also { it.hp = toughness(kind) })
-        return true
+    fun plant(kind: Kind, x: Float, y: Float, r: Random): Thing? {
+        if (!free(x, y, maxOf(24f, kind.radius))) return null
+        return add(Thing(kind, x, y, r.nextInt(3)).also { it.hp = toughness(kind) })
     }
 
-    private fun scatter(r: Random, kind: Kind, min: Float, max: Float) {
-        repeat(60) {
+    private fun scatter(r: Random, kind: Kind, min: Float, max: Float): Thing? {
+        repeat(250) {
             val a = r.nextFloat() * TAU
             val d = min + r.nextFloat() * (max - min)
-            if (plant(kind, MID + kotlin.math.cos(a) * d, MID + kotlin.math.sin(a) * d, r)) return
+            plant(kind, MID + kotlin.math.cos(a) * d, MID + kotlin.math.sin(a) * d, r)?.let { return it }
         }
+        return null
     }
 
     fun spawnMobs(r: Random, tries: Int, avoidX: Float = MID, avoidY: Float = MID) {
@@ -165,10 +275,11 @@ class World(val seed: Long) {
             val roll = r.nextFloat()
             val beast = when (biomeAt(x, y)) {
                 Biome.KELP -> if (roll < .6f) Beast.JELLY else Beast.SKITTER
-                Biome.CORAL -> if (roll < .5f) Beast.PINCHER else Beast.SKITTER
+                Biome.CORAL -> if (roll < .42f) Beast.PINCHER else if (roll < .58f) Beast.MIMIC else Beast.SKITTER
                 Biome.WRECKS -> if (roll < .55f) Beast.PINCHER else Beast.BOATBACK
-                Biome.SALT -> if (roll < .5f) Beast.BOATBACK else Beast.SKITTER
-                else -> if (roll < .2f) Beast.BOATBACK else if (roll < .35f) Beast.JELLY else Beast.SKITTER
+                Biome.SALT -> if (roll < .4f) Beast.BOATBACK else if (roll < .7f) Beast.URCHIN else Beast.SKITTER
+                Biome.CAVE, Biome.GLOWBED -> if (roll < .5f) Beast.EEL else if (roll < .8f) Beast.JELLY else Beast.SKITTER
+                else -> if (roll < .2f) Beast.BOATBACK else if (roll < .33f) Beast.JELLY else if (roll < .42f) Beast.URCHIN else Beast.SKITTER
             }
             mobs.add(Mob(beast, x, y))
         }
@@ -186,6 +297,10 @@ class World(val seed: Long) {
         fun toughness(k: Kind) = when (k) {
             Kind.MAST_KELP, Kind.BOULDER -> 4
             Kind.WRECK, Kind.CLAM -> 5
+            Kind.CORAL_TREE, Kind.CLAY_BED -> 3
+            Kind.BURIED_CHEST, Kind.GATE -> 4
+            Kind.WALL, Kind.SPIKES, Kind.TRAP -> 6
+            Kind.WHALE -> 14
             else -> 1
         }
 

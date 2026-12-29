@@ -33,13 +33,14 @@ class Scene(private val scale: Float) {
 
     private class Item3(val y: Float, val draw: (Canvas) -> Unit)
     private val queue = ArrayList<Item3>()
+    /** Something about to be set down, shown where it would land. */
+    var placing: Kind? = null
 
     /** [vw] by [vh] is the visible area in world units on screen; [t] is a free-running clock. */
     fun draw(c: Canvas, s: Sim, vw: Float, vh: Float, t: Float) {
         val left = s.x - vw / 2
         // Look up when standing by the Dead Lamp, so its top is in view.
-        val byLamp = (1.6f - hypot(s.x - World.MID, s.y - World.MID + 90) / 320f).coerceIn(0f, 1f)
-        val top = s.y * TILT - vh * (0.56f + 0.2f * byLamp * byLamp * (3 - 2 * byLamp))
+        val top = s.y * TILT - vh * (0.56f + 0.2f * lookUp(s))
         c.save()
         c.translate(-left, -top)
         ground(c, s.world, left, top, vw, vh)
@@ -48,11 +49,16 @@ class Scene(private val scale: Float) {
         s.world.within(left - 120, top / TILT - 40, left + vw + 120, (top + vh) / TILT + 420) { queueThing(it, s, t) }
         for (m in s.world.mobs) if (abs(m.x - s.x) < vw && abs(m.y - s.y) < vh * 1.4f) queue += Item3(m.y) { beast(it, m, t) }
         queue += Item3(s.y) { lamplighter(it, s, t) }
+        placing?.let { k -> val (px, py, ok) = s.spot(k); queue += Item3(py) { preview(it, k, px, py, ok, t) } }
         queue.sortBy { it.y }
+        for (m in s.world.mobs) if (m.beast.boss) omen(c, m)
         for (q in queue) q.draw(c)
+        if (!s.world.cave) weather(c, s, left, top, vw, vh, t)
         if (tide > 0.01f) ghostTide(c, s, left, top, vw, vh, tide, t)
+        marks(c, s, t)
         c.restore()
         page(c, vw, vh)
+        if (s.flash > 0) c.drawColor(Color.argb((s.flash.coerceAtMost(1f) * 150).toInt(), 226, 212, 170))
         if (s.hurtFlash > 0) c.drawColor(Color.argb((s.hurtFlash * 100).toInt(), 96, 24, 16))
     }
 
@@ -93,7 +99,7 @@ class Scene(private val scale: Float) {
     }
 
     private fun ground(c: Canvas, w: World, left: Float, top: Float, vw: Float, vh: Float) {
-        c.drawColor(GROUND[0])
+        c.drawColor(if (w.cave) 0xFF0B0908.toInt() else GROUND[0])
         val x0 = World.cell(left) - 1; val x1 = World.cell(left + vw) + 1
         val y0 = World.cell(top / TILT) - 1; val y1 = World.cell((top + vh) / TILT) + 1
         // The cut edge of the seabed, dropping away into nothing.
@@ -159,9 +165,15 @@ class Scene(private val scale: Float) {
                     // Fade tall kelp when it would hide the player.
                     val hides = t.kind == Kind.MAST_KELP && t.regrow <= 0 && t.y > s.y && t.y - s.y < 280 && abs(t.x - s.x) < 62
                     put(c, blocks.thing(t)!!, 0f, 0f, if (hides) 110 else 255)
-                    if (t.kind == Kind.FIRE && t.fuel > 0) {
-                        val k = .65f + .5f * minOf(1f, t.fuel / 90)
-                        c.scale(k, k); put(c, blocks.flame((clock * 9).toInt() % 3), 0f, -4f / k)
+                    val lit = when (t.kind) {
+                        Kind.FIRE, Kind.HEARTH -> if (t.fuel > 0) .65f + .5f * minOf(1f, t.fuel / 90) else 0f
+                        Kind.FLARE -> 1.1f * minOf(1f, t.fuel)
+                        Kind.LAMP_POST -> if (t.fuel > 0 && s.tide > .05f) .22f else 0f
+                        else -> 0f
+                    }
+                    if (lit > 0) {
+                        if (t.kind == Kind.LAMP_POST) c.translate(22f, -97f) else if (t.kind == Kind.FLARE) c.translate(0f, -16f)
+                        c.scale(lit, lit); put(c, blocks.flame((clock * 9 + t.x).toInt() % 3), 0f, -4f)
                     }
                     c.restore()
                 }
@@ -170,21 +182,27 @@ class Scene(private val scale: Float) {
     }
 
     private fun beast(c: Canvas, m: Mob, t: Float) {
-        val spr = when (m.beast) {
-            Beast.SKITTER -> blocks.skitter; Beast.PINCHER -> blocks.pincher; Beast.BOATBACK -> blocks.boatback
-            Beast.JELLY -> blocks.moonJelly; Beast.ANGLER -> blocks.angler
-        }
-        val swims = m.beast == Beast.JELLY || m.beast == Beast.ANGLER
+        // A snapjaw is just a clam until it isn't.
+        if (m.beast == Beast.MIMIC && !m.awake) { shadow(c, m.x, m.y, 38f); put(c, blocks.thing(CLAM)!!, m.x, m.y * TILT); return }
+        val spr = blocks.beast(m.beast, m.awake)
+        val swims = m.beast == Beast.JELLY || m.beast == Beast.ANGLER || m.beast == Beast.WIDOW
         shadow(c, m.x, m.y, m.beast.radius * 1.2f)
         c.save(); c.translate(m.x, m.y * TILT)
         if (swims) c.translate(0f, -14 + sin(t * 2.2f + m.homeX) * 7) else c.translate(0f, -abs(sin(m.walk * .09f)) * 5)
-        if (m.windup > 0) c.translate((if (m.faceLeft) 1 else -1) * (.45f - m.windup) * 34, 0f) // leans back before it bites
+        if (m.beast == Beast.TOLLER) { if (m.windup > 0) c.rotate((if (m.faceLeft) 1 else -1) * (.95f - m.windup) * 11f) } // rears up before it slams
+        else if (m.windup > 0) c.translate((if (m.faceLeft) 1 else -1) * (.45f - m.windup) * 34, 0f) // leans back before it bites
+        if (m.beast == Beast.URCHIN && m.awake) { c.translate(0f, -28f); c.rotate((if (m.faceLeft) -1 else 1) * m.walk * 1.7f % 360); c.translate(0f, 28f) }
         c.scale(if (m.faceLeft) -1f else 1f, if (m.windup > 0) 1.12f else 1f)
         if (!swims) c.rotate(sin(m.walk * .09f) * 3)
         if (m.hurt > 0) c.rotate(m.hurt * 9)
         put(c, spr, 0f, 0f, if (m.hurt > 0) 170 else 255)
         c.restore()
-        if (m.hp < m.beast.hp) {
+        if (m.pinned > 0) { // a net over its head
+            line.color = 0xC0C6B892.toInt(); line.strokeWidth = 1.6f; val q = m.beast.radius * 1.3f; val y = m.y * TILT
+            for (k in -3..3) { c.drawLine(m.x, y - q * 2.4f, m.x + k * q / 3, y + 6, line); c.drawLine(m.x - q * (3 - k) / 6, y - q * (k + 3) / 3f, m.x + q * (3 - k) / 6, y - q * (k + 3) / 3f, line) }
+        }
+        if (m.scared > 0) { p.color = Ink.BONE; for (k in -1..1) c.drawCircle(m.x + k * 9, m.y * TILT - m.beast.radius * 3 - abs(k) * -4, 2.4f, p) }
+        if (m.hp < m.beast.hp && !m.beast.boss) {
             val y = m.y * TILT + 14; val w = 26f
             line.strokeWidth = 5f; line.color = Ink.LINE; c.drawLine(m.x - w, y, m.x + w, y, line)
             line.strokeWidth = 2.4f; line.color = Ink.EMBER; c.drawLine(m.x - w, y, m.x - w + 2 * w * (m.hp / m.beast.hp).coerceIn(0f, 1f), y, line)
@@ -199,9 +217,10 @@ class Scene(private val scale: Float) {
         for (side in intArrayOf(-1, 1)) { c.save(); c.translate(side * 6f, -34f); c.rotate(step * side * 26); put(c, blocks.leg, 0f, 0f); c.restore() }
         c.translate(0f, -bob)
         c.save(); c.translate(-11f, -65f); c.rotate(16 + step * 26); put(c, blocks.arm, 0f, 0f); c.restore()
-        put(c, blocks.coat, 0f, -32f)
-        if (s.wearing) put(c, blocks.oilskin, 0f, -32f)
-        c.save(); c.translate(0f, -66f); c.rotate(-3 + step * 4); put(c, blocks.helmet, 0f, 0f)
+        put(c, blocks.coat(s.hero), 0f, -32f)
+        if (s.using(Item.BOOTS)) put(c, blocks.worn(Item.BOOTS)!!, 0f, -19f)
+        s.body?.let { b -> blocks.worn(b)?.let { put(c, it, 0f, -32f) } }
+        c.save(); c.translate(0f, -66f); c.rotate(-3 + step * 4); put(c, blocks.helmet(s.hero), 0f, 0f)
         // Two mismatched eyes in the porthole. They blink.
         if (t % 3.7f > .13f) {
             p.color = Ink.BONE; c.drawCircle(1.5f, -29f, 4.2f, p); c.drawCircle(13f, -28.4f, 3.5f, p)
@@ -211,9 +230,11 @@ class Scene(private val scale: Float) {
         val sw = s.swing
         c.translate(11f, -65f); c.rotate(-14 - step * 26 - sin(sw * 3.14f) * 105)
         put(c, blocks.arm, 0f, 0f)
-        val held = if (sw > 0 && s.swingItem != null) s.swingItem else if (s.lanternLit) Item.LANTERN else null
-        held?.let { c.translate(1f, 27f); c.rotate(if (it == Item.LANTERN) 12 + step * 20 else 42f); put(c, blocks.item(it), if (it == Item.LANTERN) 0f else 9f, if (it == Item.LANTERN) 20f else -12f) }
+        val held = if (sw > 0 && s.swingItem != null) s.swingItem else s.lightSlot?.item
+        held?.let { val hangs = it == Item.LANTERN || it == Item.BRASS_LANTERN; c.translate(1f, 27f); c.rotate(if (hangs) 12 + step * 20 else 42f); put(c, blocks.item(it), if (hangs) 0f else 9f, if (hangs) 20f else -12f) }
+        if (s.using(Item.SHIELD) && sw <= 0) { c.rotate(20f); put(c, blocks.worn(Item.SHIELD)!!, -14f, if (held == null) 12f else -8f) }
         c.restore()
+        if (Boon.GLOW in s.boons) { c.save(); c.translate(s.x, s.y * TILT - 45); c.scale(70f, 70f); glow.alpha = 170; c.drawCircle(0f, 0f, 1f, glow); c.restore() }
     }
 
     // ---- the tide ----
@@ -221,7 +242,7 @@ class Scene(private val scale: Float) {
     private fun ghostTide(c: Canvas, s: Sim, left: Float, top: Float, vw: Float, vh: Float, tide: Float, t: Float) {
         for (l in s.lights) round(c, l, glow, 1f, tide)
         c.saveLayer(left, top, left + vw, top + vh, null)
-        c.drawColor(if (s.won) Color.argb((tide * 95).toInt(), 34, 52, 48) else if (s.kingTide) Color.argb((tide * 247).toInt(), 22, 9, 10) else Color.argb((tide * 240).toInt(), 9, 14, 14))
+        c.drawColor(if (s.world.cave) Color.argb((tide * 262).toInt().coerceAtMost(248), 7, 7, 9) else if (s.won) Color.argb((tide * 95).toInt(), 34, 52, 48) else if (s.kingTide) Color.argb((tide * 247).toInt(), 22, 9, 10) else Color.argb((tide * 240).toInt(), 9, 14, 14))
         // Rows of scratched waves, sliding against each other.
         line.strokeWidth = 1.5f
         var row = floor(top / 46).toInt()
@@ -241,7 +262,7 @@ class Scene(private val scale: Float) {
         }
         shoal(c, left, top, vw, vh, tide, t)
         for (l in s.lights) round(c, l, hole, 1f, 1f)
-        if (s.lanternLit) { // the lantern lights whoever holds it, not just the ground
+        if (s.lightSlot != null && s.snuffed <= 0) { // the lantern lights whoever holds it, not just the ground
             c.save(); c.translate(s.x, s.y * TILT - 58); c.scale(105f, 105f); hole.alpha = 255; c.drawCircle(0f, 0f, 1f, hole); c.restore()
         }
         c.restore()
@@ -255,7 +276,12 @@ class Scene(private val scale: Float) {
             c.drawArc(box, Math.toDegrees(a.toDouble()).toFloat(), 8f + 4f * sin(t * 1.7f + k), false, line)
         }
         // Out in the dark you only ever see the lure.
-        for (m in s.world.mobs) if (m.beast == Beast.ANGLER) lure(c, m, t, tide)
+        for (m in s.world.mobs) if (abs(m.x - s.x) < vw && abs(m.y - s.y) < vh * 1.4f) when (m.beast) {
+            Beast.ANGLER -> lure(c, m, t, tide)
+            Beast.WIDOW -> widowLights(c, m, t, tide)
+            Beast.HOLLOW -> { p.color = Color.argb((tide * 200).toInt(), 164, 173, 160); c.drawCircle(m.x + (if (m.faceLeft) -5 else 5), m.y * TILT - 110, 2.6f, p) }
+            else -> Unit
+        }
     }
 
     private fun round(c: Canvas, l: Light, paint: Paint, k: Float, alpha: Float) {
@@ -277,6 +303,120 @@ class Scene(private val scale: Float) {
         p.color = Color.argb(a, 23, 18, 15); c.drawCircle(m.x + d * 24, y - 65, 1.8f, p)
     }
 
+    /** She wears four small lights, and carries none of them. */
+    private fun widowLights(c: Canvas, m: Mob, t: Float, tide: Float) {
+        val d = if (m.faceLeft) -1 else 1
+        for (i in 0..3) {
+            val x = m.x + d * (-2f + i * 24); val y = m.y * TILT - 182 + i * 7 + sin(t * 2.2f + m.homeX) * 7 + sin(t * 3 + i) * 2
+            c.save(); c.translate(x, y); c.scale(30f, 30f); glow.alpha = (tide * 255).toInt(); c.drawCircle(0f, 0f, 1f, glow); c.restore()
+            p.color = Color.argb((tide * 255).toInt(), 217, 164, 78); c.drawCircle(x, y, 4.5f, p)
+        }
+    }
+
+    // ---- weather ----
+
+    /** Each season lies over the seabed like a wash: thin, and never quite still. */
+    private fun weather(c: Canvas, s: Sim, left: Float, top: Float, vw: Float, vh: Float, t: Float) {
+        when (s.season) {
+            Season.CALM -> Unit
+            Season.FOG -> {
+                c.save(); c.translate(s.x, s.y * TILT - 30); c.scale(vw * .62f, vw * .62f)
+                c.drawRect(-2f, -2f, 2f, 2f, fog); c.restore()
+                for (i in 0 until 9) {
+                    val span = vw + 700; val x = left - 350 + (((World.hash(i, 1, 41) * span + t * (7 + i) - left) % span) + span) % span
+                    val y = top + (((World.hash(i, 2, 41) * vh - top) % vh) + vh) % vh
+                    c.save(); c.translate(x, y); c.scale(300f, 74f); mist.alpha = 120; c.drawCircle(0f, 0f, 1f, mist); c.restore()
+                }
+            }
+            Season.WINDS -> {
+                val g = .18f + s.gust * .82f
+                c.drawColor(Color.argb((g * 46).toInt(), 190, 178, 146))
+                for (i in 0 until (20 + 60 * s.gust).toInt()) {
+                    val span = vw + 260; val speed = 300 + 420 * World.hash(i, 5, 42)
+                    val x = left - 130 + (((World.hash(i, 1, 42) * span + t * speed - left) % span) + span) % span
+                    val y = top + (((World.hash(i, 2, 42) * vh + t * 26 - top) % vh) + vh) % vh
+                    line.strokeWidth = .8f + World.hash(i, 3, 42) * 1.3f; line.color = Color.argb((g * 165).toInt(), 214, 203, 174)
+                    c.drawLine(x, y, x + 34 + 60 * World.hash(i, 4, 42), y + 5, line)
+                }
+            }
+            Season.BLOOM -> {
+                c.drawColor(0x2E5A1E16)
+                for (i in 0 until 46) {
+                    val x = left + (((World.hash(i, 1, 43) * vw * 1.3f + sin(t * .5f + i) * 22 - left) % vw) + vw) % vw
+                    val y = top + (((World.hash(i, 2, 43) * vh * 1.3f - t * (5 + i % 7) - top) % vh) + vh) % vh
+                    p.color = Color.argb(150, 118, 48, 36); c.drawCircle(x, y, 1.3f + i % 4 * .8f, p)
+                }
+            }
+            Season.COLD -> {
+                c.drawColor(0x363F4A50)
+                for (i in 0 until 60) {
+                    val x = left + (((World.hash(i, 1, 44) * vw * 1.3f + sin(t * .7f + i) * 14 - left) % vw) + vw) % vw
+                    val y = top + (((World.hash(i, 2, 44) * vh * 1.3f + t * (14 + i % 9 * 3) - top) % vh) + vh) % vh
+                    p.color = Color.argb(150, 206, 208, 196); c.drawCircle(x, y, .9f + i % 3 * .7f, p)
+                }
+            }
+        }
+    }
+    private val fog = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = RadialGradient(0f, 0f, 1f, intArrayOf(0x14B4AE9A, 0x5AB4AE9A, 0xE4A19B88.toInt(), 0xF49A9482.toInt()), floatArrayOf(0f, .34f, .82f, 1f), Shader.TileMode.CLAMP) }
+    private val mist = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = RadialGradient(0f, 0f, 1f, intArrayOf(0x88C2BCA6.toInt(), 0x50C2BCA6, 0), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP) }
+
+    // ---- things drawn to help, rather than to be there ----
+
+    private fun preview(c: Canvas, k: Kind, x: Float, y: Float, ok: Boolean, t: Float) {
+        val a = 150 + (sin(t * 5) * 30).toInt()
+        blocks.thing(Thing(k, x, y).also { it.count = 1 })?.let { put(c, it, x, y * TILT, a) }
+        val r = maxOf(20f, k.radius + 6)
+        box.set(x - r, (y - r) * TILT, x + r, (y + r) * TILT)
+        line.strokeWidth = 2.4f; line.color = if (ok) Ink.BONE else Ink.EMBER
+        for (i in 0 until 12) c.drawArc(box, i * 30f + t * 12, 17f, false, line)
+        if (!ok) { c.drawLine(x - 9, y * TILT - 9, x + 9, y * TILT + 9, line); c.drawLine(x + 9, y * TILT - 9, x - 9, y * TILT + 9, line) }
+    }
+
+    /** Where a boss is about to land, and how far its trick has spread. */
+    private fun omen(c: Canvas, m: Mob) {
+        if (m.beast == Beast.TOLLER && m.windup > 0) {
+            val k = 1 - m.windup / .95f
+            box.set(m.x - 160, (m.y - 160) * TILT, m.x + 160, (m.y + 160) * TILT)
+            p.color = Color.argb((40 + k * 70).toInt(), 90, 26, 16); c.drawOval(box, p)
+            line.color = Ink.EMBER; line.strokeWidth = 2.5f; for (i in 0 until 16) c.drawArc(box, i * 22.5f, 13f, false, line)
+        }
+        if (m.ring > 0) {
+            val r = m.ring * 480
+            line.color = Color.argb(((1 - m.ring) * 220).toInt(), 214, 203, 174)
+            for (q in 0..2) { val z = r - q * 26; if (z > 0) { box.set(m.x - z, (m.y - z) * TILT, m.x + z, (m.y + z) * TILT); line.strokeWidth = 3f - q; c.drawOval(box, line) } }
+        }
+    }
+
+    /** Corner brackets on whatever the button will act on, dots on what is ready, a cross where you tapped. */
+    private fun marks(c: Canvas, s: Sim, t: Float) {
+        s.target?.let { g ->
+            val r = (g.thing?.kind?.radius ?: g.mob?.beast?.radius ?: 20f).coerceIn(20f, 70f) + 7 + sin(t * 4) * 2
+            line.color = if (g.ready) 0xD8D6CBAE.toInt() else 0x80A08A70.toInt(); line.strokeWidth = 2.2f
+            val y = g.y * TILT
+            for (a in floatArrayOf(20f, 110f, 200f, 290f)) { box.set(g.x - r, y - r * TILT, g.x + r, y + r * TILT); c.drawArc(box, a, 50f, false, line) }
+        }
+        for (b in s.world.built) if (abs(b.x - s.x) < 700 && abs(b.y - s.y) < 700) {
+            val done = when (b.kind) { Kind.RACK, Kind.BARREL, Kind.KELP_BED -> b.count > 0 && b.regrow <= 0; Kind.TRAP -> b.regrow <= 0; else -> false }
+            val high = when (b.kind) { Kind.RACK -> 104f; Kind.BARREL -> 84f; Kind.TRAP -> 60f; else -> 74f }
+            if (done) { val y = b.y * TILT - high + sin(t * 3 + b.x) * 3; p.color = Ink.LINE; c.drawCircle(b.x, y, 8f, p); p.color = Ink.FLAME; c.drawCircle(b.x, y, 5.6f, p) }
+            // A dying fire asks for wood.
+            if ((b.kind == Kind.FIRE || b.kind == Kind.HEARTH) && b.fuel > 0 && b.fuel < 26f && sin(t * 6) > 0) { val y = b.y * TILT - 74; p.color = Ink.LINE; c.drawCircle(b.x, y, 9f, p); p.color = Ink.EMBER; c.drawCircle(b.x, y, 6.4f, p) }
+        }
+        if (s.errandActive) { val (ex, ey) = s.errandSpot; val y = ey * TILT; line.color = 0xC0D6CBAE.toInt(); line.strokeWidth = 2.4f; c.drawLine(ex - 7, y - 5, ex + 7, y + 5, line); c.drawLine(ex + 7, y - 5, ex - 7, y + 5, line) }
+    }
+
+    /** Turns a point on the screen, in world units from its corner, into a spot on the seabed. */
+    fun spotAt(s: Sim, vx: Float, vy: Float, vw: Float, vh: Float): Pair<Float, Float> {
+        val byLamp = lookUp(s)
+        return (vx + s.x - vw / 2) to (vy + s.y * TILT - vh * (0.56f + 0.2f * byLamp)) / TILT
+    }
+
+    private fun lookUp(s: Sim): Float {
+        if (s.world.cave) return 0f
+        val k = (1.6f - hypot(s.x - World.MID, s.y - World.MID + 90) / 320f).coerceIn(0f, 1f)
+        return k * k * (3 - 2 * k)
+    }
+
     /** Ghosts of the fish that used to live here. */
     private fun shoal(c: Canvas, left: Float, top: Float, vw: Float, vh: Float, tide: Float, t: Float) {
         for (i in 0 until 14) {
@@ -294,6 +434,7 @@ class Scene(private val scale: Float) {
     companion object {
         /** How far the ground leans away from the viewer. */
         const val TILT = 0.74f
-        private val GROUND = intArrayOf(0xFF14100D.toInt(), 0xFF928364.toInt(), 0xFF65644F.toInt(), 0xFF7E6B5D.toInt(), 0xFF6C5E4C.toInt(), 0xFF979282.toInt())
+        private val CLAM = Thing(Kind.CLAM, 0f, 0f, 1)
+        val GROUND = intArrayOf(0xFF14100D.toInt(), 0xFF928364.toInt(), 0xFF65644F.toInt(), 0xFF7E6B5D.toInt(), 0xFF6C5E4C.toInt(), 0xFF979282.toInt(), 0xFF5B5148.toInt(), 0xFF555B4C.toInt())
     }
 }

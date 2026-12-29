@@ -3,20 +3,33 @@ package com.longebb.game
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 import kotlin.math.sin
 import kotlin.random.Random
 
-class Slot(val item: Item, var count: Int, var dur: Int = item.durability)
+class Slot(val item: Item, var count: Int, var dur: Int = item.durability, var fresh: Float = 1f, var on: Boolean = false)
 
-enum class Cue { PICK, CHOP, MINE, HIT, HURT, EAT, CRAFT, PLACE, DENY, FIRE, TIDE_IN, TIDE_OUT, MEND, WIN, DIE }
+enum class Cue {
+    PICK, CHOP, MINE, HIT, HURT, EAT, CRAFT, PLACE, DENY, FIRE, TIDE_IN, TIDE_OUT, MEND, WIN, DIE,
+    BELL, BOOM, SPLASH, WHISTLE, BLOCK, PAGE, ROAR,
+}
 
-class Light(val x: Float, val y: Float, val r: Float)
+class Light(val x: Float, val y: Float, val r: Float, val warm: Boolean = false)
+
+/** Something just picked up, for the running list at the side of the screen. */
+class Gain(val item: Item, var count: Int, var age: Float = 0f)
 
 /** The whole game, with no Android in it. Call [step]; read the fields to draw. */
-class Sim(val seed: Long, fresh: Boolean = true) {
-    val world = World(seed)
+class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
+    val surface = World(seed)
+    val caves = World(seed xor 0x7EA5, cave = true)
+    var world = surface
+        internal set
     val rng = Random(seed xor 0x5EA)
+    private val beasts = Beasts(this)
+    var log = Journal()
 
     var x = World.MID
     var y = World.MID + 60f
@@ -25,104 +38,240 @@ class Sim(val seed: Long, fresh: Boolean = true) {
     var faceLeft = false
     var walking = false
     var stride = 0f
-    var health = 100f
+    var health = hero.maxHealth
     var belly = 100f
     var dry = 100f
     var time = 0f
     var stage = 0
     var won = false
     var dead = false
-    var lanternLit = false
-    var wearing = false
+    /** Gentle games wake you at the lamp instead of ending. */
+    var gentle = false
     val mended = HashMap<Item, Int>()
     val slots = ArrayList<Slot>()
+    val learned = HashSet<Item>()
+    val boons = HashMap<Boon, Float>()
+    var pinned: Item? = null
 
+    var mouthX = World.MID
+    var mouthY = World.MID
+    var graveX = 0f
+    var graveY = 0f
+    var graveCave = false
+    var hasGrave = false
+    var widowFell = -99
+
+    // What the player is doing with their thumbs
     var moveX = 0f
     var moveY = 0f
     var acting = false
-    private var cooldown = 0f
+    var striking = false
+    var autoLight = false
+
+    internal var cooldown = 0f
     var swing = 0f
     var swingItem: Item? = null
     var hurtFlash = 0f
-    private var soakTick = 0f
+    /** A storm jar or flare going off. */
+    var flash = 0f
+    /** Seconds the tide glass still holds the clock. */
+    var held = 0f
+    /** Seconds the Widow keeps your light out. */
+    var snuffed = 0f
+    /** Seconds the Toller's bell keeps you slow. */
+    var rung = 0f
+    private var shieldRest = 0f
+    private var lampTick = 0f
+    private var miteTick = 30f
+    private var autoLit = false
+    private var hushed = false
 
-    /** Drained by the view each frame for sound and floating text. */
+    /** Set when an action wants a panel opened: a bench, kiln, pot or chest. */
+    var opened: Thing? = null
+    private var ranThisHold = false
+    private var lastKind: Kind? = null
+    private var errand: Thing? = null
+    private var hunt: Mob? = null
+    private var errandX = 0f
+    private var errandY = 0f
+    private var errandLeft = 0f
+
+    /** Drained by the view each frame for sound. */
     val cues = ArrayList<Cue>()
+    val gains = ArrayList<Gain>()
     var message = ""
     var messageAge = 99f
+    var banner = ""
+    var bannerSub = ""
+    var bannerAge = 99f
 
     val day get() = (time / DAY).toInt() + 1
     val phase get() = (time % DAY) / DAY
     /** Every fifth night the tide comes in higher and hungrier. */
     val kingTide get() = day % 5 == 0
-    val tide get() = tideAt(phase)
+    /** The tide over the open seabed, wherever you happen to be. */
+    val skyTide get() = tideAt(phase)
+    /** How drowned it is where you are standing. It never leaves the trench. */
+    val tide get() = if (world.cave) .9f else skyTide
+    val season get() = seasonOn(day)
+    private val year get() = (day - 1) / (SEASON * Season.entries.size)
+    /** 0 to 1: how hard a salt wind is blowing right now. */
+    val gust: Float get() {
+        if (season != Season.WINDS || world.cave) return 0f
+        val k = time % 46f
+        return (min(k, 13f - k) / 1.5f).coerceIn(0f, 1f)
+    }
 
     init {
-        if (fresh) world.generate()
+        if (fresh) {
+            surface.generate()
+            when (hero) {
+                Hero.PIM -> give(Item.TORCH, 1).also { give(Item.TORCH, 1) }
+                Hero.OLLA -> { give(Item.JAM, 2); give(Item.SALT, 4) }
+                Hero.MARROW -> give(Item.HARPOON, 1)
+                Hero.FENN -> { give(Item.SCRAP, 6); repeat(2) { learn() } }
+            }
+            banner = "Day 1"; bannerSub = "The sea walked out this morning"; bannerAge = 0f
+        }
     }
 
     fun say(s: String) { message = s; messageAge = 0f }
+    internal fun announce(s: String, sub: String) { banner = s; bannerSub = sub; bannerAge = 0f }
 
     // ---- inventory ----
 
     fun count(i: Item) = slots.sumOf { if (it.item == i) it.count else 0 }
     fun has(i: Item) = slots.any { it.item == i }
+    /** Whether a wearable is switched on. */
+    fun using(i: Item) = slots.any { it.item == i && it.on }
+    val lightSlot get() = slots.firstOrNull { it.on && it.item.wear == Wear.LIGHT }
+    val body get() = slots.firstOrNull { it.on && it.item.wear == Wear.BODY }?.item
+
+    /** Chests close enough to craft out of. */
+    private fun chests() = world.built.filter { it.kind == Kind.CHEST && hypot(it.x - x, it.y - y) < REACH_CHEST }
+    fun stock(i: Item): Int {
+        var n = count(i)
+        for (t in world.built) if (t.kind == Kind.CHEST && hypot(t.x - x, t.y - y) < REACH_CHEST) t.store?.forEach { if (it.item == i) n += it.count }
+        return n
+    }
+
+    private fun put(into: ArrayList<Slot>, room: Int, i: Item, n: Int, dur: Int, fresh: Float): Int {
+        var left = n
+        for (s in into) if (s.item == i && s.count < i.stack && left > 0) {
+            val k = min(left, i.stack - s.count)
+            s.fresh = (s.fresh * s.count + fresh * k) / (s.count + k)
+            s.count += k; left -= k
+        }
+        while (left > 0 && into.size < room) {
+            val k = min(left, i.stack); into.add(Slot(i, k, dur, fresh)); left -= k
+        }
+        return left
+    }
 
     /** Returns how many did not fit. */
-    fun give(i: Item, n: Int, dur: Int = i.durability): Int {
+    fun give(i: Item, n: Int, dur: Int = i.durability, fresh: Float = 1f): Int {
+        val left = put(slots, SLOTS, i, n, dur, fresh)
+        if (left < n) log.found += i
+        return left
+    }
+
+    private fun drain(from: ArrayList<Slot>, i: Item, n: Int): Int {
         var left = n
-        for (s in slots) if (s.item == i && s.count < i.stack && left > 0) {
-            val k = min(left, i.stack - s.count); s.count += k; left -= k
-        }
-        while (left > 0 && slots.size < SLOTS) {
-            val k = min(left, i.stack); slots.add(Slot(i, k, dur)); left -= k
+        for (k in from.indices.reversed()) {
+            val s = from[k]
+            if (s.item != i || left == 0) continue
+            val t = min(left, s.count); s.count -= t; left -= t
+            if (s.count == 0) from.removeAt(k)
         }
         return left
     }
 
     fun take(i: Item, n: Int) {
-        var left = n
-        for (k in slots.indices.reversed()) {
-            val s = slots[k]
-            if (s.item != i || left == 0) continue
-            val t = min(left, s.count); s.count -= t; left -= t
-            if (s.count == 0) slots.removeAt(k)
-        }
-        tidyWorn()
+        var left = drain(slots, i, n)
+        if (left > 0) for (c in chests()) { left = drain(c.store ?: continue, i, left); if (left == 0) break }
     }
 
-    private fun tidyWorn() {
-        if (!has(Item.LANTERN)) lanternLit = false
-        if (!has(Item.OILSKIN)) wearing = false
+    internal fun gain(i: Item, n: Int) {
+        val g = gains.firstOrNull { it.item == i && it.age < 2f }
+        if (g != null) { g.count += n; g.age = 0f } else gains += Gain(i, n)
+        if (gains.size > 5) gains.removeAt(0)
     }
 
-    private fun loot(i: Item, n: Int, tx: Float, ty: Float) {
+    internal fun loot(i: Item, n: Int, tx: Float, ty: Float) {
         val left = give(i, n)
-        if (left < n) say("+${n - left} ${i.title}")
-        if (left > 0) spill(i, left, tx, ty)
+        if (left < n) gain(i, n - left)
+        if (left > 0) { spill(i, left, tx, ty); say("Your pack is full") }
     }
 
-    private fun spill(i: Item, n: Int, tx: Float, ty: Float, dur: Int = i.durability) {
-        world.add(Thing(Kind.DROP, tx, ty).also { it.item = i; it.count = n; it.dur = dur })
+    internal fun spill(i: Item, n: Int, tx: Float, ty: Float, dur: Int = i.durability, fresh: Float = 1f) {
+        world.add(Thing(Kind.DROP, tx, ty).also { it.item = i; it.count = n; it.dur = dur; it.fresh = fresh })
     }
 
-    private fun wear(i: Item) {
-        val s = slots.firstOrNull { it.item == i } ?: return
-        if (--s.dur <= 0) {
-            slots.remove(s); tidyWorn()
-            say("Your ${i.title.lowercase()} gave out")
+    /** One use off a tool. Fenn's go twice as far. */
+    internal fun wear(s: Slot) {
+        if (hero.wear < 1f && rng.nextFloat() > hero.wear) return
+        if (--s.dur > 0) return
+        slots.remove(s)
+        say("Your ${s.item.title.lowercase()} gave out")
+    }
+
+    /** Whichever of these you own, best first. */
+    internal fun best(vararg tools: Item): Slot? = tools.firstNotNullOfOrNull { t -> slots.firstOrNull { it.item == t } }
+
+    fun sortPack() {
+        val all = slots.toList()
+        slots.clear()
+        for (s in all.sortedWith(compareBy({ ORDER.indexOf(it.item.group) }, { it.item.ordinal }))) {
+            if (s.item.stack > 1) put(slots, SLOTS, s.item, s.count, s.dur, s.fresh) else slots += s
         }
     }
 
-    fun canCraft(r: Recipe) = r.needs.all { count(it.first) >= it.second }
+    // ---- crafting ----
+
+    fun near(at: Station) = at.kind == null || world.built.any { it.kind == at.kind && hypot(it.x - x, it.y - y) < REACH_STATION }
+    fun knows(r: Recipe) = !r.paged || r.makes in learned
+    fun affords(r: Recipe) = r.needs.all { stock(it.first) >= it.second }
+    fun canCraft(r: Recipe) = knows(r) && near(r.at) && affords(r)
 
     fun craft(r: Recipe): Boolean {
-        if (dead || !canCraft(r)) { cues += Cue.DENY; return false }
+        if (dead || !canCraft(r)) {
+            say(if (!knows(r)) "You need a logbook page for that" else if (!near(r.at)) "Stand by a ${r.at.title.lowercase()}" else "Not enough to make that")
+            cues += Cue.DENY
+            return false
+        }
         r.needs.forEach { take(it.first, it.second) }
-        if (give(r.makes, 1) > 0) spill(r.makes, 1, x, y + 20f)
-        cues += Cue.CRAFT
+        val left = give(r.makes, r.count)
+        if (left > 0) spill(r.makes, left, x, y + 20f)
+        gain(r.makes, r.count)
+        log.made += r.makes
+        cues += if (r.at == Station.POT) Cue.FIRE else Cue.CRAFT
         say("Made: ${r.makes.title}")
         return true
+    }
+
+    private fun learn(): Item? {
+        val left = RECIPES.filter { it.paged && it.makes !in learned }.map { it.makes }
+        return left.randomOrNull(rng)?.also { learned += it }
+    }
+
+    internal fun findPage(tx: Float, ty: Float) {
+        val i = learn() ?: return spill(Item.AMBERGRIS, 1, tx, ty)
+        cues += Cue.PAGE
+        announce("Logbook page", "You can now make: ${i.title}")
+    }
+
+    // ---- using things ----
+
+    /** What tapping a slot will do, or null when there is nothing to do with it. */
+    fun verb(i: Item) = when {
+        i.food > 0 -> "Eat"
+        i.places != null -> "Set down"
+        i.wear == Wear.LIGHT -> if (using(i)) "Put out" else "Light"
+        i.wear != null -> if (using(i)) "Take off" else "Wear"
+        i == Item.MENDING_KIT -> "Mend"
+        i == Item.THROW_NET -> "Throw"
+        i in setOf(Item.FLARE, Item.TIDE_GLASS, Item.WHISTLE, Item.STORM_JAR) -> "Use"
+        else -> null
     }
 
     fun useSlot(i: Int) {
@@ -130,37 +279,144 @@ class Sim(val seed: Long, fresh: Boolean = true) {
         if (dead) return
         val it = s.item
         when {
-            it.food > 0 -> {
-                belly = min(100f, belly + it.food)
-                health = (health + it.heal).coerceIn(1f, 100f)
-                take1(i); cues += Cue.EAT
+            it.food > 0 -> eat(s)
+            it.places != null -> place(s)
+            it.wear != null -> toggle(s)
+            it == Item.MENDING_KIT -> {
+                val w = slots.filter { q -> q.item.durability > 0 && q.item != Item.TORCH && q.dur < q.item.durability }.minByOrNull { q -> q.dur / q.item.durability.toFloat() }
+                if (w == null) { deny("Nothing needs mending"); return }
+                w.dur = min(w.item.durability, w.dur + (w.item.durability * .7f).toInt())
+                spend(s); cues += Cue.CRAFT; say("Mended your ${w.item.title.lowercase()}")
             }
-            it.places != null -> {
-                val r = it.places.radius
-                val px = x + faceX * (r + 34f); val py = y + faceY * (r + 34f)
-                if (!world.free(px, py, r)) { say("No room there"); cues += Cue.DENY; return }
-                world.add(Thing(it.places, px, py).also { t ->
-                    if (t.kind == Kind.FIRE) t.fuel = 70f
-                    if (t.kind == Kind.TENT) t.hp = 4
-                })
-                take1(i); cues += Cue.PLACE
+            it == Item.THROW_NET -> {
+                val m = world.mobs.filter { q -> hypot(q.x - x, q.y - y) < 340f && !q.beast.boss }.minByOrNull { q -> hypot(q.x - x, q.y - y) - if (beasts.hostile(q)) 200 else 0 }
+                if (m == null) { deny("Nothing close enough to net"); return }
+                m.pinned = 6f; m.windup = 0f; spend(s); cues += Cue.PICK; say("Netted!")
             }
-            it == Item.LANTERN -> { lanternLit = !lanternLit; cues += Cue.FIRE }
-            it == Item.OILSKIN -> { wearing = !wearing; cues += Cue.PLACE; say(if (wearing) "Buttoned up" else "Oilskin off") }
+            it == Item.FLARE -> {
+                world.add(Thing(Kind.FLARE, x, y - 10f).also { t -> t.fuel = 15f })
+                spend(s); flash = .5f; cues += Cue.BOOM
+            }
+            it == Item.STORM_JAR -> {
+                spend(s); flash = 1f; cues += Cue.BOOM
+                for (m in world.mobs.toList()) if (hypot(m.x - x, m.y - y) < 260f) beasts.wound(m, 70f)
+            }
+            it == Item.WHISTLE -> { beasts.scare(440f, 8f); wear(s); cues += Cue.WHISTLE }
+            it == Item.TIDE_GLASS -> {
+                if (skyTide > .15f) { deny("The tide is already in"); return }
+                held += 60f; wear(s); cues += Cue.PAGE; say("The clock stops for a minute")
+            }
             else -> say("${it.title}: ${it.blurb}")
         }
     }
 
-    private fun take1(i: Int) {
-        val s = slots[i]
-        if (--s.count <= 0) slots.removeAt(i)
-        tidyWorn()
+    private fun deny(why: String) { say(why); cues += Cue.DENY }
+    private fun spend(s: Slot) { if (--s.count <= 0) slots.remove(s) }
+
+    private fun eat(s: Slot) {
+        val f = hero.feast.takeIf { s.item.keeps > 4 } ?: 1f
+        belly = min(100f, belly + s.item.food * f)
+        health = (health + s.item.heal * f).coerceIn(1f, hero.maxHealth)
+        s.item.boon?.let { b -> boons[b] = b.seconds; say("${b.title} for ${b.seconds.toInt()} seconds") }
+        if (s.item == Item.CAPTAINS_CAKE) for (b in Boon.entries) boons[b] = b.seconds
+        spend(s); cues += Cue.EAT
     }
 
-    fun dropSlot(i: Int) {
+    /** Tapping the belly gauge: eat whatever is plainest and closest to turning. */
+    fun eatSomething() {
+        val s = slots.filter { it.item.food > 0 && it.item.heal >= 0 && it.item.boon == null }.minByOrNull { it.fresh * 100 + it.item.food * .3f }
+        when {
+            s == null -> deny(if (slots.any { it.item.food > 0 }) "Only raw food or treats left. Tap one to eat it" else "Nothing to eat")
+            belly > 97f -> deny("You're full")
+            else -> eat(s)
+        }
+    }
+
+    private fun toggle(s: Slot) {
+        if (s.item == Item.BRASS_LANTERN && !s.on && s.dur <= 0 && !refill(s)) return
+        val on = !s.on
+        for (o in slots) if (o.item.wear == s.item.wear) o.on = false
+        s.on = on
+        if (s.item.wear == Wear.LIGHT) { autoLit = false; hushed = !on; cues += Cue.FIRE } else { cues += Cue.PLACE; say(if (on) "Wearing: ${s.item.title}" else "${s.item.title} off") }
+    }
+
+    private fun refill(s: Slot): Boolean {
+        if (!has(Item.OIL)) { deny("The lantern needs lamp oil"); s.on = false; return false }
+        drain(slots, Item.OIL, 1); s.dur = s.item.durability
+        return true
+    }
+
+    /** Where something would land if set down now, and whether it fits. Walls and gates keep to a grid. */
+    fun spot(k: Kind): Triple<Float, Float, Boolean> {
+        var px = x + faceX * (k.radius + 36f); var py = y + faceY * (k.radius + 36f)
+        if (k == Kind.WALL || k == Kind.GATE) { px = round(px / 50) * 50; py = round(py / 50) * 50 }
+        return Triple(px, py, world.free(px, py, k.radius) && hypot(px - x, py - y) >= min(k.radius + 10f, 34f))
+    }
+
+    private fun place(s: Slot) {
+        val k = s.item.places!!
+        val (px, py, ok) = spot(k)
+        if (!ok) { deny("No room there"); return }
+        world.add(Thing(k, px, py).also { t ->
+            t.hp = if (k == Kind.TENT) 4 else World.toughness(k)
+            when (k) {
+                Kind.FIRE -> t.fuel = 70f
+                Kind.GLOW -> t.fuel = 330f
+                Kind.DECOY -> t.fuel = 75f
+                Kind.TRAP -> { t.regrow = trapTime(); t.count = 1 }
+                Kind.CHEST -> t.store = ArrayList()
+                else -> Unit
+            }
+        })
+        spend(s); cues += Cue.PLACE
+    }
+
+    private fun trapTime() = DAY * (.3f + rng.nextFloat() * .4f)
+
+    fun dropSlot(i: Int, all: Boolean = true) {
         val s = slots.getOrNull(i) ?: return
-        slots.removeAt(i); tidyWorn()
-        spill(s.item, s.count, x - faceX * 70f, y - faceY * 70f, s.dur)
+        val n = if (all) s.count else 1
+        s.count -= n
+        if (s.count <= 0) slots.removeAt(i)
+        spill(s.item, n, x - faceX * 72f, y - faceY * 72f, s.dur, s.fresh)
+    }
+
+    /** Something you built, close enough to pick back up. */
+    val removable: Thing? get() = world.built.filter { it.kind in MOVABLE && hypot(it.x - x, it.y - y) < it.kind.radius + 48f }.minByOrNull { hypot(it.x - x, it.y - y) }
+
+    fun takeDown() {
+        val t = removable ?: return
+        t.store?.forEach { spill(it.item, it.count, t.x + rng.nextInt(-40, 40), t.y + rng.nextInt(-30, 30), it.dur, it.fresh) }
+        t.item?.let { if (t.count > 0) spill(it, t.count, t.x, t.y + 10f) }
+        world.remove(t)
+        loot(t.kind.item!!, 1, t.x, t.y)
+        cues += Cue.PLACE
+    }
+
+    // ---- chests ----
+
+    fun stash(c: Thing, i: Int) {
+        val s = slots.getOrNull(i) ?: return
+        val left = put(c.store ?: return, CHEST_ROOM, s.item, s.count, s.dur, s.fresh)
+        if (left == s.count) deny("The chest is full")
+        s.count = left
+        if (left == 0) slots.remove(s) else s.on = false
+        cues += Cue.PICK
+    }
+
+    fun unstash(c: Thing, i: Int) {
+        val s = c.store?.getOrNull(i) ?: return
+        val left = give(s.item, s.count, s.dur, s.fresh)
+        if (left == s.count) deny("Your pack is full")
+        s.count = left
+        if (left == 0) c.store!!.remove(s)
+        cues += Cue.PICK
+    }
+
+    /** Everything the chest already holds some of. */
+    fun stashAlike(c: Thing) {
+        val kinds = c.store?.map { it.item }?.toSet() ?: return
+        for (s in slots.toList()) if (s.item in kinds && s.item.stack > 1) { val i = slots.indexOf(s); if (i >= 0) stash(c, i) }
     }
 
     // ---- light ----
@@ -169,224 +425,480 @@ class Sim(val seed: Long, fresh: Boolean = true) {
 
     private fun findLights() {
         lights.clear()
-        val squeeze = if (kingTide) 0.82f else 1f
-        for (t in fires) if (t.fuel > 0) lights += Light(t.x, t.y, (130f + 120f * min(1f, t.fuel / 90f)) * squeeze)
-        if (lanternLit) lights += Light(x, y, 165f * squeeze)
-        if (stage > 0) lights += Light(World.MID, World.MID - 60f, floatArrayOf(0f, 250f, 420f, 1100f)[stage])
+        val squeeze = if (kingTide && !world.cave) .82f else 1f
+        for (t in world.built) {
+            val r = when (t.kind) {
+                Kind.FIRE -> if (t.fuel > 0) 130f + 120f * min(1f, t.fuel / 90f) else 0f
+                Kind.HEARTH -> if (t.fuel > 0) 170f + 130f * min(1f, t.fuel / 120f) else 0f
+                Kind.LAMP_POST -> if (t.fuel > 0 && tide > .05f) 215f else 0f
+                Kind.GLOW -> 84f
+                Kind.FLARE -> 350f * min(1f, t.fuel)
+                else -> 0f
+            }
+            if (r > 0) lights += Light(t.x, t.y, r * squeeze, t.kind == Kind.FIRE || t.kind == Kind.HEARTH)
+        }
+        if (world.cave) world.near(x, y, 800f) {
+            if (it.kind == Kind.GLOWCAP && it.regrow <= 0) lights += Light(it.x, it.y, 92f)
+            if (it.kind == Kind.CAVE_ROPE) lights += Light(it.x, it.y + 30f, 170f)
+        } else if (stage > 0) lights += Light(World.MID, World.MID - 60f, LAMP_REACH[stage], true)
+        tendLight()
+        if (snuffed <= 0) when (lightSlot?.item) {
+            Item.TORCH -> lights += Light(x, y, 132f * squeeze)
+            Item.LANTERN -> lights += Light(x, y, 168f * squeeze)
+            Item.BRASS_LANTERN -> lights += Light(x, y, 215f * squeeze)
+            else -> Unit
+        }
+        if (Boon.GLOW in boons) lights += Light(x, y, 125f)
     }
 
-    private val fires get() = world.things.filter { it.kind == Kind.FIRE }
+    /** Lights the best thing you carry when the dark comes, and saves it when there is light already. */
+    private fun tendLight() {
+        val on = lightSlot
+        val safe = tide < .1f || litAt(x, y, -35f)
+        if (safe) hushed = false
+        if (!autoLight) return
+        if (on == null && !hushed && tide > .3f && !litAt(x, y)) {
+            val s = slots.firstOrNull { it.item == Item.BRASS_LANTERN && (it.dur > 0 || has(Item.OIL)) } ?: best(Item.LANTERN, Item.TORCH) ?: return
+            if (s.dur <= 0 && !refill(s)) return
+            s.on = true; autoLit = true; cues += Cue.FIRE
+        } else if (on != null && autoLit && safe) { on.on = false; autoLit = false }
+    }
 
     fun litAt(px: Float, py: Float, margin: Float = 0f) = lights.any { hypot(it.x - px, it.y - py) < it.r + margin }
 
     // ---- the action button ----
 
-    class Target(val label: String, val x: Float, val y: Float, val reach: Float, val ready: Boolean, val run: () -> Unit)
+    class Target(
+        val label: String, val what: String, val x: Float, val y: Float, val reach: Float, val ready: Boolean,
+        val pace: Float = .42f, val panel: Boolean = false, val thing: Thing? = null, val mob: Mob? = null, val run: () -> Unit,
+    )
 
-    private var lastTarget: Target? = null
-    val target get() = lastTarget
+    var target: Target? = null
+        private set
+    /** The nearest beast, for the strike button. */
+    var foe: Target? = null
+        private set
 
-    private fun findTarget(): Target? {
-        var best: Target? = null
-        var bestScore = SEEK
+    private fun findTargets() {
+        var pick: Target? = null; var score = SEEK
+        var enemy: Target? = null; var gap = 300f
         fun offer(t: Target, bias: Float) {
-            val score = hypot(t.x - x, t.y - y) - t.reach + bias
-            if (score < bestScore) { bestScore = score; best = t }
+            val s = hypot(t.x - x, t.y - y) - t.reach + bias
+            if (s < score) { score = s; pick = t }
         }
+        val net = best(Item.HAND_NET)
         for (m in world.mobs) {
             val d = hypot(m.x - x, m.y - y)
-            if (d > 280f) continue
-            val hostile = m.beast == Beast.ANGLER || m.angry > 0 || m.beast == Beast.PINCHER
-            val reach = m.beast.radius + if (has(Item.HARPOON)) 78f else 52f
-            offer(Target("Strike", m.x, m.y, reach, true) { strike(m) }, if (hostile) -70f else 25f)
+            if (d > 340f || m.beast == Beast.MIMIC && !m.awake) continue
+            val hit = beasts.strikeAt(m)
+            if (d < gap) { gap = d; enemy = hit }
+            if (beasts.hostile(m)) offer(hit, -60f)
+            else if (net != null && (m.beast == Beast.JELLY || m.beast == Beast.SKITTER)) offer(Target("Net", m.beast.title, m.x, m.y, 74f, true, mob = m) {
+                swingItem = Item.HAND_NET; world.mobs.remove(m); wear(net); cues += Cue.PICK
+                loot(if (m.beast == Beast.JELLY) Item.JELLY else Item.MEAT, if (m.beast == Beast.JELLY) 2 else 1, m.x, m.y)
+            }, 0f)
+            else offer(hit, 40f)
         }
-        world.near(x, y, 260f) { t -> interact(t)?.let { offer(it, if (it.ready) 0f else 45f) } }
-        return best
+        val holding = acting && ranThisHold
+        world.near(x, y, 300f) { t ->
+            interact(t)?.let {
+                if (!(it.panel && holding)) offer(it, (if (it.ready) 0f else 45f) + (if (it.panel) 12f else 0f) - if (holding && t.kind == lastKind) 95f else 0f)
+            }
+        }
+        fishing()?.let { offer(it, 50f) }
+        target = pick; foe = enemy
     }
 
-    private fun interact(t: Thing): Target? {
-        val reach = t.kind.radius + 42f
-        fun act(label: String, ready: Boolean = true, run: () -> Unit) = Target(label, t.x, t.y, reach, ready, run)
-        fun work(label: String, tool: Item, cue: Cue, done: () -> Unit) = act(label, has(tool)) {
-            if (!has(tool)) { say("Needs a ${tool.title.lowercase()}"); cues += Cue.DENY; return@act }
-            swingItem = tool; cues += cue; t.shake = 1f
-            wear(tool)
-            if (--t.hp <= 0) done()
+    private fun fishing(): Target? {
+        if (world.cave) return null
+        val line = best(Item.LINE) ?: return null
+        val cx = World.cell(x); val cy = World.cell(y)
+        var bx = 0f; var by = 0f; var gap = 120f
+        for (dy in -1..1) for (dx in -1..1) if (world.biomeAt(cx + dx, cy + dy) == Biome.TRENCH) {
+            val px = x.coerceIn((cx + dx) * 100f, (cx + dx) * 100f + 100f); val py = y.coerceIn((cy + dy) * 100f, (cy + dy) * 100f + 100f)
+            val d = hypot(px - x, py - y)
+            if (d < gap) { gap = d; bx = px; by = py }
         }
+        if (gap >= 120f) return null
+        return Target("Fish", "The trench", bx, by, 95f, true, pace = 1.3f) {
+            swingItem = Item.LINE; wear(line); cues += Cue.SPLASH
+            if (rng.nextFloat() < if (tide > .3f) .62f else .4f) loot(Item.FISH, 1, x, y) else say("Nothing bites")
+        }
+    }
+
+    internal fun interact(t: Thing): Target? {
+        val reach = t.kind.radius + 42f
+        fun act(label: String, ready: Boolean = true, panel: Boolean = false, run: () -> Unit) =
+            Target(label, t.kind.title, t.x, t.y, reach, ready, panel = panel, thing = t, run = run)
+        fun pickUp(label: String, days: Float, vararg what: Pair<Item, Int>) = if (t.regrow > 0) null else act(label) {
+            if (days > 0) t.regrow = DAY * days else world.remove(t)
+            for ((i, n) in what) loot(i, n, t.x, t.y)
+            cues += Cue.PICK
+        }
+        fun work(label: String, cue: Cue, vararg tools: Item, done: (Slot) -> Unit) = if (t.regrow > 0) null else act(label, tools.any { has(it) }) {
+            val tool = best(*tools)
+            if (tool == null) { deny("Needs a ${tools.last().title.lowercase()}"); return@act }
+            swingItem = tool.item; cues += cue; t.shake = 1f
+            t.hp -= if (tool.item == Item.BRASS_HATCHET || tool.item == Item.BRASS_PICK) 2 else 1
+            wear(tool)
+            if (t.hp <= 0) { t.hp = World.toughness(t.kind); done(tool) }
+        }
+        fun panel(label: String) = act(label, panel = true) { opened = t }
         return when (t.kind) {
-            Kind.EELGRASS -> if (t.regrow > 0) null else act("Gather") {
-                loot(Item.FIBRE, 2, t.x, t.y); t.regrow = DAY * 1.5f; cues += Cue.PICK
+            Kind.EELGRASS -> pickUp("Gather", 1.5f, Item.FIBRE to 2)
+            Kind.GRAPES -> pickUp("Pick", 2f, Item.GRAPES to 3)
+            Kind.DRIFTWOOD -> pickUp("Gather", 0f, Item.TIMBER to 2)
+            Kind.SHELLS -> pickUp("Gather", 0f, Item.SHELL to 2)
+            Kind.SCRAP_HEAP -> pickUp("Scavenge", 0f, Item.SCRAP to 2)
+            Kind.BONES -> pickUp("Gather", 0f, Item.BONE to 2)
+            Kind.SALT_CRUST -> pickUp("Scrape", 3f, Item.SALT to 2)
+            Kind.SEA_GLASS -> pickUp("Gather", 4f, Item.GLASS to 1)
+            Kind.OIL_SEEP -> pickUp("Bottle", 4f, Item.OIL to 1)
+            Kind.GLOWCAP -> pickUp("Pick", 3f, Item.JELLY to 1)
+            Kind.SEA_KALE -> if (t.regrow > 0) null else act("Pick") {
+                t.regrow = DAY * 2; cues += Cue.PICK
+                loot(Item.KALE, 2, t.x, t.y); if (rng.nextFloat() < .5f) loot(Item.SEED, 1, t.x, t.y)
             }
-            Kind.GRAPES -> if (t.regrow > 0) null else act("Pick") {
-                loot(Item.GRAPES, 3, t.x, t.y); t.regrow = DAY * 2f; cues += Cue.PICK
-            }
-            Kind.DRIFTWOOD -> act("Gather") { world.remove(t); loot(Item.TIMBER, 2, t.x, t.y); cues += Cue.PICK }
-            Kind.SHELLS -> act("Gather") { world.remove(t); loot(Item.SHELL, 2, t.x, t.y); cues += Cue.PICK }
-            Kind.SCRAP_HEAP -> act("Scavenge") { world.remove(t); loot(Item.SCRAP, 2, t.x, t.y); cues += Cue.PICK }
-            Kind.MAST_KELP -> if (t.regrow > 0) null else work("Chop", Item.HATCHET, Cue.CHOP) {
-                t.regrow = DAY * 4; t.hp = World.toughness(t.kind)
+            Kind.MAST_KELP -> work("Chop", Cue.CHOP, Item.BRASS_HATCHET, Item.HATCHET) {
+                t.regrow = DAY * 4
                 spill(Item.TIMBER, 4, t.x + 26f, t.y + 14f); spill(Item.FIBRE, 1, t.x - 26f, t.y + 14f)
+                if (rng.nextFloat() < .2f) spill(Item.SEED, 1, t.x, t.y + 24f)
             }
-            Kind.WRECK -> work("Break up", Item.HATCHET, Cue.CHOP) {
+            Kind.WRECK -> work("Break up", Cue.CHOP, Item.SALVAGE_BAR, Item.BRASS_HATCHET, Item.HATCHET) { tool ->
+                val pry = tool.item == Item.SALVAGE_BAR
                 world.remove(t)
-                spill(Item.SCRAP, 4, t.x + 20f, t.y); spill(Item.TIMBER, 3, t.x - 24f, t.y)
+                spill(Item.SCRAP, if (pry) 8 else 4, t.x + 20f, t.y); spill(Item.TIMBER, 3, t.x - 24f, t.y)
+                if (pry && rng.nextFloat() < .5f) spill(Item.BRASS, 1, t.x, t.y + 22f)
+                if (rng.nextFloat() < if (pry) .3f else .15f) findPage(t.x, t.y)
             }
-            Kind.BOULDER -> work("Mine", Item.PICK, Cue.MINE) {
+            Kind.BOULDER -> work("Mine", Cue.MINE, Item.BRASS_PICK, Item.PICK) {
                 world.remove(t)
                 spill(Item.STONE, 4, t.x + 16f, t.y); spill(Item.SHELL, 1, t.x - 18f, t.y)
             }
-            Kind.CLAM -> work("Prise", Item.PICK, Cue.MINE) {
+            Kind.CLAM -> work("Prise", Cue.MINE, Item.BRASS_PICK, Item.PICK) {
                 world.remove(t)
                 spill(Item.PEARL, 1, t.x + 16f, t.y); spill(Item.MEAT, 1, t.x - 18f, t.y)
             }
-            Kind.FIRE -> {
-                val raw = slots.firstOrNull { it.item.cooked != null }?.item
-                when {
-                    t.fuel > 0 && t.fuel < 40f && has(Item.TIMBER) -> act("Stoke") { stoke(t) }
-                    t.fuel > 0 && raw != null -> act("Cook") {
-                        take(raw, 1); loot(raw.cooked!!, 1, x, y); cues += Cue.FIRE
-                    }
-                    t.fuel < 140f -> act(if (t.fuel > 0) "Stoke" else "Relight", has(Item.TIMBER)) { stoke(t) }
-                    else -> null
-                }
+            Kind.CORAL_TREE -> work("Break", Cue.MINE, Item.BRASS_PICK, Item.PICK) { t.regrow = DAY * 5; spill(Item.CORAL, 3, t.x + 14f, t.y + 14f) }
+            Kind.CLAY_BED -> work("Dig", Cue.CHOP, Item.SPADE) { t.regrow = DAY * 3; spill(Item.CLAY, 3, t.x + 18f, t.y + 8f); spill(Item.SAND, 2, t.x - 18f, t.y + 8f) }
+            Kind.WHALE -> work("Break", Cue.MINE, Item.BRASS_PICK, Item.PICK) {
+                world.remove(t)
+                spill(Item.BONE, 10, t.x + 30f, t.y); spill(Item.AMBERGRIS, 2, t.x - 30f, t.y); spill(Item.OIL, 4, t.x, t.y + 26f)
             }
-            Kind.POT -> {
-                val crab = when { has(Item.MEAT) -> Item.MEAT; has(Item.ROAST) -> Item.ROAST; else -> null }
-                val ready = crab != null && count(Item.GRAPES) >= 2
-                act("Stew", ready) {
-                    if (!ready) { say("Chowder takes 1 crab and 2 sea grapes"); cues += Cue.DENY; return@act }
-                    take(crab!!, 1); take(Item.GRAPES, 2); loot(Item.CHOWDER, 1, x, y); cues += Cue.FIRE
-                }
+            Kind.BURIED_CHEST -> work("Dig", Cue.CHOP, Item.SPADE) { unearth(t) }
+            Kind.SATCHEL -> act("Search") {
+                world.remove(t); cues += Cue.PICK
+                loot(Item.JERKY, 2, t.x, t.y); loot(Item.ROPE, 2, t.x, t.y); if (rng.nextBoolean()) loot(Item.GLASS, 1, t.x, t.y)
+                findPage(t.x, t.y)
             }
-            Kind.TENT -> act("Sleep", tide > 0.25f) { sleep(t) }
-            Kind.LIGHTHOUSE -> if (stage >= 3) null else {
-                val ready = REPAIRS[stage].any { (i, n) -> has(i) && (mended[i] ?: 0) < n }
+            Kind.CAVE_MOUTH -> act("Climb down", panel = true) { descend(t) }
+            Kind.CAVE_ROPE -> act("Climb up", panel = true) { ascend() }
+            Kind.FIRE, Kind.HEARTH -> tendFire(t, ::act)
+            Kind.LAMP_POST -> if (t.fuel > 260f || t.fuel > 0 && !has(Item.OIL)) null else act("Fill", has(Item.OIL)) {
+                if (!has(Item.OIL)) { deny("Needs lamp oil"); return@act }
+                take(Item.OIL, 1); t.fuel += 240f; cues += Cue.FIRE
+            }
+            Kind.POT -> panel("Cook")
+            Kind.BENCH -> panel("Tinker")
+            Kind.KILN -> panel("Fire up")
+            Kind.CHEST -> panel("Open")
+            Kind.RACK -> cure(t, "Hang", 100f, null, Item.JERKY, 1, ::act)
+            Kind.BARREL -> cure(t, "Salt", 150f, Item.SALT, Item.RATION, 2, ::act)
+            Kind.KELP_BED -> when {
+                t.count == 0 -> act("Plant", has(Item.SEED)) {
+                    if (!has(Item.SEED)) { deny("Needs a kale seed"); return@act }
+                    take(Item.SEED, 1); t.count = 1; t.regrow = DAY * .9f; cues += Cue.PLACE
+                }
+                t.regrow <= 0 -> act("Harvest") {
+                    t.count = 0; cues += Cue.PICK
+                    loot(Item.KALE, 4, t.x, t.y); loot(Item.SEED, if (rng.nextBoolean()) 2 else 1, t.x, t.y)
+                }
+                has(Item.ROT) -> act("Feed") { take(Item.ROT, 1); t.regrow *= .5f; cues += Cue.PLACE; say("The kale perks up") }
+                else -> null
+            }
+            Kind.TRAP -> if (t.regrow > 0) null else act("Empty") {
+                loot(if (rng.nextFloat() < .65f) Item.MEAT else Item.FISH, 2, t.x, t.y); cues += Cue.PICK
+                if (--t.hp <= 0) { world.remove(t); say("The trap fell apart") } else t.regrow = trapTime()
+            }
+            Kind.TENT -> act("Sleep", tide > .25f && !world.cave, panel = true) { sleep(t, 35f) }
+            Kind.BEDROLL -> act("Sleep", tide > .25f && !world.cave && litAt(x, y), panel = true) {
+                if (!litAt(x, y) && tide > .25f) deny("Too dark. Sleep beside a light") else sleep(t, 15f)
+            }
+            Kind.TIDE_BELL -> if (t.regrow > 0) null else act("Ring", panel = true) { t.regrow = 40f; t.shake = 1f; beasts.scare(560f, 9f); cues += Cue.BELL }
+            Kind.LIGHTHOUSE -> if (stage >= REPAIRS.size) null else {
+                val ready = REPAIRS[stage].needs.any { (i, n) -> stock(i) > 0 && (mended[i] ?: 0) < n }
                 act("Mend", ready) { mend(ready) }
             }
-            Kind.DROP -> null
+            Kind.GLOW, Kind.FLARE, Kind.SPIKES, Kind.DECOY, Kind.WALL, Kind.GATE, Kind.SIGNPOST, Kind.DROP -> null
         }
     }
 
-    private fun stoke(t: Thing) {
-        if (!has(Item.TIMBER)) { say("Needs driftwood"); cues += Cue.DENY; return }
-        take(Item.TIMBER, 1); t.fuel = min(150f, t.fuel + 40f); cues += Cue.FIRE
+    private fun tendFire(t: Thing, act: (String, Boolean, Boolean, () -> Unit) -> Target): Target? {
+        val full = if (t.kind == Kind.HEARTH) 480f else 150f
+        val raw = slots.firstOrNull { it.item.cooked != null }?.item
+        val stoke = {
+            if (!has(Item.TIMBER)) deny("Needs driftwood")
+            else { take(Item.TIMBER, 1); t.fuel = min(full, t.fuel + 40f); cues += Cue.FIRE }
+        }
+        return when {
+            t.fuel > 0 && t.fuel < 40f && has(Item.TIMBER) -> act("Stoke", true, false, stoke)
+            t.fuel > 0 && raw != null -> act("Cook", true, false) { take(raw, 1); loot(raw.cooked!!, 1, x, y); log.made += raw.cooked!!; cues += Cue.FIRE }
+            t.fuel < full - 10f -> act(if (t.fuel > 0) "Stoke" else "Light", has(Item.TIMBER), false, stoke)
+            else -> null
+        }
     }
 
-    private fun sleep(t: Thing) {
-        if (tide <= 0.25f) { say("Too light out to sleep"); cues += Cue.DENY; return }
-        if (world.mobs.any { it.beast == Beast.ANGLER && hypot(it.x - x, it.y - y) < 260f }) {
-            say("Not with that thing out there"); cues += Cue.DENY; return
+    /** Racks and barrels: load raw food, come back later. */
+    private fun cure(t: Thing, label: String, time: Float, extra: Item?, into: Item, each: Int, act: (String, Boolean, Boolean, () -> Unit) -> Target): Target? {
+        if (t.count > 0) return if (t.regrow > 0) null else act("Take", true, false) {
+            loot(into, t.count * each, t.x, t.y); log.made += into; t.count = 0; cues += Cue.PICK
         }
-        time = (time / DAY).toInt() * DAY + DAY
-        for (f in fires) f.fuel = 0f
-        belly = (belly - 22f).coerceAtLeast(1f)
-        health = min(100f, health + 35f)
-        dry = 100f
-        if (--t.hp <= 0) world.remove(t)
-        morning()
+        val raw = slots.filter { it.item.raw }.minByOrNull { it.fresh }?.item
+        val ok = raw != null && (extra == null || has(extra))
+        return act(label, ok, false) {
+            if (raw == null) { deny("Needs raw crab or fish"); return@act }
+            if (!ok) { deny("Needs ${extra!!.title.lowercase()}"); return@act }
+            val n = min(3, min(count(raw), extra?.let { count(it) } ?: 3))
+            take(raw, n); extra?.let { take(it, n) }
+            t.count = n; t.regrow = time; cues += Cue.PLACE
+        }
+    }
+
+    private fun unearth(t: Thing) {
+        world.remove(t)
+        cues += Cue.CRAFT
+        val table = listOf(Item.PEARL to 2, Item.SCRAP to 5, Item.ROPE to 3, Item.GLASS to 2, Item.OIL to 3, Item.HIDE to 2, Item.BRASS to 2, Item.FLARE to 2)
+        table.shuffled(rng).take(3).forEachIndexed { k, (i, n) -> spill(i, n, t.x + (k - 1) * 30f, t.y + 12f) }
+        if (rng.nextFloat() < if (world.cave) .7f else .25f) spill(Item.AMBERGRIS, 1, t.x, t.y - 14f)
+        if (world.cave || rng.nextFloat() < .6f) findPage(t.x, t.y)
     }
 
     private fun mend(ready: Boolean) {
+        val job = REPAIRS[stage]
         if (!ready) {
-            say("Still needs " + REPAIRS[stage].filter { (i, n) -> (mended[i] ?: 0) < n }
-                .joinToString { (i, n) -> "${n - (mended[i] ?: 0)} ${i.title.lowercase()}" })
-            cues += Cue.DENY; return
+            deny("Still needs " + job.needs.filter { (i, n) -> (mended[i] ?: 0) < n }.joinToString { (i, n) -> "${n - (mended[i] ?: 0)} ${i.title.lowercase()}" })
+            return
         }
-        for ((i, n) in REPAIRS[stage]) {
-            val k = min(count(i), n - (mended[i] ?: 0))
+        for ((i, n) in job.needs) {
+            val k = min(stock(i), n - (mended[i] ?: 0))
             if (k > 0) { take(i, k); mended[i] = (mended[i] ?: 0) + k }
         }
         cues += Cue.MEND
-        if (REPAIRS[stage].all { (i, n) -> (mended[i] ?: 0) >= n }) {
-            stage++; mended.clear()
-            if (stage == 3) { won = true; cues += Cue.WIN } else say("The Dead Lamp glows a little")
-        }
+        if (job.needs.any { (i, n) -> (mended[i] ?: 0) < n }) return
+        stage++; mended.clear()
+        if (stage == REPAIRS.size) { won = true; log.lampsLit++; cues += Cue.WIN }
+        else announce("You mended ${job.title}", "Next: ${REPAIRS[stage].title}. Its light reaches a little further")
     }
 
-    private fun strike(m: Mob) {
-        val armed = has(Item.HARPOON)
-        swingItem = if (armed) Item.HARPOON else if (has(Item.HATCHET)) Item.HATCHET else null
-        m.hp -= if (armed) 20f else if (has(Item.HATCHET)) 11f else 6f
-        swingItem?.let { wear(it) }
-        m.hurt = 1f; m.angry = 12f
-        val d = hypot(m.x - x, m.y - y).coerceAtLeast(1f)
-        shove(m, (m.x - x) / d * 24f, (m.y - y) / d * 24f)
-        cues += Cue.HIT
-        if (m.hp > 0) return
-        world.mobs.remove(m)
-        when (m.beast) {
-            Beast.SKITTER -> spill(Item.MEAT, 1, m.x, m.y)
-            Beast.PINCHER -> spill(Item.MEAT, 2, m.x, m.y)
-            Beast.BOATBACK -> { spill(Item.HIDE, 2, m.x - 18f, m.y); spill(Item.MEAT, 2, m.x + 18f, m.y); spill(Item.TIMBER, 2, m.x, m.y + 18f) }
-            Beast.JELLY -> spill(Item.JELLY, 1, m.x, m.y)
-            Beast.ANGLER -> { spill(Item.JELLY, 2, m.x - 14f, m.y); spill(Item.HIDE, 1, m.x + 14f, m.y) }
+    // ---- tapping the world ----
+
+    /** Walk to whatever was tapped and deal with it, or just walk there. */
+    fun tapAt(wx: Float, wy: Float) {
+        errand = null; hunt = null
+        var best = 60f
+        for (m in world.mobs) {
+            val d = hypot(m.x - wx, m.y - 25f - wy)
+            if (d < best && !(m.beast == Beast.MIMIC && !m.awake)) { best = d; hunt = m }
         }
+        if (hunt == null) world.near(wx, wy + 90f, 260f) { t ->
+            val tall = when (t.kind) { Kind.MAST_KELP -> 290f; Kind.LIGHTHOUSE -> 460f; Kind.TENT, Kind.WRECK, Kind.WHALE -> 140f; else -> 90f }
+            val dy = t.y - wy
+            if (interact(t) != null && dy > -34f && dy < tall) {
+                val d = abs(t.x - wx) + abs(dy) * .12f
+                if (d < best && abs(t.x - wx) < maxOf(38f, t.kind.radius + 8f)) { best = d; errand = t }
+            }
+        }
+        errandX = errand?.x ?: wx; errandY = errand?.y ?: wy
+        errandLeft = 9f
     }
+
+    val errandActive get() = errandLeft > 0
+    val errandSpot get() = errandX to errandY
+
+    private fun dropErrand() { errand = null; hunt = null; errandLeft = 0f }
 
     // ---- the clock ----
 
     fun step(dt: Float) {
         if (dead) return
-        messageAge += dt
-        val before = tide
-        val yesterday = day
-        time += dt
-        if (before < 0.15f && tide >= 0.15f) {
-            cues += Cue.TIDE_IN
-            say(if (kingTide) "A king tide. Get to the light!" else "The tide is coming. Find a light")
-        }
-        if (day != yesterday) morning()
+        messageAge += dt; bannerAge += dt
+        for (g in gains) g.age += dt
+        gains.removeAll { it.age > 3.5f }
+        clock(dt)
         findLights()
+        findTargets()
         movePlayer(dt)
         act(dt)
         collectDrops()
+        lookAround()
         stepBody(dt)
-        for (t in world.things) {
-            if (t.regrow > 0) t.regrow -= dt
-            if (t.fuel > 0) t.fuel -= dt
+        age(dt, false)
+        if (season == Season.BLOOM && !world.cave) { miteTick -= dt; if (miteTick <= 0) { miteTick = 55f + rng.nextFloat() * 30f; beasts.swarm() } }
+        beasts.step(dt)
+        if (health <= 0f) fall()
+    }
+
+    private fun clock(dt: Float) {
+        val before = skyTide; val was = phase; val yesterday = day; val blew = gust
+        if (held > 0) held -= dt else time += dt
+        if (day != yesterday) { morning(); return }
+        if (world.cave) return
+        if (was < .52f && phase >= .52f && surface.built.any { it.kind == Kind.TIDE_BELL && hypot(it.x - x, it.y - y) < 1200f }) { cues += Cue.BELL; say("The tide bell stirs. Not long now") }
+        if (before < .15f && skyTide >= .15f) { cues += Cue.TIDE_IN; say(if (kingTide) "A king tide. Get to the light!" else "The tide is coming. Find a light") }
+        if (blew == 0f && gust > 0f) { cues += Cue.FIRE; say("The wind is getting up. Get behind something") }
+    }
+
+    /** Growth, burning and rot for [dt] seconds. Used live, after sleeping, and to catch up a world you left. */
+    private fun age(dt: Float, away: Boolean) {
+        val cold = season == Season.COLD && !world.cave
+        val grow = dt * when { cold -> .15f; season == Season.BLOOM && !world.cave -> 2f; else -> 1f }
+        val burn = dt * (if (cold) 1.35f else 1f) * (1f + gust)
+        val all = world.things
+        for (k in all.indices.reversed()) {
+            val t = all[k]
             if (t.shake > 0) t.shake -= dt * 4
+            if (t.regrow > 0) t.regrow -= if (t.kind.built) dt else grow
+            if (t.fuel <= 0) continue
+            t.fuel -= when (t.kind) {
+                Kind.HEARTH -> burn * .5f
+                Kind.LAMP_POST, Kind.GLOW -> if (tide > .05f && !away) dt else if (away) dt * .4f else 0f
+                Kind.FIRE -> burn
+                else -> dt
+            }
+            if (t.fuel <= 0 && (t.kind == Kind.GLOW || t.kind == Kind.FLARE || t.kind == Kind.DECOY)) world.remove(t)
         }
-        spawnAnglers(dt)
-        for (i in world.mobs.indices.reversed()) stepMob(world.mobs[i], dt)
-        world.mobs.removeAll { it.hp <= 0 }
-        if (health <= 0f) { health = 0f; dead = true; cues += Cue.DIE }
+        val rot = dt / DAY * hero.spoil * if (season == Season.BLOOM) 2.5f else 1f
+        spoil(slots, rot)
+        for (t in world.built) t.store?.let { spoil(it, rot * .5f) }
+    }
+
+    private fun spoil(list: ArrayList<Slot>, rot: Float) {
+        for (k in list.indices) {
+            val s = list[k]
+            if (s.item.keeps <= 0f) continue
+            s.fresh -= rot / s.item.keeps
+            if (s.fresh > 0) continue
+            list[k] = Slot(Item.ROT, min(s.count, Item.ROT.stack))
+            if (list === slots) say("Your ${s.item.title.lowercase()} rotted")
+        }
+    }
+
+    private fun sleep(t: Thing, rest: Float) {
+        if (world.cave) { deny("Not down here"); return }
+        if (tide <= .25f) { deny("Too light out to sleep"); return }
+        if (world.mobs.any { beasts.hostile(it) && hypot(it.x - x, it.y - y) < 280f }) { deny("Not with that thing out there"); return }
+        val gone = (time / DAY).toInt() * DAY + DAY - time
+        age(gone, true)
+        time += gone
+        for (f in world.built) if (f.kind == Kind.FIRE) f.fuel = 0f
+        belly = (belly - 22f * hero.hunger).coerceAtLeast(1f)
+        health = min(hero.maxHealth, health + rest)
+        dry = 100f
+        if (--t.hp <= 0) world.remove(t)
+        morning()
     }
 
     /** The tide leaves something behind every time it goes out. */
     private fun morning() {
+        log.bestDay = max(log.bestDay, day)
+        log.seasons += season
+        val turned = seasonOn(day - 1) != season
+        if (turned) announce(season.title, season.blurb)
+        else announce("Day $day", when { kingTide -> "King tide tonight. Be ready"; day % 5 == 4 -> "King tide tomorrow night"; else -> "The tide left you things" })
         cues += Cue.TIDE_OUT
-        say("Day $day. The tide left you things")
-        world.mobs.removeAll { it.beast == Beast.ANGLER }
-        repeat(45) {
-            val px = rng.nextFloat() * World.SIZE * World.CELL; val py = rng.nextFloat() * World.SIZE * World.CELL
-            val k = when (rng.nextInt(10)) { in 0..4 -> Kind.DRIFTWOOD; in 5..7 -> Kind.SHELLS; else -> Kind.SCRAP_HEAP }
-            if (world.things.size < 3500) world.plant(k, px, py, rng)
+        surface.mobs.removeAll { it.beast == Beast.ANGLER || it.beast == Beast.HOLLOW || it.beast == Beast.MITE && season != Season.BLOOM }
+        fun washUp(k: Kind, px: Float, py: Float) { if (surface.things.size < 3800) surface.plant(k, px, py, rng) }
+        repeat(50) {
+            val k = when (rng.nextInt(12)) { in 0..4 -> Kind.DRIFTWOOD; in 5..7 -> Kind.SHELLS; in 8..9 -> Kind.SCRAP_HEAP; else -> Kind.BONES }
+            washUp(k, rng.nextFloat() * World.SIZE * World.CELL, rng.nextFloat() * World.SIZE * World.CELL)
         }
-        repeat(4) {
-            world.plant(Kind.DRIFTWOOD, x + rng.nextInt(-400, 400), y + rng.nextInt(-400, 400), rng)
+        if (!world.cave) {
+            repeat(4) { washUp(Kind.DRIFTWOOD, x + rng.nextInt(-400, 400), y + rng.nextInt(-400, 400)) }
+            val ax = x + rng.nextInt(-700, 700); val ay = y + rng.nextInt(-700, 700)
+            if (rng.nextFloat() < .22f && surface.free(ax, ay, 20f)) spill(Item.AMBERGRIS, 1, ax, ay)
         }
-        if (world.mobs.size < 45) world.spawnMobs(rng, 24, x, y)
+        if (surface.mobs.size < 60) surface.spawnMobs(rng, 30, if (world.cave) mouthX else x, if (world.cave) mouthY else y)
+        if (day >= 10 && (day - 10) % 20 == 0) wakeToller()
     }
+
+    private fun wakeToller() {
+        if (surface.mobs.any { it.beast == Beast.TOLLER }) return
+        repeat(400) {
+            val a = rng.nextFloat() * World.TAU; val d = 1000f + rng.nextFloat() * 900f
+            val px = World.MID + cos(a) * d; val py = World.MID + sin(a) * d
+            if (hypot(px - x, py - y) > 700f && surface.free(px, py, 80f)) {
+                surface.mobs += Mob(Beast.TOLLER, px, py)
+                announce("A bell is tolling", "Something very large is out on the seabed"); cues += Cue.BELL
+                return
+            }
+        }
+    }
+
+    // ---- up and down ----
+
+    private fun descend(t: Thing) {
+        if (caves.things.isEmpty()) caves.generateCave()
+        mouthX = t.x; mouthY = t.y
+        move(caves, World.MID, World.MID + 10f)
+        log.caved = true
+        if (caves.mobs.none { it.beast == Beast.WIDOW } && day - widowFell >= 20) caves.placeWidow()
+        announce("The trench caves", "The tide never leaves here. Neither does she")
+    }
+
+    private fun ascend() = move(surface, mouthX, mouthY + 46f)
+
+    private fun move(to: World, px: Float, py: Float) {
+        world.leftAt = time
+        world.mobs.removeAll { it.beast == Beast.ANGLER || it.beast == Beast.HOLLOW }
+        world = to
+        if (to.leftAt > 0) age(time - to.leftAt, true)
+        x = px; y = py
+        dropErrand(); target = null; foe = null
+        cues += Cue.SPLASH
+    }
+
+    // ---- the body ----
 
     private fun movePlayer(dt: Float) {
         var mx = moveX; var my = moveY
         val push = hypot(mx, my)
         if (push > 1f) { mx /= push; my /= push }
-        lastTarget = findTarget()
-        // Holding the button walks you the last few steps to whatever it points at.
-        val t = lastTarget
-        if (push < 0.12f && acting && t != null) {
-            val d = hypot(t.x - x, t.y - y)
-            if (d > t.reach) { mx = (t.x - x) / d; my = (t.y - y) / d } else { mx = 0f; my = 0f }
-        } else if (push < 0.12f) { mx = 0f; my = 0f }
+        if (push >= .12f) dropErrand()
+        else {
+            mx = 0f; my = 0f
+            fun toward(tx: Float, ty: Float, reach: Float) { val d = hypot(tx - x, ty - y); if (d > reach) { mx = (tx - x) / d; my = (ty - y) / d } }
+            val t = if (striking) foe else if (acting) target else null
+            if (t != null) toward(t.x, t.y, t.reach) // holding a button walks you the last few steps
+            else if (errandLeft > 0) runErrand(dt, ::toward)
+        }
         val sp = hypot(mx, my)
-        walking = sp > 0.05f && swing < 0.5f
+        walking = sp > .05f && swing < .5f
         if (!walking) return
         faceX = mx / sp; faceY = my / sp
-        if (abs(mx) > 0.1f) faceLeft = mx < 0
-        val v = SPEED * dt
+        if (abs(mx) > .1f) faceLeft = mx < 0
+        var v = SPEED * dt
+        if (Boon.QUICK in boons) v *= 1.25f
+        if (using(Item.BOOTS)) v *= .93f
+        if (rung > 0) v *= .5f
+        if (gust > 0 && mx < 0) v *= 1 - .35f * gust // the wind always blows from the west
         stride += v * sp
         slide(mx * v, my * v)
+    }
+
+    private fun runErrand(dt: Float, toward: (Float, Float, Float) -> Unit) {
+        errandLeft -= dt
+        val m = hunt; val e = errand
+        when {
+            m != null -> if (m.hp <= 0 || m !in world.mobs) dropErrand() else { val s = beasts.strikeAt(m); errandLeft = max(errandLeft, 1f); toward(m.x, m.y, s.reach); perform(s) }
+            e != null -> {
+                val s = if (e.gone) null else interact(e)
+                if (s == null) { dropErrand(); return }
+                toward(s.x, s.y, s.reach)
+                if (perform(s)) { if (!s.ready || s.panel || e.kind.built || e.kind == Kind.LIGHTHOUSE) dropErrand() else errandLeft = 3f }
+            }
+            hypot(errandX - x, errandY - y) < 12f -> dropErrand()
+            else -> toward(errandX, errandY, 10f)
+        }
     }
 
     private fun slide(dx: Float, dy: Float) {
@@ -400,7 +912,7 @@ class Sim(val seed: Long, fresh: Boolean = true) {
     private fun open(px: Float, py: Float): Boolean {
         if (world.biomeAt(px, py) == Biome.TRENCH) return false
         world.near(px, py, 100f) {
-            if (it.kind.radius > 0) {
+            if (it.kind.radius > 0 && it.kind != Kind.GATE) {
                 val d = hypot(it.x - px, it.y - py)
                 if (d < it.kind.radius + 12f && d < hypot(it.x - x, it.y - y)) return false
             }
@@ -411,157 +923,155 @@ class Sim(val seed: Long, fresh: Boolean = true) {
     private fun act(dt: Float) {
         swing = (swing - dt * 2.6f).coerceAtLeast(0f)
         cooldown -= dt
-        val t = lastTarget
-        if (!acting || cooldown > 0 || t == null) return
-        if (hypot(t.x - x, t.y - y) > t.reach) return
-        cooldown = 0.42f; swing = 1f; swingItem = null
+        if (!acting && !striking) { ranThisHold = false; lastKind = null; return }
+        val t = (if (striking) foe else target) ?: return
+        if (t.panel && ranThisHold) return
+        if (perform(t)) { ranThisHold = true; lastKind = t.thing?.kind }
+    }
+
+    /** Does it if it is in reach and the last swing has finished. */
+    private fun perform(t: Target): Boolean {
+        if (cooldown > 0 || hypot(t.x - x, t.y - y) > t.reach) return false
+        cooldown = t.pace * if (Boon.BUSY in boons) .6f else 1f
+        swing = 1f; swingItem = null
         if (abs(t.x - x) > 4) faceLeft = t.x < x
         t.run()
-        lastTarget = null
+        target = null; foe = null
+        return true
     }
 
     private fun collectDrops() {
         val got = ArrayList<Thing>()
-        world.near(x, y, 50f) { if (it.kind == Kind.DROP && hypot(it.x - x, it.y - y) < 48f) got += it }
+        world.near(x, y, 52f) { if (it.kind == Kind.DROP && hypot(it.x - x, it.y - y) < 50f) got += it }
         for (t in got) {
-            val left = give(t.item!!, t.count, t.dur)
+            val left = give(t.item!!, t.count, t.dur, t.fresh)
             if (left == t.count) continue
-            say("+${t.count - left} ${t.item!!.title}"); cues += Cue.PICK
+            gain(t.item!!, t.count - left); cues += Cue.PICK
             if (left == 0) world.remove(t) else t.count = left
         }
+        if (hasGrave && graveCave == world.cave && hypot(graveX - x, graveY - y) < 90f) hasGrave = false
+    }
+
+    private fun lookAround() {
+        val cx = World.cell(x); val cy = World.cell(y)
+        val r = if (tide > .4f || season == Season.FOG) 3 else 6
+        for (dy in -r..r) for (dx in -r..r) if (dx * dx + dy * dy <= r * r + 1) {
+            val i = (cy + dy) * World.SIZE + cx + dx
+            if (cx + dx in 0 until World.SIZE && cy + dy in 0 until World.SIZE) world.seen[i] = 1
+        }
+    }
+
+    /** Behind something solid enough to break the wind. */
+    val sheltered: Boolean get() {
+        world.near(x, y, 170f) { if (it.kind in SHELTER && hypot(it.x - x, it.y - y) < it.kind.radius + 62f) return true }
+        return false
     }
 
     private fun stepBody(dt: Float) {
         hurtFlash = (hurtFlash - dt * 2).coerceAtLeast(0f)
-        belly = (belly - dt * 0.23f).coerceAtLeast(0f)
+        flash = (flash - dt * 1.6f).coerceAtLeast(0f)
+        snuffed = (snuffed - dt).coerceAtLeast(0f); rung = (rung - dt).coerceAtLeast(0f); shieldRest -= dt
+        for (b in boons.keys.toList()) { boons[b] = boons[b]!! - dt; if (boons[b]!! <= 0) boons -= b }
+        belly = (belly - dt * .23f * hero.hunger * if (Boon.FULL in boons) .35f else 1f).coerceAtLeast(0f)
+
         val lit = litAt(x, y)
-        if (tide > 0.35f && !lit) dry -= dt * 5.5f * tide * if (wearing) 0.5f else 1f
-        else dry += dt * if (lit) 12f else 4f
+        val drowning = tide > .35f && !lit && !won
+        val guard = hero.soak * (if (body == Item.OILSKIN) .5f else 1f) * (if (using(Item.BOOTS)) .55f else 1f) * if (Boon.DRYSHOD in boons) .4f else 1f
+        val chilled = season == Season.COLD && !world.cave && lights.none { it.warm && hypot(it.x - x, it.y - y) < it.r }
+        dry += dt * when { drowning -> -5.5f * tide * guard; chilled -> -1.1f * guard; lit -> 12f; else -> 4f }
         dry = dry.coerceIn(0f, 100f)
         if (belly <= 0f) health -= dt * 1.1f
-        if (dry <= 0f) health -= dt * 5f
-        if (belly > 55f && dry > 50f) health += dt * 0.35f
-        health = health.coerceAtMost(100f)
-        if (lanternLit && tide > 0.1f) {
-            soakTick += dt
-            if (soakTick >= 1f) { soakTick -= 1f; wear(Item.LANTERN) }
+        if (dry <= 0f) health -= dt * if (drowning) 5f else 1.5f
+        if (gust > .5f && !sheltered) health -= dt * if (body != null) .5f else 1f
+        if (belly > 55f && dry > 50f) health += dt * .35f
+        health = health.coerceAtMost(hero.maxHealth)
+
+        lampTick += dt
+        if (lampTick < 1f) return
+        lampTick -= 1f
+        lightSlot?.let { s ->
+            if (s.item == Item.TORCH || tide > .1f) {
+                if (s.item == Item.BRASS_LANTERN) { if (--s.dur <= 0) { s.dur = 0; refill(s) } } else if (--s.dur <= 0) { slots.remove(s); say("Your ${s.item.title.lowercase()} burned out") }
+            }
         }
+        if (tide > .35f) slots.firstOrNull { it.on && it.item == Item.CLOAK }?.let { wear(it) }
+        if (drowning) slots.firstOrNull { it.on && it.item == Item.BOOTS }?.let { wear(it) }
     }
 
-    private fun hurt(amount: Float) {
-        health -= amount * if (wearing) 0.6f else 1f
-        if (wearing) wear(Item.OILSKIN)
+    internal fun hurt(amount: Float) {
+        slots.firstOrNull { it.on && it.item == Item.SHIELD }?.let { if (shieldRest <= 0) { shieldRest = 7f; wear(it); cues += Cue.BLOCK; say("Blocked"); return } }
+        val suit = slots.firstOrNull { it.on && it.item.wear == Wear.BODY && it.item != Item.CLOAK }
+        health -= amount * (1 + .2f * year) * when (suit?.item) { Item.OILSKIN -> .6f; Item.SHELL_ARMOUR -> .42f; else -> 1f }
+        suit?.let { wear(it) }
         hurtFlash = 1f; cues += Cue.HURT
     }
 
-    // ---- beasts ----
-
-    private fun spawnAnglers(dt: Float) {
-        if (tide < 0.7f || won) return
-        val cap = min(4, 1 + day / 3) + if (kingTide) 2 else 0
-        if (world.mobs.count { it.beast == Beast.ANGLER } >= cap || rng.nextFloat() > dt * 0.12f) return
-        val a = rng.nextFloat() * World.TAU
-        val px = x + cos(a) * 620f; val py = y + sin(a) * 620f
-        if (world.biomeAt(px, py) != Biome.TRENCH && !litAt(px, py)) world.mobs += Mob(Beast.ANGLER, px, py)
-    }
-
-    private fun stepMob(m: Mob, dt: Float) {
-        val dx = x - m.x; val dy = y - m.y
-        val d = hypot(dx, dy).coerceAtLeast(1f)
-        if (d > 1500f && m.beast != Beast.ANGLER) return
-        m.think -= dt; m.cooldown -= dt
-        m.angry = (m.angry - dt).coerceAtLeast(0f)
-        m.hurt = (m.hurt - dt * 4).coerceAtLeast(0f)
-        if (m.beast == Beast.ANGLER && (tide < 0.3f || litAt(m.x, m.y, -60f))) {
-            m.hp -= dt * 30f; m.hurt = 0.4f // light burns them away
-        }
-        if (m.windup > 0) {
-            m.windup -= dt
-            if (m.windup <= 0) {
-                m.cooldown = 1.3f
-                if (d < m.beast.radius + 48f) hurt(m.beast.damage)
-            }
+    private fun fall() {
+        val charm = slots.firstOrNull { it.item == Item.CHARM }
+        if (charm != null) {
+            spend(charm); health = 45f; dry = max(dry, 70f); belly = max(belly, 35f)
+            beasts.scare(420f, 7f); flash = .7f; cues += Cue.PAGE; announce("The pearl charm broke", "You didn't")
             return
         }
-        val hunting = when (m.beast) {
-            Beast.ANGLER -> true
-            Beast.PINCHER -> d < 210f || m.angry > 0
-            Beast.BOATBACK -> m.angry > 0
-            else -> false
-        }
-        var speed = m.beast.speed
-        if (hunting) {
-            if (d < m.beast.radius + 32f) {
-                m.vx = 0f; m.vy = 0f; m.faceLeft = dx < 0
-                if (m.cooldown <= 0) m.windup = 0.45f
-                return
-            }
-            m.vx = dx / d; m.vy = dy / d
-            // An angler will not cross into the light; it circles, waiting.
-            if (m.beast == Beast.ANGLER && litAt(m.x + m.vx * 40, m.y + m.vy * 40)) {
-                val side = if ((m.homeX.toInt() and 1) == 0) 1f else -1f
-                m.vx = -dy / d * side; m.vy = dx / d * side; speed *= 0.55f
-                if (litAt(m.x + m.vx * 40, m.y + m.vy * 40)) { m.vx = -dx / d; m.vy = -dy / d }
-            }
-        } else if (m.beast == Beast.SKITTER && d < 130f) {
-            m.vx = -dx / d; m.vy = -dy / d; m.think = 0.8f
-        } else {
-            if (m.think <= 0) {
-                m.think = 1.2f + rng.nextFloat() * 2.5f
-                val a = rng.nextFloat() * World.TAU
-                if (rng.nextFloat() < 0.45f) { m.vx = 0f; m.vy = 0f } else { m.vx = cos(a); m.vy = sin(a) }
-                val hx = m.homeX - m.x; val hy = m.homeY - m.y; val h = hypot(hx, hy)
-                if (h > 320f) { m.vx = hx / h; m.vy = hy / h }
-            }
-            if (m.beast != Beast.JELLY && !(m.beast == Beast.SKITTER && d < 190f)) speed *= 0.35f
-        }
-        if (m.vx != 0f || m.vy != 0f) {
-            if (abs(m.vx) > 0.1f) m.faceLeft = m.vx < 0
-            m.walk += speed * dt
-            if (!shove(m, m.vx * speed * dt, m.vy * speed * dt)) m.think = min(m.think, 0.15f)
-        }
-        if (m.beast == Beast.JELLY && d < 34f && m.cooldown <= 0) { m.cooldown = 1.5f; hurt(m.beast.damage) }
-    }
-
-    private fun shove(m: Mob, dx: Float, dy: Float): Boolean {
-        fun ok(px: Float, py: Float): Boolean {
-            if (world.biomeAt(px, py) == Biome.TRENCH) return false
-            if (m.beast == Beast.ANGLER || m.beast == Beast.JELLY) return true // these swim over things
-            world.near(px, py, 100f) {
-                val gap = it.kind.radius + m.beast.radius * 0.5f
-                if (it.kind.radius > 0 && hypot(it.x - px, it.y - py) < gap && hypot(it.x - m.x, it.y - m.y) >= hypot(it.x - px, it.y - py)) return false
-            }
-            return true
-        }
-        if (ok(m.x + dx, m.y + dy)) { m.x += dx; m.y += dy; return true }
-        if (ok(m.x + dx, m.y)) { m.x += dx; return true }
-        if (ok(m.x, m.y + dy)) { m.y += dy; return true }
-        return false
+        health = 0f; cues += Cue.DIE
+        if (!gentle) { dead = true; return }
+        // A gentle game: you wake at the lamp at first light, and your things wait where you fell.
+        graveX = x; graveY = y; graveCave = world.cave; hasGrave = slots.isNotEmpty()
+        slots.forEachIndexed { k, s -> spill(s.item, s.count, x + cos(k * .8f) * (18 + k * 3), y + sin(k * .8f) * (14 + k * 2), s.dur, s.fresh) }
+        slots.clear(); boons.clear()
+        if (world.cave) move(surface, World.MID, World.MID + 60f)
+        x = World.MID; y = World.MID + 60f
+        val gone = (time / DAY).toInt() * DAY + DAY - time
+        age(gone, true); time += gone
+        health = hero.maxHealth * .6f; belly = max(belly, 45f); dry = 100f
+        morning()
+        announce("You washed up by the lamp", "Your things are where you fell")
     }
 
     /** One line of what to do next, for people who have never played. */
-    fun goal(): String = when {
-        won -> "The sea is home. Stay as long as you like"
-        tide > 0.3f && !litAt(x, y) -> "Get into the light"
-        !has(Item.HATCHET) && !canCraft(RECIPES[0]) && stage == 0 && day == 1 -> "Gather driftwood, shells and eelgrass"
-        !has(Item.HATCHET) && stage == 0 && day == 1 -> "Craft a shell hatchet"
-        day == 1 && has(Item.DRIFTFIRE) && phase > 0.45f -> "Tap the driftfire in your pack to set it down"
-        day == 1 && !has(Item.DRIFTFIRE) && world.things.none { it.kind == Kind.FIRE } -> "Craft a driftfire before the tide"
-        belly < 30f -> "Find something to eat"
-        stage == 0 -> "Mend the Dead Lamp: driftwood and saltstone"
-        stage == 1 -> "Mend the Dead Lamp: ship's scrap and tarred hide"
-        else -> "Mend the Dead Lamp: a pearl lens and moon jelly"
+    fun goal(): String {
+        val first = day <= 2 && stage == 0
+        val hatchet = best(Item.HATCHET, Item.BRASS_HATCHET) != null
+        val fire = has(Item.DRIFTFIRE) || surface.built.any { (it.kind == Kind.FIRE || it.kind == Kind.HEARTH) && it.fuel > 0 && hypot(it.x - x, it.y - y) < 1200f }
+        return when {
+            hasGrave -> "Get your things back"
+            tide > .3f && !litAt(x, y) -> if (lightSlot != null || best(Item.TORCH, Item.LANTERN, Item.BRASS_LANTERN) == null) "Get into the light" else "Light something in your pack"
+            belly < 25f -> "Find something to eat"
+            gust > .3f && !sheltered -> "Get behind a wall, wreck or boulder"
+            season == Season.COLD && dry < 45f && !world.cave -> "Warm up beside a fire"
+            world.cave -> "Search the caves. Climb the rope to leave"
+            first && !hatchet -> if (canCraft(recipeFor(Item.HATCHET)!!)) "Craft a shell hatchet" else "Gather driftwood, shells and eelgrass"
+            day == 1 && !fire -> "Craft a driftfire before the tide"
+            day == 1 && has(Item.DRIFTFIRE) && phase > .45f -> "Tap the driftfire in your pack to set it down"
+            won -> "The sea is home. Stay as long as you like"
+            stage < 3 && !has(Item.PICK) && !has(Item.BRASS_PICK) && surface.built.none { it.kind == Kind.BENCH } -> "Craft a shell pick and mine a boulder"
+            stage < 4 && !has(Item.BENCH) && surface.built.none { it.kind == Kind.BENCH } -> "Build a tinker's bench"
+            else -> "Mend ${REPAIRS[stage].title}: " + REPAIRS[stage].needs.filter { (i, n) -> (mended[i] ?: 0) < n }.joinToString { (i, n) -> "${n - (mended[i] ?: 0)} ${i.title.lowercase()}" }
+        }
     }
 
     companion object {
         const val DAY = 300f
         const val SPEED = 205f
-        const val SLOTS = 12
+        const val SLOTS = 16
+        const val CHEST_ROOM = 16
         const val SEEK = 130f
+        const val SEASON = 4
+        const val REACH_STATION = 180f
+        const val REACH_CHEST = 260f
+        val LAMP_REACH = floatArrayOf(0f, 210f, 250f, 300f, 360f, 430f, 520f, 1100f)
+        val ORDER = listOf(Group.TOOLS, Group.FIGHT, Group.LIGHT, Group.ODD, Group.FOOD, Group.PARTS, Group.CAMP)
+        val SHELTER = setOf(Kind.WALL, Kind.TENT, Kind.WRECK, Kind.BOULDER, Kind.LIGHTHOUSE, Kind.WHALE, Kind.KILN)
+        val MOVABLE = setOf(
+            Kind.POT, Kind.HEARTH, Kind.BENCH, Kind.KILN, Kind.CHEST, Kind.WALL, Kind.GATE, Kind.TIDE_BELL, Kind.SIGNPOST,
+            Kind.RACK, Kind.BARREL, Kind.KELP_BED, Kind.LAMP_POST, Kind.TRAP, Kind.BEDROLL,
+        )
+
+        fun seasonOn(day: Int) = Season.entries[((day - 1).coerceAtLeast(0) / SEASON) % Season.entries.size]
 
         fun tideAt(p: Float): Float {
             fun ease(t: Float) = t.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
-            return ease((p - 0.6f) / 0.13f) * (1 - ease((p - 0.94f) / 0.06f))
+            return ease((p - .6f) / .13f) * (1 - ease((p - .94f) / .06f))
         }
     }
 }
