@@ -79,6 +79,12 @@ class Seq:
             if hand or not keep:
                 for z in((c,) if hand else (c,side+'ToeBase')): R[n,I[z]]=r2@R[n,I[z]]
         return o.put(R)
+    def palm(s,side,w,fingers,normal):
+        """Turns a hand: which way its fingers point and which way its palm looks. w: how much, per frame."""
+        h=s.b.H; n=side+'Hand'; un=lambda v:v/(np.linalg.norm(v,axis=-1,keepdims=True)+1e-9); d=un((h[n+'Middle1']+h[n+'Ring1'])/2-h[n]); a=h[n+'Pinky1']-h[n+'Index1']; a=un(a-d*(a@d)); p=np.cross(a,d); q=h[n+'Middle3']-h[n+'Middle1']
+        if p@(h[n+'Thumb3']-h[n+'Thumb1'])<0: p=-p
+        A=np.stack([d,p,np.cross(d,p)],1); D=un(np.broadcast_to(np.asarray(fingers,float),(len(s),3))); N=np.broadcast_to(np.asarray(normal,float),(len(s),3)); N=un(N-D*(N*D).sum(1,keepdims=True)); T=np.stack([D,N,np.cross(D,N)],2)@A.T
+        g=s.copy(); R=g.R(); R[:,I[n]]=T; g.put(R); return Seq.mix(s,g,w,[I[n]],hips=False)
     def soles(s,R=None,P=None):
         """Lowest point of each shoe."""
         R=s.R() if R is None else R; P=s.fk(R) if P is None else P; o=[]

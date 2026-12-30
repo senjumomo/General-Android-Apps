@@ -18,9 +18,14 @@ class Brain(val me: Int, val level: Int, seed: Int = 7) {
         val p = g.f[me]; val v = g.other(p); val pad = p.pad
         if (g.stage != Stage.FIGHT) return pad.clear()
         val gap = abs(v.x - p.x); val fwd = p.face.toFloat()
+        if (g.clash != null) { if (chance(.055f + level * .016f)) pad.press(Button.KI); return }
+        if (g.zed) { // Powers up for as long as he is left alone, and answers a beam with a beam.
+            pad.charging = p.move?.id == "power" && gap > 330f && v.act != Act.ATTACK
+            if (p.free && gap > 260f && v.move?.shot == ShotKind.RAY && v.phase == 0 && v.t in 8..24 && chance(.015f + level * .012f)) { pad.x = fwd; pad.y = 0f; pad.press(Button.KI); think = 20; return }
+        }
 
         // React once to each new threat.
-        val shot = g.shots.firstOrNull { it.owner != me && (it.kind == ShotKind.BEAM || abs(it.x - p.x) < 230f) }
+        val shot = g.shots.firstOrNull { it.owner != me && (it.kind == ShotKind.BEAM || it.kind == ShotKind.RAY || abs(it.x - p.x) < 230f) }
         val threat: Any? = shot ?: v.move?.takeIf { v.act == Act.ATTACK && v.phase < 2 && gap < 300f && !it.counter }
         if (threat != null && threat !== seen && p.free) {
             seen = threat
@@ -54,7 +59,12 @@ class Brain(val me: Int, val level: Int, seed: Int = 7) {
         pad.x = 0f; pad.y = 0f
         val eager = .42f + level * .1f
         if (v.act == Act.DOWN || v.act == Act.RISE) { pad.x = if (gap > 210) fwd else if (chance(.4f)) -fwd else 0f; return }
-        if (p.meter >= 100f && gap in 120f..620f && chance(.15f + level * .08f)) { pad.press(Button.SUPER); return }
+        if (p.meter >= 100f && gap in 120f..620f && chance(.15f + level * .08f)) { if (g.zed && chance(.5f)) pad.y = -1f; pad.press(Button.SUPER); return }
+        if (g.zed && gap > 185f && chance(.34f)) {
+            val r = rnd.nextFloat()
+            when { r < .36f -> {}; r < .62f && gap > 330f -> pad.x = fwd; r < .84f && gap > 330f && p.golden == 0 -> { pad.y = -1f; pad.charging = true }; r < .94f -> pad.x = -fwd }
+            pad.press(Button.KI); return
+        }
         when {
             gap > 420f -> when {
                 chance(.24f * eager * 2) && p.who != Who.FLAG -> pad.press(Button.SPECIAL)

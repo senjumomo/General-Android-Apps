@@ -14,3 +14,4 @@ longebb/src/main/assets/sunny.webp
 headliners/src/main/assets/heads/
 # Builds and clips show the real faces.
 headliners/releases/
+__pycache__/

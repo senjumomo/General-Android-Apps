@@ -12,9 +12,17 @@ for who,name in LIST:
     c=getattr(cast,who)(); dress(c); rig=c['rig']; R=c['R']; q=k.m[name]; n=len(q); loops=name in k.cyc and name!='win'; pics,at=book.keep(k,name,NEAR); two=pics[::2]; at2=[i//2 for i in at]
     D=q.R(); class_=type('T',(),{})(); class_.R=R; class_.hip=q.h; class_.rot={b:np.einsum('nij,jk->nik',D[:,i],F0@R[b][0]) for i,b in enumerate(book.BONES)}
     PRE=26; reps=2 if loops and n<90 else 1; last=PRE+n*reps; Q={}
-    key(rig,class_,0,1,c['F'],Q); key(rig,class_,0,PRE,c['F'],Q)
+    shut,point=k.grip.get(name,(np.ones((n,2)),False)); hold={}
+    def F(t):
+        o={}
+        for i,x in enumerate(('Left','Right')):
+            g=round(float(shut[t,i]),2)
+            if g not in hold: hold[g]=fist(rig,R,g,point)
+            o.update({b:v for b,v in hold[g].items() if b.startswith(x)})
+        return o if name in k.grip else c['F']
+    key(rig,class_,0,1,F(0),Q); key(rig,class_,0,PRE,F(0),Q)
     for r in range(reps):
-        for t in range(n): key(rig,class_,t,PRE+r*n+t,c['F'],Q)
+        for t in range(n): key(rig,class_,t,PRE+r*n+t,F(t),Q)
     import drape; hung=[]
     for g,pin,deep,kw in c['hang']:
         o=g.copy(); o.data=g.data.copy(); o.modifiers.clear(); o.parent=None; o.vertex_groups.clear(); s.collection.objects.link(o); g.hide_render=True; g['dress']=[]; hung.append((g,o,drape.Drape(g,pin,deep,**kw)))

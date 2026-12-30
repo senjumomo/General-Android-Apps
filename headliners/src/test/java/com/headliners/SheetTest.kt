@@ -32,7 +32,7 @@ class SheetTest {
     @Test fun moves() {
         val rig = rig()
         for (w in Who.entries) for (dress in 0..1) {
-            val b = Bitmap.createBitmap(1960, 1700, Bitmap.Config.ARGB_8888); b.eraseColor(0xFF39415A.toInt()); val c = Canvas(b); val reel = rig.reel(w, dress); var n = 0
+            val b = Bitmap.createBitmap(1960, 2035, Bitmap.Config.ARGB_8888); b.eraseColor(0xFF39415A.toInt()); val c = Canvas(b); val reel = rig.reel(w, dress); var n = 0
             fun put(name: String, set: Fighter.() -> Unit) { val f = Fighter(0, w); f.set(); val a = Actor { reel }; a.follow(f); val q = a.frame(); assertNotNull("$w $dress $name", q.body); assertTrue("$w $name head at ${q.v[1]}", q.v[1] in 0f..420f)
                 c.save(); c.translate(130f + n % 7 * 280, 330f + n / 7 * 335); c.scale(1.05f, 1.05f); rig.draw(c, w, q, dress); c.restore(); n++ }
             for (m in Moves.all(w)) { put(m.id) { begin(m); t = m.startup }; if (m.air) assertTrue("$w ${m.id}", reel[m.id].size >= 41) else assertEquals("$w ${m.id}", m.length, reel[m.id].size) }

@@ -75,7 +75,10 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
     private var comboAge = FloatArray(2) { 9f }
 
     private var level get() = prefs.getInt("level", 1); set(v) = prefs.edit().putInt("level", v).apply()
-    private fun on(k: String) = prefs.getBoolean(k, true)
+    private fun on(k: String) = prefs.getBoolean(k, k != "zed")
+    /** Energy blasts, beams and golden hair: only for those who switch it on. */
+    private val zed get() = on("zed")
+    private var zpage = false
     fun nameOf(w: Who) = prefs.getString("name_$w", null) ?: w.title
     fun setName(w: Who, n: String) { prefs.edit().putString("name_$w", n.trim().ifEmpty { w.title }).apply(); invalidate() }
 
@@ -118,7 +121,7 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
             val i = p.index
             if (g.freeze == 0) { actors[i].follow(p); magic.trail(p); if (sound != null) for (n in 1..7) rig.soon(actors[i].next(n)) } else actors[i].settle()
             val hp = p.hp.toFloat() / p.who.hp; if (p.act !in Fight.STUNNED || hp > shown[i]) shown[i] += (hp - shown[i]) * .09f
-            val trail = p.act == Act.DASH || (p.move?.let { it.rank == 1 && it.shot == null && p.phase == 1 } == true)
+            val trail = p.act == Act.DASH || (p.move?.let { it.rank == 1 && it.shot == null && it.dmg > 0 && p.phase == 1 } == true)
             frames[i] = actors[i].frame()
             if (trail && g.ticks % 3 == 0) ghosts[i] += Ghost(frames[i]!!, p.x, p.y, p.face)
             if (ghosts[i].size > 3 || (!trail && g.ticks % 3 == 0 && ghosts[i].isNotEmpty())) ghosts[i].removeAt(0)
@@ -127,7 +130,7 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
         magic.step()
         hype += ((if (g.stage == Stage.KO || g.f.any { it.act in Fight.STUNNED }) 1f else .25f) - hype) * .04f
         if (g.stage == Stage.KO && g.clock > 95 || g.stage == Stage.OVER) if (g.ticks % 3 == 0) magic.paper(cam + (Math.random().toFloat() - .5f) * wide, 640f)
-        val (a, b) = g.f; val want = if (g.showing >= 0) g.f[g.showing].x else (a.x + b.x) / 2; val z = if (g.showing >= 0) 1.5f else (wide / (abs(a.x - b.x) + 560f)).coerceIn(.55f, 1.24f)
+        val (a, b) = g.f; val want = if (g.showing >= 0) g.f[g.showing].x else (a.x + b.x) / 2; val z = if (g.showing >= 0) 1.5f else (wide / (abs(a.x - b.x) + 560f)).coerceIn(.55f, if (g.shots.any { it.kind == ShotKind.BOMB } || g.f.any { it.move?.id == "bomb" }) .78f else 1.24f)
         zoom += (z - zoom) * .09f; cam += (want - cam) * .14f
         val half = wide / 2 / zoom; cam = if (half * 2 >= Fight.WIDE) Fight.WIDE / 2 else cam.coerceIn(half, Fight.WIDE - half)
         sound?.hot = g.f.any { it.hp < it.who.hp * .3f }
@@ -135,7 +138,7 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
     }
 
     private fun buzz(e: Event) {
-        val ms = when (e.sfx) { Sfx.HEAVY, Sfx.COUNTER -> 24L; Sfx.JAB -> 9L; Sfx.KO -> 90L; Sfx.SUPER -> 45L; else -> return }
+        val ms = when (e.sfx) { Sfx.HEAVY, Sfx.COUNTER, Sfx.CLASH -> 24L; Sfx.RAY, Sfx.GOLDEN -> 60L; Sfx.JAB -> 9L; Sfx.KO -> 90L; Sfx.SUPER -> 45L; else -> return }
         if (!on("buzz") || sound == null) return
         val v = context.getSystemService(Vibrator::class.java) ?: return
         if (v.hasVibrator()) v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
@@ -143,12 +146,12 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
 
     // ---- getting about ----
 
-    private fun go(m: Mode) { mode = m; hits.clear(); hands.forEach { it.stick = -1; it.down.clear() }; fight?.f?.forEach { it.pad.clear() }; settle() }
+    private fun go(m: Mode) { mode = m; hits.clear(); hands.forEach { it.stick = -1; it.down.clear() }; kiKey = false; fight?.f?.forEach { it.pad.clear() }; settle() }
 
     fun start() {
         if (play == Play.ARCADE) { val rest = Who.entries.filter { it != picks[0] }; picks[1] = if (bout < 2) rest[bout] else picks[0]; place = Place.entries[bout % 3] }
-        val g = Fight(picks[0], picks[1], (System.nanoTime() and 0xFFFF).toInt(), play == Play.TRAINING)
-        fight = g
+        val g = Fight(picks[0], picks[1], (System.nanoTime() and 0xFFFF).toInt(), play == Play.TRAINING, zed)
+        fight = g; magic.cast(picks[0], picks[1])
         brain = when (play) { Play.ARCADE -> Brain(1, minOf(5, level + bout), g.seed); Play.VERSUS -> Brain(1, level * 2, g.seed); else -> null }
         for (i in 0..1) { actors[i].reset(); ghosts[i].clear(); shown[i] = 1f; comboAge[i] = 9f; frames[i] = null }
         if (sound != null) { rig.fetch((0..1).map { picks[it] to dress(it) }); billing = 1.6f }
@@ -189,7 +192,8 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
             "title" -> { fight = null; go(Mode.TITLE) }
             "select" -> { fight = null; picking = 0; bout = 0; go(Mode.SELECT) }
             "level" -> level = v.toInt()
-            "sound", "music", "buzz" -> { prefs.edit().putBoolean(k, !on(k)).apply(); settle() }
+            "sound", "music", "buzz", "zed" -> { prefs.edit().putBoolean(k, !on(k)).apply(); settle(); if (k == "zed") fight?.let { g -> g.zed = zed; if (!zed) g.f.forEach { it.golden = 0 } } }
+            "zpage" -> zpage = !zpage
         }
     }
 
@@ -199,30 +203,33 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
     private fun spots(i: Int): List<Pair<Button, FloatArray>> {
         val right = if (duo && i == 0) wide / 2 - 30 else wide - edge
         val z = if (duo) .8f else 1f
-        return listOf(Button.PUNCH to floatArrayOf(right - 212 * z, 520f, 62 * z), Button.KICK to floatArrayOf(right - 76 * z, 462f, 62 * z), Button.SPECIAL to floatArrayOf(right - 66 * z, 616f, 66 * z), Button.GRAB to floatArrayOf(right - 196 * z, 652f, 50 * z), Button.SUPER to floatArrayOf(right - 82 * z, 316f, 66 * z))
+        return listOf(Button.PUNCH to floatArrayOf(right - 212 * z, 520f, 62 * z), Button.KICK to floatArrayOf(right - 76 * z, 462f, 62 * z), Button.SPECIAL to floatArrayOf(right - 66 * z, 616f, 66 * z), Button.GRAB to floatArrayOf(right - 196 * z, 652f, 50 * z), Button.SUPER to floatArrayOf(right - 82 * z, 316f, 66 * z)) + if (zed) listOf(Button.KI to floatArrayOf(right - 222 * z, 378f, 56 * z)) else emptyList()
     }
     private fun home(i: Int) = if (i == 0) edge + 130 else wide / 2 + 150
     private fun side(x: Float) = if (duo && x > wide / 2) 1 else 0
 
     private fun feed(g: Fight) {
         for (h in hands) { if (h.who == 1 && !duo) continue
-            val p = g.f[h.who].pad
+            val p = g.f[h.who].pad; p.charging = Button.KI in h.down.values || (h.who == 0 && kiKey)
             if (h.stick >= 0) { val dx = h.kx - h.bx; val dy = h.by - h.ky; val d = hypot(dx, dy); if (d < 20) { p.x = 0f; p.y = 0f } else { p.x = dx / d; p.y = dy / d; if (abs(p.x) < .36f) p.x = 0f; if (abs(p.y) < .5f) p.y = 0f } }
             else if (h.who == 0 && keys.isNotEmpty()) { p.x = (if (1 in keys) 1f else 0f) - (if (-1 in keys) 1f else 0f); p.y = (if (2 in keys) 1f else 0f) - (if (-2 in keys) 1f else 0f) }
             else { p.x = 0f; p.y = 0f } }
     }
 
     private val keys = HashSet<Int>()
+    private var kiKey = false
+    private fun isKi(code: Int) = code == KeyEvent.KEYCODE_BUTTON_L1 || code == KeyEvent.KEYCODE_U
     private fun key(code: Int) = when (code) { KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_A -> -1; KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_D -> 1; KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_W -> 2; KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_S -> -2; else -> 0 }
 
     /** A controller or keyboard works too, during a fight. */
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
         val g = fight; if (mode != Mode.FIGHT || g == null) return super.onKeyDown(code, e)
         val d = key(code); if (d != 0) { keys += d; return true }
-        val b = when (code) { KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_J -> Button.PUNCH; KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_K -> Button.KICK; KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_L -> Button.SPECIAL; KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_I -> Button.GRAB; KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_O -> Button.SUPER; KeyEvent.KEYCODE_BUTTON_START -> { press("pause"); return true }; else -> return super.onKeyDown(code, e) }
+        val b = when (code) { KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_J -> Button.PUNCH; KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_K -> Button.KICK; KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_L -> Button.SPECIAL; KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_I -> Button.GRAB; KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_O -> Button.SUPER; KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_U -> Button.KI; KeyEvent.KEYCODE_BUTTON_START -> { press("pause"); return true }; else -> return super.onKeyDown(code, e) }
+        if (b == Button.KI) { if (!zed) return true; kiKey = true }
         if (e.repeatCount == 0) g.f[0].pad.press(b); return true
     }
-    override fun onKeyUp(code: Int, e: KeyEvent): Boolean { val d = key(code); if (d != 0 && keys.remove(d)) return true; return super.onKeyUp(code, e) }
+    override fun onKeyUp(code: Int, e: KeyEvent): Boolean { if (isKi(code)) kiKey = false; val d = key(code); if (d != 0 && keys.remove(d)) return true; return super.onKeyUp(code, e) }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -304,11 +311,11 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
     private fun wash(c: Canvas, l: Float, t: Float, r: Float, b: Float, x0: Float, y0: Float, x1: Float, y1: Float, a: Int, z: Int) { pen.fill.color = -1; pen.fill.shader = LinearGradient(x0, y0, x1, y1, a, z, Shader.TileMode.CLAMP); c.drawRect(l, t, r, b, pen.fill); pen.fill.shader = null }
 
     /** A fighter waiting in a menu, breathing. */
-    private fun body(c: Canvas, w: Who, x: Float, y: Float, size: Float, face: Int, alt: Boolean = false, i: Int = w.ordinal) {
+    private fun body(c: Canvas, w: Who, x: Float, y: Float, size: Float, face: Int, alt: Boolean = false, i: Int = w.ordinal, gold: Boolean = false) {
         val z = size * .93f; glow.dark(c, x - 4 * z * face, y - 2 * z, 112f * z, 15f * z, .95f); val b = sin(clock * 2.5f + i * 1.7f) * .0045f
-        c.save(); c.translate(x, y); c.scale(z * face * (1 - b * .5f), z * (1 + b)); val d = if (alt) 1 else 0; rig.draw(c, w, rig.still(w, d), d, clock + i); c.restore()
+        c.save(); c.translate(x, y); c.scale(z * face * (1 - b * .5f), z * (1 + b)); val d = if (alt) 1 else 0; rig.draw(c, w, rig.still(w, d), d, clock + i, gold = gold); c.restore()
     }
-    private fun face(c: Canvas, w: Who, x: Float, y: Float, z: Float, dir: Int) { c.save(); c.translate(x, y); c.scale(z * dir, z); rig.head(c, w); c.restore() }
+    private fun face(c: Canvas, w: Who, x: Float, y: Float, z: Float, dir: Int, gold: Boolean = false) { c.save(); c.translate(x, y); c.scale(z * dir, z); rig.head(c, w, gold = gold); c.restore() }
     /** Dark corners, as a lens would have them. */
     private fun lens(c: Canvas) { pen.fill.color = -1; pen.fill.shader = corners ?: RadialGradient(wide / 2, 330f, wide * .62f, intArrayOf(fade(INK, 0f), fade(0xFF05060C.toInt(), .1f), fade(0xFF05060C.toInt(), .66f)), floatArrayOf(.45f, .66f, 1f), Shader.TileMode.CLAMP).also { corners = it }; c.drawRect(0f, 0f, wide, 720f, pen.fill); pen.fill.shader = null }
     private var corners: RadialGradient? = null
@@ -362,20 +369,27 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
         if (g.showing >= 0) { pen.rect(c, -wide, -1200f, wide, 400f, fade(0xFF05060C.toInt(), .66f)) }
         c.scale(zoom, zoom); c.translate(-cam, 34f)
         val now = Array(2) { i -> frames[i] ?: actors[i].frame() }
-        if (place.gloss > 0) for (p in g.f) { c.save(); c.translate(p.x, p.y + 3); c.scale(p.face.toFloat(), -1f); rig.draw(c, p.who, now[p.index], dress(p.index), clock, p.vx * p.face, place.gloss * (1 - p.y / 500).coerceIn(.2f, 1f), prop = false); c.restore() }
-        for (p in g.f) { val k = (1 - p.y / 900).coerceIn(.2f, 1f); val x = p.x + now[p.index].v[0] * p.face * .4f; glow.dark(c, x, 1f, 128f * k, 19f * k, .85f); glow.dark(c, x, 1f, 70f * k, 9f * k, .7f) }
+        if (place.gloss > 0) for (p in g.f) if (!p.gone) { c.save(); c.translate(p.x, p.y + 3); c.scale(p.face.toFloat(), -1f); rig.draw(c, p.who, now[p.index], dress(p.index), clock, p.vx * p.face, place.gloss * (1 - p.y / 500).coerceIn(.2f, 1f), prop = false, gold = p.golden > 0); c.restore() }
+        for (p in g.f) if (!p.gone) { val k = (1 - p.y / 900).coerceIn(.2f, 1f); val x = p.x + now[p.index].v[0] * p.face * .4f; glow.dark(c, x, 1f, 128f * k, 19f * k, .85f); glow.dark(c, x, 1f, 70f * k, 9f * k, .7f) }
         val order = if (g.f[0].act == Act.ATTACK || g.f[1].act in Fight.STUNNED) intArrayOf(1, 0) else intArrayOf(0, 1)
         for (s in g.shots) if (s.kind == ShotKind.BUCKET) magic.shot(c, s, rig, dress(s.owner), clock)
-        for (i in order) { val p = g.f[i]; val d = dress(i)
+        for (p in g.f) magic.aura(c, p, clock)
+        for (i in order) { val p = g.f[i]; val d = dress(i); if (p.gone) continue; val gold = p.golden > 0
             if (p.meter >= 100f && g.stage == Stage.FIGHT) glow.draw(c, p.x, -p.y - 140, 190f, 260f, 0xFFFF9A2E.toInt(), .3f + .1f * sin(clock * 8))
-            ghosts[i].forEachIndexed { n, q -> c.save(); c.translate(q.x, -q.y); c.scale(q.face.toFloat(), 1f); rig.draw(c, p.who, q.frame, d, clock, 0f, .12f + n * .08f, false); c.restore() }
+            ghosts[i].forEachIndexed { n, q -> c.save(); c.translate(q.x, -q.y); c.scale(q.face.toFloat(), 1f); rig.draw(c, p.who, q.frame, d, clock, 0f, .12f + n * .08f, false, gold = gold); c.restore() }
             val jolt = if (g.freeze > 0 && p.act in Fight.STUNNED) sin(clock * 160f) * 5f else 0f
             c.save(); c.translate(p.x + jolt, -p.y); c.scale(p.face.toFloat(), 1f)
             actors[i].before?.let { rig.draw(c, p.who, it, d, clock, 0f, actors[i].fading * .2f, prop = false, face = false) }
-            rig.draw(c, p.who, now[i], d, clock, p.vx * p.face, if (p.invulnerable > 0 && p.act == Act.RISE && g.ticks % 6 < 3) .5f else 1f, prop = !(p.move?.id == "toss" && p.phase == 1))
+            rig.draw(c, p.who, now[i], d, clock, p.vx * p.face, if (p.invulnerable > 0 && p.act == Act.RISE && g.ticks % 6 < 3) .5f else 1f, prop = !(p.move?.id == "toss" && p.phase == 1) && p.move?.id !in EMPTY, gold = gold)
             if (p.move?.id == "whip" && p.phase >= 1 && p.t < 30) { val k = minOf(1f, (p.t - 12) / 2f) * (if (p.phase == 2) maxOf(0f, 1 - (p.t - 19) / 11f) else 1f); val h = now[i].v; rig.ribbon(c, h[3], -h[4], maxOf(h[3], 122f) + 205f * k, -178f + 14 * sin(clock * 20), 74f, clock * 2, 1.1f) }
             c.restore()
         }
+        fun palms(p: Fighter): Pair<Float, Float> { val v = now[p.index].v; val one = p.move?.id == "cannon"; return p.x + p.face * (if (one) v[3] else (v[3] + v[5]) / 2) to -p.y - (if (one) v[4] else (v[4] + v[6]) / 2) }
+        for (p in g.f) if (p.act == Act.ATTACK && !p.gone) { val v = now[p.index].v
+            // Final Flash starts as a light in either hand, and the two become one as they come together.
+            if (p.move?.id == "flash" && abs(v[3] - v[5]) > 60f) { for (h in intArrayOf(3, 5)) magic.gather(c, p, p.x + p.face * v[h], -p.y - v[h + 1] - 14, clock, .62f) } else { val (x, y) = palms(p); magic.gather(c, p, x, y, clock) } }
+        for (s in g.shots) if (s.kind == ShotKind.RAY && g.f[s.owner].move === s.by) { val (x, y) = palms(g.f[s.owner]); magic.ray(c, s, x + s.dir * 26, y, g.clash?.x, clock) }
+        g.clash?.let { magic.meeting(c, it.x, -(it.a.y + it.b.y) / 2, clock) }
         for (s in g.shots) if (s.kind != ShotKind.BUCKET) magic.shot(c, s, rig, 0, clock)
         magic.draw(c, clock)
         c.restore(); lens(c)
@@ -396,7 +410,7 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
             text(c, nameOf(p.who), out, 88f, 27f, PAPER, if (s < 0) Paint.Align.LEFT else Paint.Align.RIGHT, max = abs(out - far) - 14)
             for (n in 0..1) { val x = inner + s * (12 + n * 26); val on = p.rounds > n; if (on) glow.draw(c, x, 100f, 22f, 22f, SUN, .8f); pen.dot(c, x, 100f, 6.5f, if (on) 0xFFFFE2A0.toInt() else 0xC005060C.toInt()); pen.line.color = fade(PAPER, .5f); pen.line.strokeWidth = 1.3f; c.drawCircle(x, 100f, 7f, pen.line) }
             val hx = if (s < 0) edge + 42 else wide - edge - 42; pen.dot(c, hx, 60f, 47f, 0xFF0A0C15.toInt()); glow.draw(c, hx, 50f, 47f, 47f, TINT[p.who.ordinal], .8f)
-            c.save(); slab.rewind(); slab.addCircle(hx, 60f, 46f, android.graphics.Path.Direction.CW); c.clipPath(slab); face(c, p.who, hx, 66f, 1.06f, -s); c.restore(); pen.line.color = if (k < .3f) 0xFFFF6A5A.toInt() else fade(PAPER, .75f); pen.line.strokeWidth = 2f; c.drawCircle(hx, 60f, 47f, pen.line)
+            c.save(); slab.rewind(); slab.addCircle(hx, 60f, 46f, android.graphics.Path.Direction.CW); c.clipPath(slab); face(c, p.who, hx, 66f, 1.06f, -s, p.golden > 0); c.restore(); pen.line.color = if (k < .3f) 0xFFFF6A5A.toInt() else fade(PAPER, .75f); pen.line.strokeWidth = 2f; c.drawCircle(hx, 60f, 47f, pen.line)
             val o = g.other(p); val i = o.index
             if (comboAge[i] < .9f) { val x = if (s < 0) edge + 20 else wide - edge - 20; val al = if (s < 0) Paint.Align.LEFT else Paint.Align.RIGHT; shout(c, "${comboShown[i]} HITS", x, 206f, 64f, SUN, al) }
         }
@@ -413,7 +427,7 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
             pen.dot(c, kx, ky, 42f, fade(0xFF8E97B4.toInt(), if (held) .7f else .36f)); glow.draw(c, kx, ky - 14, 40f, 30f, -1, if (held) .4f else .2f); pen.line.color = fade(PAPER, .5f); c.drawCircle(kx, ky, 42f, pen.line)
             for ((b, q) in spots(i)) { val on = b in h.down.values
                 if (b == Button.SUPER) { if (g.f[i].meter < 100f) continue; glow.draw(c, q[0], q[1], q[2] * 1.9f, q[2] * 1.9f, SUN, .6f + .3f * sin(clock * 8)) }
-                val col = when (b) { Button.PUNCH -> 0xFFE8483C.toInt(); Button.KICK -> 0xFF2C7BE0.toInt(); Button.SPECIAL -> 0xFF1E9E5E.toInt(); Button.GRAB -> 0xFF5B6078.toInt(); Button.SUPER -> SUN }
+                val col = when (b) { Button.PUNCH -> 0xFFE8483C.toInt(); Button.KICK -> 0xFF2C7BE0.toInt(); Button.SPECIAL -> 0xFF1E9E5E.toInt(); Button.GRAB -> 0xFF5B6078.toInt(); Button.SUPER -> SUN; Button.KI -> 0xFF21C4F0.toInt() }
                 pen.dot(c, q[0], q[1], q[2], fade(mix(col, INK, .62f), .72f)); glow.draw(c, q[0], q[1] + q[2] * .35f, q[2] * .98f, q[2] * .75f, col, if (on) 1f else .62f); if (on) glow.draw(c, q[0], q[1], q[2] * 1.5f, q[2] * 1.5f, col, .8f); pen.line.color = fade(mix(col, -1, .55f), if (on) 1f else .7f); pen.line.strokeWidth = if (on) 3f else 1.8f; c.drawCircle(q[0], q[1], q[2], pen.line)
                 text(c, b.name, q[0], q[1] + 10, 28f * q[2] / 62f, -1, Paint.Align.CENTER, big = true, max = q[2] * 1.5f) }
         }
@@ -429,11 +443,14 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
             c.save(); c.translate(off, 0f); c.save(); slab.rewind(); slab.moveTo(-200f, 262f); slab.lineTo(wide + 200, 206f); slab.lineTo(wide + 200, 506f); slab.lineTo(-200f, 562f); slab.close(); sheen(c, 210f, 560f, mix(tint, INK, .42f), 0xFF06070E.toInt()); c.clipPath(slab)
             val fx = if (s > 0) wide * .24f else wide * .76f; glow.draw(c, fx, 390f, wide * .42f, 300f, mix(tint, -1, .25f), .95f)
             for (i in 0..19) { val x = ((i * 173f + clock * (1500 + i % 5 * 260) * s) % (wide + 700) + wide + 700) % (wide + 700) - 350; val y = 226f + i * 17; glow.streak(c, x, y, -s * (260f + i % 4 * 90), s * 10f, 2f + i % 3 * 2, mix(tint, -1, .7f), .55f) }
-            body(c, p.who, fx - s * 30, 1096f, 2.95f, s, dress(p.index) == 1); c.restore()
+            body(c, p.who, fx - s * 30, 1096f, 2.95f, s, dress(p.index) == 1, gold = p.golden > 0); c.restore()
             for (y in intArrayOf(0, 1)) { val t0 = if (y == 0) 234f else 534f; c.save(); c.rotate(-1.9f, wide / 2, t0); glow.bar(c, -200f, t0 - 7, wide + 200, t0 + 7, mix(tint, -1, .6f), 1f); c.restore() }
-            shout(c, Moves.specials(p.who)[3].name.uppercase(), if (s > 0) wide * .39f else wide * .61f, 428f, 118f, PAPER, if (s > 0) Paint.Align.LEFT else Paint.Align.RIGHT, max = wide * .52f)
+            shout(c, (p.move?.takeIf { it.rank == 2 } ?: Moves.specials(p.who)[3]).name.uppercase(), if (s > 0) wide * .39f else wide * .61f, 428f, 118f, PAPER, if (s > 0) Paint.Align.LEFT else Paint.Align.RIGHT, max = wide * .52f)
             c.restore(); return
         }
+        g.clash?.let { k -> // Whose beam is winning, and what to do about it.
+            val w = wide * .2f; val at = mid + w * k.push.coerceIn(-1f, 1f); slant(mid - w, 232f, mid + w, 256f); pen.fill(c, slab, 0xD005060C.toInt()); slant(mid - w, 232f, at, 256f); sheen(c, 232f, 256f, -1, 0xFF3FA8FF.toInt()); slant(at, 232f, mid + w, 256f); sheen(c, 232f, 256f, 0xFFFFE2A0.toInt(), 0xFFE8483C.toInt())
+            val z = 1 + .06f * sin(clock * 30); c.save(); c.translate(mid, 216f); c.scale(z, z); shout(c, "TAP ANYTHING!", 0f, 0f, 74f, SUN); c.restore() }
         glow.pic(c, "flare", mid, 340f, wide * .5f, 120f, 0xFFFFC98A.toInt(), if (g.stage == Stage.KO && g.clock < 30) 1 - g.clock / 30f else 0f)
         fun pop(t: Int): Float = 1f + maxOf(0f, 1 - t / 7f) * 1.3f
         fun big(s: String, t: Int, col: Int = PAPER, size: Float = 170f) { c.save(); val z = pop(t); c.translate(mid, 340f); c.scale(z, z); shout(c, s, 0f, 60f, size, col, max = wide * .8f); c.restore() }
@@ -487,20 +504,27 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
             text(c, s[i].name.uppercase(), x + 24, y + 9, 33f, SUN, big = true, max = room * .3f); text(c, key, x + room * .35f, y - 7, 23f, PAPER, max = room * .6f); text(c, about.getValue(s[i].id), x + room * .35f, y + 18, 23f, 0xFFB9C2DC.toInt(), max = room * .62f) }
         val tips = listOf("Block" to "Hold away from them. Hold down too for sweeps and shockwaves.", "Combo" to "Tap PUNCH three times. If it lands, go straight into SPECIAL, then SUPER.", "Launch" to "Down + PUNCH throws them up. Down + KICK sweeps the legs.",
             "Overhead" to "Forward + KICK, or any jump attack, beats a crouching block.", "Grab" to "Beats blocking. Jump to escape it.", "Dash" to "Tap left or right twice.")
-        tips.forEachIndexed { i, (a, b) -> val y = 446f + i * 45; text(c, a, x + 14, y, 28f, SUN); text(c, b, x + 134, y, 27f, PAPER, max = room - 140) }
+        if (zed) button(c, "zpage", if (zpage) "BASICS" else "Z MOVES", l, 106f, 190f, 64f, main = !zpage, size = 28f)
+        if (zed && zpage) { val z = Moves.zed(page)
+            listOf("KI" to "${z[0].name}. Three quick shots.", "Forward + KI" to "${z[1].name}. Leaves you open if it misses.", "Back + KI" to "${z[2].name}. Come out behind them.", "Down + KI" to "Hold to fill the meter. When it is full you go Super Saiyan.", "Down + SUPER" to "${z[4].name}. " + when (z[4].id) { "bomb" -> "Slow, huge, and lands on their head."; "flash" -> "The biggest beam there is."; else -> "Goes straight through a block." }, "Beam meets beam" to "Tap any button as fast as you can to push theirs back.")
+                .forEachIndexed { i, (a, b) -> val y = 446f + i * 45; text(c, a, x + 14, y, 28f, 0xFF5CD8FF.toInt()); text(c, b, x + 214, y, 27f, PAPER, max = room - 220) } }
+        else tips.forEachIndexed { i, (a, b) -> val y = 446f + i * 45; text(c, a, x + 14, y, 28f, SUN); text(c, b, x + 134, y, 27f, PAPER, max = room - 140) }
     }
 
     private fun settings(c: Canvas) {
         backdrop(c); val l = edge; button(c, "back", "BACK", l, 22f, 130f, 72f, size = 28f)
         text(c, "SETTINGS", wide / 2, 78f, 52f, PAPER, Paint.Align.CENTER, big = true)
         val w = minOf(900f, wide - 2 * l); val x = (wide - w) / 2
-        text(c, "Computer opponents", x, 172f, 32f, PAPER); listOf("EASY", "NORMAL", "HARD").forEachIndexed { i, s -> button(c, "level:$i", s, x + i * (w / 3), 190f, w / 3 - 14, 80f, chosen = level == i, size = 32f) }
-        listOf("sound" to "Sound effects", "music" to "Music", "buzz" to "Vibration").forEachIndexed { i, (k, s) -> val y = 306f + i * 94; text(c, s, x, y + 50, 32f, PAPER); button(c, k, if (on(k)) "ON" else "OFF", x + w - 200, y, 186f, 80f, chosen = on(k), size = 32f) }
-        text(c, "Rename a fighter", x, 634f, 32f, PAPER); Who.entries.forEachIndexed { i, f -> val bw = (w - 260) / 3; button(c, "rename:$f", nameOf(f).uppercase(), x + 246 + i * bw, 592f, bw - 12, 80f, size = 28f) }
+        text(c, "Computer opponents", x, 146f, 32f, PAPER); listOf("EASY", "NORMAL", "HARD").forEachIndexed { i, s -> button(c, "level:$i", s, x + i * (w / 3), 162f, w / 3 - 14, 74f, chosen = level == i, size = 32f) }
+        listOf("zed" to "Z Mode", "sound" to "Sound effects", "music" to "Music", "buzz" to "Vibration").forEachIndexed { i, (k, s) -> val y = 262f + i * 84; text(c, s, x, y + 47, 32f, if (k == "zed") SUN else PAPER)
+            if (k == "zed") text(c, "Adds a KI button: Kamehameha, teleport, Super Saiyan.", x + 130, y + 46, 25f, 0xFFB9C2DC.toInt(), max = w - 350); button(c, k, if (on(k)) "ON" else "OFF", x + w - 200, y, 186f, 72f, chosen = on(k), size = 32f) }
+        text(c, "Rename a fighter", x, 652f, 32f, PAPER); Who.entries.forEachIndexed { i, f -> val bw = (w - 260) / 3; button(c, "rename:$f", nameOf(f).uppercase(), x + 246 + i * bw, 612f, bw - 12, 74f, size = 28f) }
     }
 
     companion object {
         const val BILL = 4
+        /** Moves that need both hands free of the bucket. */
+        private val EMPTY = setOf("kame", "ki", "cannon", "warp", "power")
         const val PAPER = 0xFFF6F2E8.toInt()
         const val SUN = 0xFFFFC23D.toInt()
         const val ICY = 0xFF55B8FF.toInt()

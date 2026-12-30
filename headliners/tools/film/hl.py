@@ -37,21 +37,22 @@ def minrot(a,b):
 
 F0=np.array([[0,1,0],[-1,0,0],[0,0,1]],float).T  # model rest faces -y; world facing is +x
 
-def fist(rig,R,grip=1.):
-    """Finger rotations in world axes at rest, relative to the hand: each finger curls about its own axis."""
+def fist(rig,R,grip=1.,point=False):
+    """Finger rotations in world axes at rest, relative to the hand: each finger curls about its own axis.
+    grip: 1 a fist, 0 a flat hand. point: only the first two fingers open."""
     out={}; U=lambda v:v/np.linalg.norm(v)
     for s in('Left','Right'):
         h=R[f'{s}Hand'][1]; k=lambda f:R[f'{s}Hand{f}1'][1]; d=U((k('Middle')+k('Ring'))/2-h); a=k('Pinky')-k('Index'); a=U(a-d*(a@d)); p=np.cross(a,d)
         u=lambda q:U(R[q][2]-R[q][1])
         if p@(u(f'{s}HandMiddle3')-u(f'{s}HandMiddle1'))<0: p=-p
         for n,f in enumerate(('Index','Middle','Ring','Pinky')):
-            lean=(1.5-n)*.05
+            lean=(1.5-n)*(.05+.12*(1-grip)); g_=grip if not point or n<2 else 1.
             for i,t in((1,78),(2,176),(3,246)):
-                t=math.radians(t*grip); v=U(d*math.cos(t)+p*math.sin(t)+a*lean*(1 if i==1 else .3)); b=f'{s}Hand{f}{i}'
+                t=math.radians(t*g_); v=U(d*math.cos(t)+p*math.sin(t)+a*lean*(1 if i==1 else .3)); b=f'{s}Hand{f}{i}'
                 # keep the finger's own back facing outwards: turn frame to frame, not just direction to direction
                 r0=u(b); a0=U(a-r0*(a@r0)); p0=np.cross(r0,a0); a1=U(a-v*(a@v)); p1=np.cross(v,a1); out[b]=np.c_[v,a1,p1]@np.c_[r0,a0,p0].T
         for i,v in((1,(.62,.72,.10)),(2,(.55,.62,.52)),(3,(.02,.10,1.))):
-            b=f'{s}HandThumb{i}'; w=U(d*v[0]+p*v[1]+a*v[2]); r0=u(b); out[b]=minrot(r0,w)
+            b=f'{s}HandThumb{i}'; w=U(d*v[0]+p*v[1]+a*v[2]); r0=u(b); g_=1. if point else grip; w=U(w*g_+(r0*.8+d*.2)*(1-g_)); out[b]=minrot(r0,w)
     return out
 
 class Take:

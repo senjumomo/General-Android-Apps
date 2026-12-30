@@ -9,7 +9,7 @@ enum class Who(val title: String, val style: String, val hp: Int, val walk: Floa
 /** How a blow has to be blocked. */
 enum class Guard { ANY, LOW, HIGH, NONE }
 
-enum class ShotKind { SPLASH, WAVE, BEAM, BUCKET, ROCKET }
+enum class ShotKind { SPLASH, WAVE, BEAM, BUCKET, ROCKET, KI, RAY, BOMB }
 
 /** One attack. Times are in ticks, sixty a second; the box is measured forward and up from the attacker's feet. */
 class Move(
@@ -59,8 +59,23 @@ object Moves {
         ),
     )
 
+    // What Z Mode adds. The first four are the same for everyone; the last is each fighter's own.
+    private val zed = listOf(
+        Move("ki", "Ki Blasts", 8, 17, 14, 26, shot = ShotKind.KI, shots = 3, every = 8, stun = 15, push = 4f, rank = 1),
+        Move("kame", "Kamehameha", 40, 44, 20, 34, shot = ShotKind.RAY, stun = 20, push = 5f, rank = 1),
+        Move("warp", "Instant Transmission", 9, 6, 10, 0, rank = 1),
+        Move("power", "Power Up", 8, 22, 10, 0, rank = 1),
+    )
+    private val zedSuper = mapOf(
+        Who.FLAG to Move("bomb", "Spirit Bomb", 62, 4, 26, 330, shot = ShotKind.BOMB, down = true, push = 14f, safe = 66, rank = 2),
+        Who.BASS to Move("flash", "Final Flash", 38, 46, 22, 58, shot = ShotKind.RAY, stun = 22, push = 7f, safe = 44, rank = 2),
+        Who.RED to Move("cannon", "Special Beam Cannon", 30, 24, 22, 270, shot = ShotKind.RAY, guard = Guard.NONE, down = true, push = 12f, safe = 34, rank = 2),
+    )
+    /** Ki blasts, forward, back, down, and down with the super button. */
+    fun zed(w: Who) = zed + zedSuper.getValue(w)
+
     /** Neutral, forward, down, super. */
     fun specials(w: Who) = special.getValue(w)
     fun normal(id: String) = normals.getValue(id)
-    fun all(w: Who) = normals.values + specials(w)
+    fun all(w: Who) = normals.values + specials(w) + zed(w)
 }

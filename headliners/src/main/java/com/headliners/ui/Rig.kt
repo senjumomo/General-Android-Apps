@@ -64,10 +64,10 @@ class Rig(private val art: Art, private val glow: Glow, photographs: Boolean) {
     private fun lay(c: Canvas, l: Layer?, a: Int) { if (l != null) { smooth.alpha = a; c.drawBitmap(pic(l), null, l.box, smooth) } }
 
     /** The head only ever moves and tilts. @param drift how fast the body is moving, for the bucket. @param prop whether the bucket is in hand. */
-    fun draw(c: Canvas, who: Who, f: Frame, dress: Int, clock: Float = 0f, drift: Float = 0f, alpha: Float = 1f, prop: Boolean = true, face: Boolean = true) {
+    fun draw(c: Canvas, who: Who, f: Frame, dress: Int, clock: Float = 0f, drift: Float = 0f, alpha: Float = 1f, prop: Boolean = true, face: Boolean = true, gold: Boolean = false) {
         val v = f.v; val a = (alpha * 255).toInt(); lay(c, f.body, a)
         if (face) {
-            c.save(); c.translate(v[0], -v[1]); c.rotate(v[2]); c.scale(LIFE, LIFE); head(c, who, a); c.restore()
+            c.save(); c.translate(v[0], -v[1]); c.rotate(v[2]); c.scale(LIFE, LIFE); head(c, who, a, gold); c.restore()
         }
         // He lets go of the bucket on the way down.
         if (who == Who.RED && prop && abs(v[2]) < 48f) bucket(c, v[3], 5f - v[4], .92f, dress, (-drift * 2.4f + sin(clock * 3.1f) * 2.4f).coerceIn(-70f, 70f), a)
@@ -76,7 +76,10 @@ class Rig(private val art: Art, private val glow: Glow, photographs: Boolean) {
 
     private val tall = mapOf(Who.FLAG to 71f, Who.BASS to 73f, Who.RED to 69f)
     /** A head, middle at 0,0, as large as menus want it. */
-    fun head(c: Canvas, who: Who, a: Int = 255) { val p = heads.getValue(who); val h = tall.getValue(who) * if (real) 1f else 1.04f; val w = h * p.width / p.height; at.set(-w / 2, -h / 2, w / 2, h / 2); smooth.alpha = a; c.drawBitmap(p, null, at, smooth) }
+    fun head(c: Canvas, who: Who, a: Int = 255, gold: Boolean = false) { val p = heads.getValue(who); val h = tall.getValue(who) * if (real) 1f else 1.04f; val w = h * p.width / p.height; at.set(-w / 2, -h / 2, w / 2, h / 2); smooth.alpha = a; c.drawBitmap(p, null, at, smooth)
+        if (gold) { val k = h / 600; val l = -w / 2 + (crown.getValue(who) - 450 + 176) * k; val t = -h / 2 + (96 - 375) * k; at.set(l, t, l + 620 * k, t + 544 * k); c.drawBitmap(art["props/gold_${who.name.lowercase()}"], null, at, smooth) } }
+    /** Where the middle of the hair is on each head, of 600 parts of its height. Golden hair is laid over his own; the face below it stays as it is. */
+    private val crown = mapOf(Who.FLAG to 215f, Who.BASS to 258f, Who.RED to 232f)
 
     /** Hangs from x,y. */
     fun bucket(c: Canvas, x: Float, y: Float, z: Float, dress: Int, swing: Float, a: Int = 255) { val p = art["props/bucket$dress"]; c.save(); c.translate(x, y); c.rotate(swing); at.set(-p.width / 12f * z, 0f, p.width / 12f * z, p.height / 6f * z); smooth.alpha = a; c.drawBitmap(p, null, at, smooth); c.restore() }

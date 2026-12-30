@@ -18,6 +18,7 @@ Each fighter is a sculpted human with modelled clothes, moved by motion capture.
 4. `THREADS=1 python film.py flag,bass,red all pictures`, started once for each processor. They share the work, and a run that was cut short carries on when the `.lock` folders of unfinished moves are removed. It takes a couple of hours on four processors.
 5. `PX=3.4 ONLY=0 python film.py flag,bass,red idle still`, for the menus.
 6. `python pack.py pictures` and `python pack.py still`.
+7. `python hair.py folder` draws the golden hair of Z Mode, which is cropped to 176,96–796,640, halved and kept as `props/gold_*.webp`.
 
 `FRACT=.3,.6 SPP=6` before `film.py` draws just two rough pictures of each move, for a look over.
 

@@ -43,6 +43,13 @@ class Synth {
             Sfx.SUPER -> { v(110f, 880f, .6f, .3f, 0f, .7f); v(300f, 2600f, .6f, .2f, 1f); v(70f, 40f, .5f, .7f, delay = .55f) }
             Sfx.GRAB -> v(300f, 160f, .1f, .3f, .4f)
             Sfx.BELL -> for (k in 0..1) { v(880f, 876f, .5f, .2f, delay = k * .16f); v(1320f, 1316f, .4f, .1f, delay = k * .16f) }
+            Sfx.KI -> { v(1250f, 260f, .16f, .3f, .15f, .6f); v(2600f, 500f, .12f, .28f, 1f) }
+            Sfx.CHARGE -> { v(90f, 620f, .8f, .32f, .1f, .6f); v(180f, 1240f, .8f, .16f, 0f, .2f); v(500f, 2600f, .8f, .2f, 1f) }
+            Sfx.RAY -> { v(70f, 46f, 1.1f, .75f, .15f, .8f); v(900f, 330f, .9f, .24f, .1f, .8f); v(3000f, 900f, 1.0f, .42f, 1f); v(120f, 30f, .5f, .7f) }
+            Sfx.WARP -> { v(2400f, 5200f, .07f, .2f); v(3200f, 700f, .11f, .24f, .4f, .4f, delay = .05f) }
+            Sfx.AURA -> { v(300f, 900f, .5f, .3f, 1f); v(75f, 110f, .5f, .36f, .1f, .6f) }
+            Sfx.GOLDEN -> { v(130f, 26f, 1.0f, .9f); v(400f, 3000f, .9f, .4f, 1f); v(220f, 880f, .8f, .22f, 0f, .7f); v(1760f, 2640f, .7f, .08f, delay = .1f) }
+            Sfx.CLASH -> { v(80f, 62f, .5f, .5f, .2f, .9f); v(2200f, 1500f, .4f, .26f, 1f) }
             Sfx.KO -> { v(200f, 24f, 1.1f, .9f); v(2400f, 80f, .9f, .4f, 1f); v(440f, 110f, .9f, .22f, 0f, .7f) }
         }
     }
