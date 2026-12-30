@@ -473,7 +473,7 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
     private fun over(c: Canvas) {
         val g = fight ?: return; val m = wide / 2; val won = g.winner == 0; val arcade = play == Play.ARCADE; val champ = arcade && won && bout >= BILL - 1
         val w = if (g.winner >= 0) g.f[g.winner].who else g.f[0].who
-        glow.draw(c, wide * .23f, 380f, wide * .3f, 460f, TINT[w.ordinal], .8f); glow.pic(c, "beam", wide * .23f, 300f, 300f, 420f, -1, .3f); body(c, w, wide * .22f, 712f, 2.42f, 1, g.winner == 1 && g.f[0].who == g.f[1].who)
+        glow.draw(c, wide * .23f, 380f, wide * .3f, 460f, TINT[w.ordinal], .8f); glow.pic(c, "beam", wide * .23f, 300f, 300f, 420f, -1, .3f); body(c, w, wide * .22f, 712f, 2.3f, 1, g.winner == 1 && g.f[0].who == g.f[1].who)
         val x = wide * .44f; val room = wide - x - edge
         shout(c, if (g.winner < 0) "DRAW" else if (champ) "TOP OF THE BILL" else if (arcade && !won) "${nameOf(w).uppercase()} WINS" else "${nameOf(w).uppercase()} WINS", x, 226f, 112f, if (champ) SUN else PAPER, Paint.Align.LEFT, max = room)
         text(c, if (champ) "Four fights, one headliner." else if (g.winner < 0) "Nobody goes home happy." else "“${w.line}”", x, 284f, 36f, PAPER, max = room)
