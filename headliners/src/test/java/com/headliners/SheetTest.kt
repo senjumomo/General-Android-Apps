@@ -2,8 +2,10 @@ package com.headliners
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.test.core.app.ApplicationProvider
 import com.headliners.game.*
 import com.headliners.ui.*
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,21 +20,25 @@ import java.io.File
 class SheetTest {
     private fun save(b: Bitmap, n: String) = File("build/sheets/$n.png").also { it.parentFile!!.mkdirs() }.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 90, it) }
 
+    private fun rig() = Art(ApplicationProvider.getApplicationContext<android.content.Context>().assets).let { Rig(it, Glow(it), true) }
+
     @Test fun portraits() {
-        val b = Bitmap.createBitmap(1800, 1000, Bitmap.Config.ARGB_8888); b.eraseColor(0xFF8E9BB8.toInt()); val c = Canvas(b); val rig = Rig(Pen())
-        for ((i, w) in Who.entries.withIndex()) { c.save(); c.translate(280f + i * 600, 970f); c.scale(3f, 3f); rig.draw(c, w, Poses.guard.getValue(w), DRESS.getValue(w)[0]); c.restore() }
+        val b = Bitmap.createBitmap(1800, 1000, Bitmap.Config.ARGB_8888); b.eraseColor(0xFF39415A.toInt()); val c = Canvas(b); val rig = rig()
+        for ((i, w) in Who.entries.withIndex()) { c.save(); c.translate(280f + i * 600, 970f); c.scale(3.2f, 3.2f); rig.draw(c, w, rig.still(w, 0), 0); c.restore() }
         save(b, "portraits")
     }
 
+    /** Every move and state has a rendered frame close to the pose it asks for. */
     @Test fun moves() {
-        for (w in Who.entries) {
-            val all = Moves.all(w); val b = Bitmap.createBitmap(1960, 1360, Bitmap.Config.ARGB_8888); b.eraseColor(0xFF8E9BB8.toInt()); val c = Canvas(b); val rig = Rig(Pen())
-            fun put(n: Int, set: Fighter.() -> Unit) { val f = Fighter(0, w); f.set(); c.save(); c.translate(130f + n % 7 * 280, 330f + n / 7 * 335); c.scale(.95f, .95f); val p = Poses.target(f, 1f).first
-                rig.draw(c, w, p, DRESS.getValue(w)[0], if (f.act == Act.HURT || f.act == Act.FALL) Mood.HIT else if (f.act == Act.WIN) Mood.GRIN else Mood.EFFORT, 1f, 0f, if (f.move?.id == "puff") 1f else 0f); c.restore() }
-            var n = 0
-            for (m in all) put(n++) { begin(m); t = m.startup }
-            for (a in listOf(Act.WALK, Act.CROUCH, Act.JUMP, Act.DASH, Act.BLOCK, Act.HURT, Act.FALL, Act.DOWN, Act.WIN, Act.LOSE)) put(n++) { set(a); t = 12; if (a == Act.WALK) vx = 5f; if (a == Act.DASH) vx = 9f }
-            save(b, "moves_$w")
+        val rig = rig()
+        for (w in Who.entries) for (dress in 0..1) {
+            val b = Bitmap.createBitmap(1960, 1360, Bitmap.Config.ARGB_8888); b.eraseColor(0xFF39415A.toInt()); val c = Canvas(b); val reel = rig.reel(w, dress); var n = 0
+            fun put(name: String, set: Fighter.() -> Unit) { val f = Fighter(0, w); f.set(); val v = Poses.target(f, 1f).first.v.copyOf(16); if (f.move?.id == "puff") v[15] = .9f
+                val q = reel.pick(v, null); assertTrue("$w $dress $name ${Pose.gap(q.v, v)}", Pose.gap(q.v, v) < 16f)
+                c.save(); c.translate(130f + n % 7 * 280, 330f + n / 7 * 335); c.scale(1.05f, 1.05f); rig.draw(c, w, q, dress); c.restore(); n++ }
+            for (m in Moves.all(w)) put(m.id) { begin(m); t = m.startup }
+            for (a in listOf(Act.WALK, Act.CROUCH, Act.JUMP, Act.DASH, Act.BLOCK, Act.HURT, Act.FALL, Act.DOWN, Act.WIN, Act.LOSE)) put("$a") { set(a); t = 12; if (a == Act.WALK) vx = 5f; if (a == Act.DASH) vx = 9f }
+            save(b, "moves_$w$dress")
         }
     }
 }

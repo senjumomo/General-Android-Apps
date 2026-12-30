@@ -4,6 +4,8 @@ import com.headliners.game.Act
 import com.headliners.game.Fighter
 import com.headliners.game.Who
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /** Where a body's hips, hands and feet are. Forward is +x and up is +y; hands are measured from the chest, feet from the ground.
@@ -11,6 +13,15 @@ import kotlin.math.sin
 class Pose(vararg val v: Float) {
     fun copy() = Pose(*v)
     fun towards(o: Pose, k: Float) { for (i in v.indices) v[i] += (o.v[i] - v[i]) * k }
+
+    companion object {
+        /** How far apart two poses look: the furthest any part of the body has to travel, in fight units. The sixteenth number is how far the jacket is puffed up. */
+        fun gap(a: FloatArray, b: FloatArray): Float {
+            fun far(i: Int, extra: Boolean): Float { var x = a[i] - b[i]; var y = a[i + 1] - b[i + 1]; if (extra) { x += a[0] - b[0] + (a[2] - b[2]) * 1.4f; y += a[1] - b[1] }; return hypot(x, y) }
+            return maxOf(maxOf(far(0, false), far(4, true), far(6, true)), maxOf(far(8, false), far(10, false)),
+                maxOf(abs(a[2] - b[2]) * 1.5f, abs(a[3] - b[3]) * .7f, abs(a[14] - b[14]) * 1.8f), maxOf(abs(a[12] - b[12]) * .35f, abs(a[13] - b[13]) * .35f, if (a.size > 15 && b.size > 15) abs(a[15] - b[15]) * 30f else 0f))
+        }
+    }
 }
 
 private fun p(hx: Float, hy: Float, lean: Float, nod: Float, ax: Float, ay: Float, bx: Float, by: Float, nx: Float, ny: Float, fx: Float, fy: Float, na: Float = 0f, fa: Float = 0f, spin: Float = 0f) =

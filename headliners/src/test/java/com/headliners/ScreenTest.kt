@@ -40,6 +40,7 @@ class ScreenTest {
         shoot("03_versus_select") { press("play:VERSUS"); press("pick:RED") }
         shoot("04_moves") { press("moves") }
         shoot("05_settings") { press("settings") }
+        shoot("06_versus") { play = Play.VERSUS; picks = arrayOf(Who.RED, Who.BASS); place = Place.SUNSET; start(); billing = .8f }
     }
 
     @Test fun fights() {
