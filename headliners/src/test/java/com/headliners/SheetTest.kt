@@ -5,7 +5,7 @@ import android.graphics.Canvas
 import androidx.test.core.app.ApplicationProvider
 import com.headliners.game.*
 import com.headliners.ui.*
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,16 +28,16 @@ class SheetTest {
         save(b, "portraits")
     }
 
-    /** Every move and state has a rendered frame close to the pose it asks for. */
+    /** Every move and state is on film, from its first tick to its last, in both outfits. */
     @Test fun moves() {
         val rig = rig()
         for (w in Who.entries) for (dress in 0..1) {
-            val b = Bitmap.createBitmap(1960, 1360, Bitmap.Config.ARGB_8888); b.eraseColor(0xFF39415A.toInt()); val c = Canvas(b); val reel = rig.reel(w, dress); var n = 0
-            fun put(name: String, set: Fighter.() -> Unit) { val f = Fighter(0, w); f.set(); val v = Poses.target(f, 1f).first.v.copyOf(); if (f.move?.id == "puff") v[Pose.PUFF] = .9f
-                val q = reel.pick(v, null); assertTrue("$w $dress $name ${Pose.gap(q.v, v)}", Pose.gap(q.v, v) < 16f)
+            val b = Bitmap.createBitmap(1960, 1700, Bitmap.Config.ARGB_8888); b.eraseColor(0xFF39415A.toInt()); val c = Canvas(b); val reel = rig.reel(w, dress); var n = 0
+            fun put(name: String, set: Fighter.() -> Unit) { val f = Fighter(0, w); f.set(); val a = Actor { reel }; a.follow(f); val q = a.frame(); assertNotNull("$w $dress $name", q.body); assertTrue("$w $name head at ${q.v[1]}", q.v[1] in 0f..420f)
                 c.save(); c.translate(130f + n % 7 * 280, 330f + n / 7 * 335); c.scale(1.05f, 1.05f); rig.draw(c, w, q, dress); c.restore(); n++ }
-            for (m in Moves.all(w)) put(m.id) { begin(m); t = m.startup }
-            for (a in listOf(Act.WALK, Act.CROUCH, Act.JUMP, Act.DASH, Act.BLOCK, Act.HURT, Act.FALL, Act.DOWN, Act.WIN, Act.LOSE)) put("$a") { set(a); t = 12; if (a == Act.WALK) vx = 5f; if (a == Act.DASH) vx = 9f }
+            for (m in Moves.all(w)) { put(m.id) { begin(m); t = m.startup }; if (m.air) assertTrue("$w ${m.id}", reel[m.id].size >= 41) else assertEquals("$w ${m.id}", m.length, reel[m.id].size) }
+            for (a in Act.entries) if (a != Act.ATTACK) put("$a") { set(a); t = 12; if (a == Act.WALK) vx = 5f; if (a == Act.DASH) vx = 9f; stun = 20 }
+            for (name in reel.names) { val k = reel[name]; for (t in 0 until k.size) assertNotNull("$w $dress $name $t", k.frame(t).body); assertTrue("$name", k.at.all { it in 0 until k.frames.size }) }
             save(b, "moves_$w$dress")
         }
     }

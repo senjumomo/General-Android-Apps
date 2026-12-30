@@ -43,12 +43,12 @@ Three fighters, three stages, best of three rounds.
 - **Fighters:** Flagman (kickboxer), Bassline (heavyweight) and Red Bucket (showman), each with a stance, walk, guard and set of blows of their own, three specials and a super. They can be renamed in the game.
 - **Modes:** a four-fight arcade run, versus the computer at three levels, two players on one phone, and training.
 - **Fighting:** three-hit chains that run on into specials and supers, launchers, sweeps, overheads, throws, dashes, and high and low blocking. Touch, controller or keyboard.
-- **Bodies and props:** modelled, textured and lit in `headliners/tools/render.cpp`, a small ray marcher, and rendered ahead of time to 500 frames per fighter and outfit, placed where the eye would notice a step. In a fight the frame nearest to the pose the rules ask for is shown, leaned the last little way so one flows into the next. Frames are unpacked as they are needed.
+- **Bodies:** sculpted humans in simulated clothes, moved by motion capture and path traced ahead of time in Blender, some 900 pictures per fighter. Every move is its own recording, one frame for each tick, so what is shown is always what was filmed. How to film them again is in `headliners/tools/film/README.md`, with the sources (MakeHuman, CMU motion capture).
 - **Faces:** if `headliners/src/main/assets/heads/{flag,bass,red}.webp` exist they are used as the fighters' heads, unaltered. They come from a real photograph, so they are not in the repository; plain modelled heads are used without them.
-- **Stages, crowds and effects:** painted by `headliners/tools/stages.py`; light, haze, people and cloth move at run time.
+- **Stages, crowds and effects:** painted by `headliners/tools/stages.py`, the props by `headliners/tools/build.py`; light, haze, people and cloth move at run time.
 - **Made in code:** `game/` is plain Kotlin rules in fixed ticks, `ui/` puts it on a `View`, and all sound and music is synthesised. No runtime dependencies.
 
-After changing a pose in `Poses.kt` or a body in `render.cpp`, render the frames again (the commands are at the top of `headliners/tools/build.py`; its `sheet` command gives a quick look at the key poses first). A test fails if a move has no frame close to its pose.
+After changing how long a move lasts in `Moves.kt`, film it again: a test fails if a recording and its move differ in length.
 
 Screenshots are in `headliners/screenshots/`, with the modelled heads, and are redrawn by the tests.
 
