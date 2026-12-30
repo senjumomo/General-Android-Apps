@@ -64,9 +64,11 @@ class Rig(private val art: Art, private val glow: Glow, photographs: Boolean) {
     private fun lay(c: Canvas, l: Layer?, a: Int) { if (l != null) { smooth.alpha = a; c.drawBitmap(pic(l), null, l.box, smooth) } }
 
     /** The head only ever moves and tilts. @param drift how fast the body is moving, for the bucket. @param prop whether the bucket is in hand. */
-    fun draw(c: Canvas, who: Who, f: Frame, dress: Int, clock: Float = 0f, drift: Float = 0f, alpha: Float = 1f, prop: Boolean = true) {
+    fun draw(c: Canvas, who: Who, f: Frame, dress: Int, clock: Float = 0f, drift: Float = 0f, alpha: Float = 1f, prop: Boolean = true, face: Boolean = true) {
         val v = f.v; val a = (alpha * 255).toInt(); lay(c, f.body, a)
-        c.save(); c.translate(v[0], -v[1]); c.rotate(v[2]); c.scale(LIFE, LIFE); head(c, who, a); c.restore()
+        if (face) {
+            c.save(); c.translate(v[0], -v[1]); c.rotate(v[2]); c.scale(LIFE, LIFE); head(c, who, a); c.restore()
+        }
         // He lets go of the bucket on the way down.
         if (who == Who.RED && prop && abs(v[2]) < 48f) bucket(c, v[3], 5f - v[4], .92f, dress, (-drift * 2.4f + sin(clock * 3.1f) * 2.4f).coerceIn(-70f, 70f), a)
         lay(c, f.front, a)

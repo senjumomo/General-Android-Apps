@@ -34,6 +34,9 @@ class Actor(private val reel: () -> Reel) {
 
     private fun looped(c: Clip, t: Int): Int { val back = if (c.cycle <= 1f) c.size else c.cycle.toInt(); return if (t < c.size) t else c.size - back + (t - c.size) % back }
 
+    /** Lets the last picture go, also while a blow holds everything still. */
+    fun settle() { if (fading > 0) fading--; if (fading == 0) before = null }
+
     /** Moves on by one tick. */
     fun follow(f: Fighter) {
         val r = reel(); val was = if (clip.isEmpty()) null else r[clip].frame(tick); val old = clip; val low = old == "crouch" || old == "blockLow" || old == "hurtLow" || old == "sweep"; val fresh = f.act != act
@@ -59,10 +62,9 @@ class Actor(private val reel: () -> Reel) {
             Act.ATTACK -> { val m = f.move; if (m != null) when { f.holding == null -> show(m.id, f.t); m.id == "hug" -> show("hugging", looped(r["hugging"], f.holdT)); else -> show("throw", f.holdT) } }
         }
         act = f.act
-        if (fading > 0) fading--
-        // One recording flows into the next where they were cut to meet; where a blow breaks in, the last picture lingers for a blink.
-        if (clip != old && was != null) { before = was; fading = 3 }
-        if (fading == 0) before = null
+        settle()
+        // One recording flows into the next where they were cut to meet; elsewhere the last picture trails behind for a blink.
+        if (clip != old && was != null) { before = was; fading = 2 }
     }
 
     fun frame(): Frame = if (clip.isEmpty()) reel()["idle"].frame(0) else reel()[clip].frame(tick)

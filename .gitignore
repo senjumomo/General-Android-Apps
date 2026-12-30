@@ -12,3 +12,5 @@ captures/
 longebb/src/main/assets/sunny.webp
 # Faces cut from a real photograph, used by Headliners when present. It draws faces when they are not.
 headliners/src/main/assets/heads/
+# Builds and clips show the real faces.
+headliners/releases/

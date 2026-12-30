@@ -116,7 +116,7 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
         g.events.clear()
         if (g.showT == 0) for (p in g.f) {
             val i = p.index
-            if (g.freeze == 0) { actors[i].follow(p); magic.trail(p); if (sound != null) for (n in 1..7) rig.soon(actors[i].next(n)) }
+            if (g.freeze == 0) { actors[i].follow(p); magic.trail(p); if (sound != null) for (n in 1..7) rig.soon(actors[i].next(n)) } else actors[i].settle()
             val hp = p.hp.toFloat() / p.who.hp; if (p.act !in Fight.STUNNED || hp > shown[i]) shown[i] += (hp - shown[i]) * .09f
             val trail = p.act == Act.DASH || (p.move?.let { it.rank == 1 && it.shot == null && p.phase == 1 } == true)
             frames[i] = actors[i].frame()
@@ -371,8 +371,8 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
             ghosts[i].forEachIndexed { n, q -> c.save(); c.translate(q.x, -q.y); c.scale(q.face.toFloat(), 1f); rig.draw(c, p.who, q.frame, d, clock, 0f, .12f + n * .08f, false); c.restore() }
             val jolt = if (g.freeze > 0 && p.act in Fight.STUNNED) sin(clock * 160f) * 5f else 0f
             c.save(); c.translate(p.x + jolt, -p.y); c.scale(p.face.toFloat(), 1f)
+            actors[i].before?.let { rig.draw(c, p.who, it, d, clock, 0f, actors[i].fading * .2f, prop = false, face = false) }
             rig.draw(c, p.who, now[i], d, clock, p.vx * p.face, if (p.invulnerable > 0 && p.act == Act.RISE && g.ticks % 6 < 3) .5f else 1f, prop = !(p.move?.id == "toss" && p.phase == 1))
-            actors[i].before?.let { rig.draw(c, p.who, it, d, clock, 0f, actors[i].fading * .2f, false) }
             if (p.move?.id == "whip" && p.phase >= 1 && p.t < 30) { val k = minOf(1f, (p.t - 12) / 2f) * (if (p.phase == 2) maxOf(0f, 1 - (p.t - 19) / 11f) else 1f); val h = now[i].v; rig.ribbon(c, h[3], -h[4], maxOf(h[3], 122f) + 205f * k, -178f + 14 * sin(clock * 20), 74f, clock * 2, 1.1f) }
             c.restore()
         }
