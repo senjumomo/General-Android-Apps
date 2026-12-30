@@ -68,7 +68,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         if (w == 0 || h == 0) return
         unit = minOf(h / 400f, w / 640f)
-        scene = Scene(h / VIEW, typeface)
+        scene = Scene(h / VIEW, typeface, resources)
         hud = Hud(scene, typeface)
         if (mode == Mode.MAP) hud.survey(sim.world)
     }

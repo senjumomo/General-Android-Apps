@@ -295,6 +295,10 @@ enum class Hero(
     val title: String, val trade: String, val good: String, val bad: String, val unlock: String,
     val maxHealth: Float = 100f, val hunger: Float = 1f, val soak: Float = 1f, val hit: Float = 1f,
     val spoil: Float = 1f, val wear: Float = 1f, val feast: Float = 1f,
+    /** Nerve that daylight gives back each second, and how hard the dark takes it. */
+    val sun: Float = 0f, val dark: Float = 1f,
+    /** Wears no helmet, so there is a face to see. */
+    val bare: Boolean = false,
 ) {
     PIM("Pim", "Lamplighter", "Starts with two torches", "No bad habits yet", "From the start"),
     OLLA("Olla", "Ship's cook", "Meals do half as much again, food keeps twice as long", "Hits a quarter softer", "Cook 5 different meals",
@@ -303,4 +307,6 @@ enum class Hero(
         hunger = 1.45f, soak = .5f, hit = 1.2f),
     FENN("Fenn", "Tinkerer", "Tools last twice as long, knows two logbook pages", "Frail: 70 health", "Make 25 different things",
         maxHealth = 70f, wear = .5f),
+    SUNNY("Sunny", "Beachcomber", "Nerve returns by day, starts with six shells", "Loses Nerve faster in the dark", "From the start",
+        sun = .3f, dark = 1.5f, bare = true),
 }

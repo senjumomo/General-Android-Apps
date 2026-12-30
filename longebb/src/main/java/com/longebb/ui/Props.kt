@@ -307,13 +307,52 @@ internal fun Pen.beast(b: Beast, awake: Boolean) {
 
 /** Everyone but Pim, who came first. */
 internal fun Pen.coat(h: Hero) {
-    val body = when (h) { Hero.OLLA -> Ink.BONE; Hero.MARROW -> Ink.SLATE; else -> Ink.LICHEN }
+    val body = when (h) { Hero.OLLA -> Ink.BONE; Hero.MARROW -> Ink.SLATE; Hero.SUNNY -> Ink.PLUM; else -> Ink.LICHEN }
     slab(body, -15f, 5f, -14f, -12f, -9f, -36f, 9f, -36f, 14f, -12f, 17f, 4f, 11f, 1f, 8f, 9f, 2f, 3f, -4f, 9f, -9f, 3f, shade = .7f)
     when (h) {
         Hero.OLLA -> { slab(Ink.PLUM, -13f, -22f, 13f, -22f, 15f, -16f, -14f, -16f, out = 1.4f); slab(Ink.WOOD, -8f, -16f, 9f, -16f, 11f, 2f, -9f, 2f, shade = .5f, out = 1.5f); dot(Ink.RUST, -2f, -7f, 2f); dot(Ink.RUST, 4f, -3f, 1.4f) }
         Hero.MARROW -> { limb(Ink.LINE, 4f, -13f, -14f, 0f, -11f, 14f, -14f, 4f, out = 1f); for (y in listOf(-28f, -22f, -4f)) dot(Ink.BRASS, 3f, y, 1.8f); slab(Ink.BRASS, -5f, -17f, 5f, -17f, 5f, -9f, -5f, -9f, out = 1.4f) }
+        Hero.SUNNY -> { // a beach towel, worn like a sash
+            slab(Ink.RUST, -13f, -37f, -4f, -37f, 13f, -8f, 15f, 1f, 8f, -4f, -12f, -26f, shade = .5f, out = 1.6f)
+            for (k in 0..3) scratch(-11f + k * 6f, -29f + k * 7f, -5f + k * 6f, -33f + k * 7f, 1.3f, Ink.PAPER)
+        }
         else -> { for (x in listOf(-9f, 8f)) limb(Ink.WOOD, 3f, x * .7f, -36f, x, -20f, x, 0f, 3f, out = 1.1f); slab(Ink.WOOD, -9f, -14f, 9f, -14f, 9f, -3f, -8f, -3f, shade = .4f, out = 1.4f); limb(Ink.SLATE, 2.6f, 3f, -12f, 4f, -19f, 6f, -24f, 2f, out = 1f) }
     }
+}
+
+/** The face the pen gives Sunny when there is no photograph to paste in. */
+private fun Pen.squint() {
+    blob(0xFF9C7254.toInt(), -29f, -64f, -29f, -30f, -18f, -4f, 3f, 6f, 20f, -4f, 31f, -30f, 31f, -64f, 2f, -70f, shade = .32f, out = 2.6f)
+    blob(STRAW, -34f, -62f, -32f, -76f, 4f, -86f, 42f, -74f, 66f, -52f, 62f, -38f, 44f, -36f, 30f, -58f, 4f, -66f, shade = .45f, out = 2.4f)
+    for (k in 0..5) scratch(-24f + k * 13, -68f + k * 2, -18f + k * 13, -78f + k * 4, 1f, Ink.WOOD)
+    for (x in listOf(-13f, 17f)) { // shut tight, and pleased about it
+        limb(Ink.LINE, 2.2f, x - 8, -35f, x, -47f, x + 8, -35f, 2.2f, out = .6f); scratch(x - 8, -51f, x + 7, -52f, 2f)
+        scratch(x - 5, -33f, x + 5, -33f, 1f); for (k in -1..1) if (x < 0) scratch(x - 11, -37f + k * 2, x - 15, -38f + k * 4, .8f) else scratch(x + 11, -37f + k * 2, x + 14, -38f + k * 4, .8f)
+    }
+    scratch(1f, -36f, 7f, -24f, 1.6f); scratch(7f, -24f, -1f, -23f, 1.6f); for (k in -1..1) scratch(-2f, -34f + k * 3, 6f, -35f + k * 3, .8f)
+    slab(Ink.BONE, -14f, -16f, 3f, -12f, 21f, -17f, 15f, -8f, 3f, -5f, -9f, -8f, shade = 0f, out = 1.9f); for (k in -1..2) scratch(-2f + k * 6, -13f, -2f + k * 6, -7f, .9f)
+}
+
+/** How wide the photograph is on the page, in world units. */
+internal const val CUT_WIDE = 96f
+/** Taken from the photograph, so the inked part of the hat belongs to the rest. */
+private const val STRAW = 0xFFCDB27C.toInt()
+/** The edge of the photograph, from the left cheek round under the chin and up to the top of the hat. */
+private val SNIPS = intArrayOf(
+    0, 372, 6, 375, 25, 409, 56, 441, 106, 477, 125, 483, 154, 485, 186, 482, 210, 475, 233, 453, 260, 413, 296, 390, 299, 377, 308, 366, 329, 358, 428, 299, 455, 277, 472, 254,
+    479, 239, 479, 208, 458, 179, 403, 128, 389, 122, 381, 113, 357, 107, 342, 96, 323, 91, 284, 74, 277, 47, 266, 37, 267, 27, 258, 22, 253, 9, 226, 0,
+)
+
+/** No helmet, just a sun hat and a squint. A photograph stops short on two sides, so the pen finishes the hat and the hair behind it. */
+internal fun Pen.sunny(photo: android.graphics.Bitmap?) {
+    val z = CUT_WIDE / 480; val left = 2 - 153 * z; val top = 5 - 485 * z
+    limb(Ink.SEPIA, 12f, -23f, -59f, -35f, -32f, -23f, 8f, 4f, out = 1.7f); limb(Ink.SEPIA, 10f, 27f, -25f, 37f, -5f, 26f, 15f, 2f, out = 1.7f)
+    blob(STRAW, -20f, -86f, -43f, -77f, -57f, -59f, -51f, -52f, -34f, -61f, -20f, -63f, shade = .3f, out = 2.2f)
+    blob(STRAW, -31f, -72f, -32f, -95f, -19f, -106f, 0f, -108f, 15f, -101f, 23f, -88f, 20f, -75f, shade = .2f, out = 2.2f)
+    for (k in 0..4) { scratch(-26f + k * 9, -90f, -20f + k * 8, -104f, 1f, Ink.WOOD); scratch(-52f + k * 6, -59f - k * 2, -45f + k * 4, -70f - k * 2, 1f, Ink.WOOD) }
+    if (photo == null) { squint(); return }
+    c.drawBitmap(photo, null, android.graphics.RectF(left, top, left + CUT_WIDE, top + CUT_WIDE * photo.height / photo.width), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+    outline(android.graphics.Path().apply { for (i in SNIPS.indices step 2) { val x = left + SNIPS[i] * z; val y = top + SNIPS[i + 1] * z; if (i == 0) moveTo(x, y) else lineTo(x, y) } }, 2.4f)
 }
 
 internal fun Pen.helmet(h: Hero) {

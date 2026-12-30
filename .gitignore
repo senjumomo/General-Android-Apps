@@ -7,3 +7,6 @@ local.properties
 captures/
 .kotlin/
 *.apk
+
+# A real person's photograph. The game uses it if it is there, and draws a face if it is not.
+longebb/src/main/assets/sunny.webp

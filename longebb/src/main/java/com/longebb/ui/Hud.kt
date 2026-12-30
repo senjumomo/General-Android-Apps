@@ -589,7 +589,7 @@ class Hud(private val scene: Scene, private val face: Typeface) {
                 val b = Beast.entries.getOrNull(ui.entry)
                 prose(c, if (b == null) "Tap a beast to read what you know of it." else if (b in j.met || (j.slain[b] ?: 0) > 0) b.blurb else "You haven't met this one. Lucky.", 16f, 344f, 17f, Ink.BONE, 606f)
             }
-            2 -> Hero.entries.forEachIndexed { k, q -> person(c, q, j, 12f + k * 155, 50f, 150f, 322f, false) }
+            2 -> Hero.entries.forEachIndexed { k, q -> person(c, q, j, 12f + k * 124, 50f, 119f, 322f, false) }
             else -> {
                 val rows = listOf(
                     "Longest life" to if (j.bestDay == 0) "none yet" else "${j.bestDay} days", "Games started" to "${j.games}", "Lamps relit" to "${j.lampsLit}",
@@ -605,11 +605,11 @@ class Hud(private val scene: Scene, private val face: Typeface) {
     private fun person(c: Canvas, q: Hero, j: Journal, x: Float, y: Float, wide: Float, high: Float, picked: Boolean) {
         val open = j.unlocked(q); val mid = x + wide / 2
         card(c, x, y, x + wide, y + high, if (picked) Ink.BONE else if (open) Ink.PAPER else 0xFF6B5F4B.toInt(), if (picked) 3f else 1.4f, 740 + q.ordinal)
-        c.save(); c.translate(mid, y + 124); c.scale(.76f, .76f)
+        c.save(); c.translate(mid, y + 124); val z = if (q.bare) .66f else .76f; c.scale(z, z)
         val a = if (open) 255 else 60
         for (s in listOf(-6f, 6f)) scene.put(c, scene.blocks.leg, s, -36f, a)
         scene.put(c, scene.blocks.coat(q), 0f, -32f, a); scene.put(c, scene.blocks.helmet(q), 0f, -66f, a)
-        if (open) { p.color = Ink.BONE; c.drawCircle(1.5f, -95f, 4.2f, p); c.drawCircle(13f, -94.4f, 3.5f, p); p.color = Ink.LINE; c.drawCircle(2.6f, -94.6f, 1.3f, p); c.drawCircle(13.8f, -94f, 1.2f, p) }
+        if (open && !q.bare) { p.color = Ink.BONE; c.drawCircle(1.5f, -95f, 4.2f, p); c.drawCircle(13f, -94.4f, 3.5f, p); p.color = Ink.LINE; c.drawCircle(2.6f, -94.6f, 1.3f, p); c.drawCircle(13.8f, -94f, 1.2f, p) }
         c.restore()
         text(c, q.title, mid, y + 144, 24f, Ink.LINE, Paint.Align.CENTER); text(c, q.trade, mid, y + 160, 14.5f, Ink.SEPIA, Paint.Align.CENTER)
         if (open) { val at = prose(c, q.good, mid, y + 180, 14.5f, Ink.LINE, wide - 16, Paint.Align.CENTER); prose(c, q.bad, mid, at + 3, 14.5f, 0xFF7A2415.toInt(), wide - 16, Paint.Align.CENTER) }
@@ -632,9 +632,9 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         else { button(c, "How to play", x - 52, row, 98f, "help", Ink.PAPER, 36f); button(c, "Settings", x + 52, row, 98f, "settings", Ink.PAPER, 36f); button(c, "Journal", x, row + 42, 98f, "journal", Ink.PAPER, 36f) }
     }
 
-    fun fresh(c: Canvas, j: Journal, ui: Ui, replaces: Boolean) = sheet(c, 640f, 390f, "none") {
+    fun fresh(c: Canvas, j: Journal, ui: Ui, replaces: Boolean) = sheet(c, 795f, 390f, "none") {
         text(c, "Who goes out?", 18f, 34f, 27f, Ink.BONE)
-        if (replaces) text(c, "This replaces your saved game", 622f, 32f, 16f, 0xFFE0A184.toInt(), Paint.Align.RIGHT)
+        if (replaces) text(c, "This replaces your saved game", 777f, 32f, 16f, 0xFFE0A184.toInt(), Paint.Align.RIGHT)
         Hero.entries.forEachIndexed { k, q -> val x = 12f + k * 155; person(c, q, j, x, 44f, 150f, 252f, ui.hero == q); hit(x, 44f, x + 152, 298f, "hero$k") }
         for ((k, g) in listOf(true to ("Gentle tide" to "Fall, and wake at the lamp"), false to ("Hard tide" to "One life. That is all")).withIndex()) {
             val x = 12f + k * 178; val on = ui.gentle == g.first
@@ -642,7 +642,7 @@ class Hud(private val scene: Scene, private val face: Typeface) {
             text(c, g.second.first, x + 10, 325f, 18f, if (on) Ink.LINE else Ink.PAPER); text(c, g.second.second, x + 10, 343f, 14f, if (on) Ink.SEPIA else Ink.PAPER, max = 154f)
             hit(x, 302f, x + 174, 356f, if (g.first) "gentle" else "hard")
         }
-        button(c, "Back", 418f, 329f, 84f, "back", Ink.PAPER, 46f); button(c, "Begin", 546f, 329f, 158f, "begin", Ink.RUST, 46f)
+        button(c, "Back", 573f, 329f, 84f, "back", Ink.PAPER, 46f); button(c, "Begin", 701f, 329f, 158f, "begin", Ink.RUST, 46f)
         text(c, if (ui.gentle) "Your pack stays where you fell, for you to fetch." else "Your game is deleted when you die.", 14f, 374f, 15f, Ink.PAPER)
     }
 

@@ -18,6 +18,9 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 abstract class Studio {
+    /** Pictures taken here go in the repository, so nobody real may be in them. */
+    @org.junit.Before fun noPhotographs() { Blocks.photographs = false }
+
     protected val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     protected fun view(wide: Int = 1600, high: Int = 720) = GameView(ctx, ctx.resources.getFont(R.font.im_fell_pica), null).apply {

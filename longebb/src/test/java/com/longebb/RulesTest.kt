@@ -322,7 +322,7 @@ class RulesTest {
     @Test fun randomPlayNeverBreaks() {
         var steps = 0; var caves = 0; var spent = 0L
         for (seed in 1L..5L) {
-            var s = Sim(seed, hero = Hero.entries[(seed % 4).toInt()]).apply { gentle = true; autoLight = true }
+            var s = Sim(seed, hero = Hero.entries[(seed % Hero.entries.size).toInt()]).apply { gentle = true; autoLight = true }
             val r = kotlin.random.Random(seed)
             while (s.day < 7 + seed * 3) {
                 when (r.nextInt(60)) {
@@ -384,10 +384,13 @@ class RulesTest {
         assertTrue(soak(Hero.MARROW) > soak(Hero.PIM) + 10)
         fun meal(h: Hero): Float { val s = bare(h); s.belly = 10f; s.give(Item.STEW, 1); s.use(Item.STEW); return s.belly }
         assertTrue(meal(Hero.OLLA) > meal(Hero.PIM) + 20)
+        fun calm(h: Hero, at: Float): Float { val s = bare(h, at); s.nerve = 60f; s.run(10f) { s.world.mobs.clear() }; return s.nerve }
+        assertTrue("daylight", calm(Hero.SUNNY, Sim.DAY * .2f) > calm(Hero.PIM, Sim.DAY * .2f) + 2)
+        assertTrue("the dark", calm(Hero.SUNNY, Sim.DAY * .8f) < calm(Hero.PIM, Sim.DAY * .8f) - 5)
     }
 
     @Test fun peopleUnlockAndTheJournalRemembers() {
-        val j = Journal(); assertEquals(listOf(Hero.PIM), Hero.entries.filter { j.unlocked(it) })
+        val j = Journal(); assertEquals(listOf(Hero.PIM, Hero.SUNNY), Hero.entries.filter { j.unlocked(it) })
         RECIPES.filter { it.at == Station.POT }.take(5).forEach { j.made += it.makes }; assertTrue(j.unlocked(Hero.OLLA))
         j.caved = true; assertTrue(j.unlocked(Hero.MARROW)); RECIPES.take(26).forEach { j.made += it.makes }; assertTrue(j.unlocked(Hero.FENN))
         j.slain[Beast.EEL] = 3; j.met += Beast.TOLLER; j.seasons += Season.FOG; j.bestDay = 12; j.found += Item.ROT

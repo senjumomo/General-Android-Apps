@@ -15,14 +15,14 @@ class Journal {
     fun meals() = RECIPES.count { it.at == Station.POT && it.makes in made }
 
     fun unlocked(h: Hero) = when (h) {
-        Hero.PIM -> true
+        Hero.PIM, Hero.SUNNY -> true
         Hero.OLLA -> meals() >= 5
         Hero.MARROW -> caved
         Hero.FENN -> made.size >= 25
     }
 
     fun progress(h: Hero) = when (h) {
-        Hero.PIM -> ""
+        Hero.PIM, Hero.SUNNY -> ""
         Hero.OLLA -> "${meals()} of 5"
         Hero.MARROW -> "not yet"
         Hero.FENN -> "${made.size} of 25"

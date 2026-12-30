@@ -19,8 +19,8 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /** Draws the seabed, everything on it, and the ghost tide over the top. */
-class Scene(private val scale: Float, face: android.graphics.Typeface) {
-    val blocks = Blocks(scale)
+class Scene(private val scale: Float, face: android.graphics.Typeface, res: android.content.res.Resources) {
+    val blocks = Blocks(scale, res)
     /** Fire that lights and throws shadows, limbs, water, bleeding ink. Off gives the plain picture, for phones that struggle. */
     var living = true
     private val shadows = Shadows()
@@ -361,7 +361,7 @@ class Scene(private val scale: Float, face: android.graphics.Typeface) {
         s.body?.let { b -> blocks.worn(b)?.let { put(c, it, 0f, -32f, take = k) } }
         c.save(); c.translate(0f, -66f); c.rotate(-3 + step * 4); put(c, blocks.helmet(s.hero), 0f, 0f, take = k)
         // Two mismatched eyes in the porthole. They blink.
-        if (t % 3.7f > .13f) {
+        if (!s.hero.bare && t % 3.7f > .13f) {
             p.color = Ink.BONE; c.drawCircle(1.5f, -29f, 4.2f, p); c.drawCircle(13f, -28.4f, 3.5f, p)
             p.color = Ink.LINE; c.drawCircle(2.6f, -28.6f, 1.3f, p); c.drawCircle(13.8f, -28f, 1.2f, p)
         }

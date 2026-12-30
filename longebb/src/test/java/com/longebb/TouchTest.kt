@@ -16,7 +16,7 @@ class TouchTest : Studio() {
     /** Every picture on one sheet each, so they can be looked over. */
     @Test fun everyDrawingCanBeDrawn() {
         val t = System.nanoTime()
-        val book = Blocks(1.8f); book.warm()
+        val book = Blocks(1.8f, ctx.resources); book.warm()
         println("warm-up ${(System.nanoTime() - t) / 1_000_000} ms")
         fun sheet(name: String, cell: Int, across: Int, all: List<Sprite>) {
             val b = Bitmap.createBitmap(cell * across, cell * ((all.size + across - 1) / across), Bitmap.Config.ARGB_8888)

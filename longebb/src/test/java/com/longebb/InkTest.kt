@@ -89,7 +89,7 @@ class InkTest : Studio() {
 
     /** Extra pictures have to stay small beside the ones they are made from. */
     @Test fun shadowsAreCheap() {
-        val book = Blocks(1.8f)
+        val book = Blocks(1.8f, ctx.resources)
         for (b in Beast.entries) { val s = book.beast(b, true); assertTrue("$b", s.cast.bmp.byteCount * 8 < s.bmp.byteCount); assertEquals((s.shiver.cols + 1) * (s.shiver.rows + 1) * 2, s.shiver.takes[0].size) }
     }
 }

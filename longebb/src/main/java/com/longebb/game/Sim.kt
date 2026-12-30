@@ -165,6 +165,7 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
                 Hero.OLLA -> { give(Item.JAM, 2); give(Item.SALT, 4) }
                 Hero.MARROW -> give(Item.HARPOON, 1)
                 Hero.FENN -> { give(Item.SCRAP, 6); repeat(2) { learn() } }
+                Hero.SUNNY -> give(Item.SHELL, 6)
             }
             banner = "Day 1"; bannerSub = "The sea walked out this morning"; bannerAge = 0f
         }
@@ -474,6 +475,16 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
                 Item.SCRAP, Item.BRASS -> "Every rivet remembers a ship."
                 Item.TIDE_GLASS -> "Time keeps better than I thought."
                 Item.STORM_JAR -> "Best opened at arm's length. Or longer."
+                else -> i.blurb
+            }
+            Hero.SUNNY -> when (i) {
+                Item.SHELL -> "Pretty. I've got a jar of these at home."
+                Item.TORCH, Item.LANTERN, Item.BRASS_LANTERN -> "Finally, something I don't have to squint at."
+                Item.DRIFTFIRE, Item.HEARTH -> "Not the sun, but it'll do."
+                Item.LENS -> "Point that somewhere else, would you?"
+                Item.GRAPES -> "Beach snacks!"
+                Item.ROT -> "I'm making this face on purpose now."
+                Item.WIDOW_LURE, Item.BELL_HEART -> "I'd like to go back up to the sunny bit."
                 else -> i.blurb
             }
             Hero.PIM -> when (i) {
@@ -1244,8 +1255,9 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
         if (!world.cave && stage > 0 && hypot(World.MID - x, World.MID - 60f - y) < LAMP_REACH[stage]) nerveRate += .35f + stage * .08f
         if (lightSlot?.item == Item.LANTERN || lightSlot?.item == Item.BRASS_LANTERN) nerveRate += .25f
         if (has(Item.CHARM)) nerveRate += .2f
-        if (drowning) nerveRate -= 2.6f
-        else if (world.cave && !warmHere) nerveRate -= .35f
+        if (!world.cave && tide < .1f && season != Season.FOG) nerveRate += hero.sun
+        if (drowning) nerveRate -= 2.6f * hero.dark
+        else if (world.cave && !warmHere) nerveRate -= .35f * hero.dark
         else if (season == Season.FOG && !lit) nerveRate -= .35f
         if (world.mobs.any { it.beast.boss && hypot(it.x - x, it.y - y) < 520f }) nerveRate -= .9f
         nerve = (nerve + dt * nerveRate).coerceIn(0f, 100f)

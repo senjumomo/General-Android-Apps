@@ -42,7 +42,7 @@ class LifeTest : Studio() {
     }
 
     @Test fun takenApartAndPutBackTogetherIsTheSameCreature() {
-        val book = Blocks(1.2f)
+        val book = Blocks(1.2f, ctx.resources)
         for (q in Beast.entries) {
             val whole = book.beast(q, true); val rig = book.rig(q, true)
             assertEquals("$q", rig.joints.size, rig.parts.size)
@@ -63,7 +63,7 @@ class LifeTest : Studio() {
         // The bob repeats every half stride, so only the legs can tell these two apart.
         val step = 3.14159f / .09f
         assertTrue(differ(shot(Beast.PINCHER) { gait = 1f; walk = step * .5f }, shot(Beast.PINCHER) { gait = 1f; walk = step * 1.5f }) > 400)
-        val book = Blocks(1f)
+        val book = Blocks(1f, ctx.resources)
         for (q in listOf(Beast.PINCHER, Beast.ANGLER, Beast.EEL, Beast.HOLLOW, Beast.MIMIC, Beast.WIDOW, Beast.BOATBACK)) assertTrue("$q", book.rig(q, true).joints.any { it.move == Move.BITE })
         for (q in listOf(Beast.SKITTER, Beast.PINCHER, Beast.HOLLOW, Beast.TOLLER, Beast.MITE, Beast.BOATBACK)) assertTrue("$q", book.rig(q, true).joints.count { it.move == Move.STEP } >= 2)
     }

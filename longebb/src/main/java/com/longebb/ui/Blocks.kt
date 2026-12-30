@@ -1,5 +1,8 @@
 package com.longebb.ui
 
+import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.longebb.game.Beast
 import com.longebb.game.Biome
 import com.longebb.game.Hero
@@ -7,6 +10,7 @@ import com.longebb.game.Item
 import com.longebb.game.Kind
 import com.longebb.game.Thing
 import com.longebb.game.World
+import java.io.IOException
 import kotlin.math.sin
 
 internal fun Pen.razor(x: Float, y: Float, a: Float) {
@@ -34,7 +38,7 @@ internal fun Pen.pot() {
 }
 
 /** Every drawing in the game. Units are world units; (0,0) is where the thing touches the ground. */
-class Blocks(scale: Float) {
+class Blocks(private val scale: Float, private val res: Resources) {
     private val book = Sketchbook(scale)
 
     fun thing(t: Thing): Sprite? = when (t.kind) {
@@ -211,9 +215,18 @@ class Blocks(scale: Float) {
         slab(Ink.WOOD, -3f, 21f, 3f, 21f, 5f, 27f, 3f, 31f, 0f, 27f, -2f, 31f, -5f, 27f, shade = 0f, out = 1.3f)
     }
     fun coat(h: Hero) = if (h == Hero.PIM) coatPim else book.get("coat$h", -28f, -46f, 30f, 16f) { coat(h) }
-    fun helmet(h: Hero) = if (h == Hero.PIM) helmetPim else book.get("helmet$h", -44f, -84f, 46f, 10f) { helmet(h) }
+    fun helmet(h: Hero) = if (h == Hero.PIM) helmetPim else if (h == Hero.SUNNY) book.get("helmet$h", -62f, -112f, 72f, 22f, stained = false) { sunny(cutOut) } else book.get("helmet$h", -44f, -84f, 46f, 10f) { helmet(h) }
+    /**
+     * Sunny's face can be a photograph, snipped out and pasted in. It is kept out of the repository, so without it the
+     * face is drawn. Halved until it is near the size it's drawn at, so it stays crisp.
+     */
+    private val cutOut: Bitmap? by lazy {
+        var b = if (!photographs) null else try { res.assets.open(PHOTO).use { BitmapFactory.decodeStream(it) } } catch (_: IOException) { null }
+        while (b != null && b.width > CUT_WIDE * scale * 2) b = Bitmap.createScaledBitmap(b, b.width / 2, b.height / 2, true)
+        b
+    }
     /** A whole diver standing up, for throwing a shadow. Nobody sees its face. */
-    fun figure(h: Hero) = book.get("figure$h", -44f, -152f, 46f, 10f, stained = false) {
+    fun figure(h: Hero) = book.get("figure$h", -56f, -164f, 66f, 10f, stained = false) {
         c.scale(.9f, .9f)
         fun lay(s: Sprite, x: Float, y: Float) = c.drawBitmap(s.bmp, null, android.graphics.RectF(x + s.left, y + s.top, x + s.left + s.w, y + s.top + s.h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
         for (q in listOf(-6f, 6f)) lay(leg, q, -34f)
@@ -403,6 +416,9 @@ class Blocks(scale: Float) {
     }
 
     companion object {
+        const val PHOTO = "sunny.webp"
+        /** Off while pictures are taken for the repository. */
+        internal var photographs = true
         /** Kinds drawn three different ways. */
         private val VARIED = setOf(Kind.BONES, Kind.CORAL_TREE, Kind.SEA_KALE, Kind.SALT_CRUST, Kind.SEA_GLASS, Kind.GLOWCAP, Kind.CLAY_BED)
         /** Beasts that look the same awake or not. */
