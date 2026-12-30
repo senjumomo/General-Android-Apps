@@ -65,7 +65,7 @@ class ScreenTest {
     @Test fun film() {
         org.junit.Assume.assumeTrue(System.getenv("FILM") != null)
         val pool = java.util.concurrent.Executors.newFixedThreadPool(2); val dir = File("build/film").also { it.deleteRecursively(); it.mkdirs() }; var n = 0
-        for ((a, b, at) in listOf(Triple(Who.FLAG, Who.RED, Place.MAIN), Triple(Who.BASS, Who.FLAG, Place.SUNSET), Triple(Who.RED, Who.BASS, Place.LATE))) {
+        for ((a, b, at) in if (System.getenv("FILM") == "flag") listOf(Triple(Who.FLAG, Who.FLAG, Place.MAIN)) else listOf(Triple(Who.FLAG, Who.RED, Place.MAIN), Triple(Who.BASS, Who.FLAG, Place.SUNSET), Triple(Who.RED, Who.BASS, Place.LATE))) {
             val v = view(1280, 576, true); v.play = Play.VERSUS; v.picks = arrayOf(a, b); v.place = at; v.start(); v.demo = Brain(0, 4, 3); v.run(20)
             repeat(95 + 270) { v.run(1); val p = Bitmap.createBitmap(1280, 576, Bitmap.Config.ARGB_8888); v.render(Canvas(p)); val f = File(dir, "%05d.jpg".format(n++)); if (n % 8 == 0) pool.submit {}.get(); pool.submit { f.outputStream().use { p.compress(Bitmap.CompressFormat.JPEG, 90, it) }; p.recycle() } }
         }
