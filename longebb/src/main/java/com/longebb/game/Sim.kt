@@ -81,6 +81,8 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
     var acting = false
     var striking = false
     var autoLight = false
+    /** Seen on an upright screen, which shows less to either side and much more above and below. Not saved. */
+    var upright = false
 
     internal var cooldown = 0f
     var swing = 0f
@@ -1056,7 +1058,7 @@ class Sim(val seed: Long, fresh: Boolean = true, val hero: Hero = Hero.PIM) {
                 }
             }
         }
-        if (surface.mobs.size < 60) surface.spawnMobs(rng, 30, if (world.cave) mouthX else x, if (world.cave) mouthY else y)
+        if (surface.mobs.size < 60) surface.spawnMobs(rng, 30, if (world.cave) mouthX else x, if (world.cave) mouthY else y, if (upright) 1050f else 650f)
         if (day >= 10 && (day - 10) % 20 == 0) wakeToller()
     }
 

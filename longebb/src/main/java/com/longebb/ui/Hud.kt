@@ -38,9 +38,10 @@ class Ui {
     var lefty = false
     var hints = true
     var ink = true
+    var turn = Turn.AUTO
 }
 
-/** Panels, meters and buttons. Units are at most 1/400 of the screen height, and there are always 640 across. */
+/** Panels, meters and buttons. Units are at most 1/400 of the short side of the screen, and there are always 640 along the long one. */
 class Hud(private val scene: Scene, private val face: Typeface) {
     class Hit(val box: RectF, val id: String)
 
@@ -49,6 +50,12 @@ class Hud(private val scene: Scene, private val face: Typeface) {
     var h = 400f
     /** Clear of the camera cutout on either side. */
     var inset = 16f
+    /** Clear of one in the top edge. */
+    var top = 0f
+    /** Held upright, so things stack instead of sitting side by side. */
+    private val tall get() = h > w
+    /** Where the pack begins. */
+    private val deck get() = if (tall) h - 96 else h - 46
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face }
 
@@ -112,13 +119,21 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         hits.clear()
         shade(c, 150)
         hit(-60f, -60f, w + 60, h + 60, outside)
-        ok = min(1f, min((w - 2 * inset + 12) / wide, (h - 8) / high)); ox = (w - wide * ok) / 2; oy = (h - high * ok) / 2
+        ok = min(1f, min((w - 2 * inset + 12) / wide, (h - 2 * top - 8) / high)); ox = (w - wide * ok) / 2; oy = (h - high * ok) / 2
         c.save(); c.translate(ox, oy); c.scale(ok, ok)
         card(c, 0f, 0f, wide, high, 0xFF33291F.toInt(), 2.2f, 60)
         hit(0f, 0f, wide, high, "none")
         draw()
         c.restore()
         ox = 0f; oy = 0f; ok = 1f
+    }
+
+    /** Draws, and listens, somewhere else and at another size. */
+    private inline fun moved(c: Canvas, dx: Float, dy: Float, k: Float = 1f, draw: () -> Unit) {
+        val a = ox; val b = oy; val z = ok
+        ox += dx * ok; oy += dy * ok; ok *= k
+        c.save(); c.translate(dx, dy); c.scale(k, k); draw(); c.restore()
+        ox = a; oy = b; ok = z
     }
 
     private fun picture(c: Canvas, i: Item, x: Float, y: Float, size: Float, alpha: Int = 255) {
@@ -151,9 +166,10 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         gauge(c, 1, "Belly", s.belly, Ink.BRASS, t)
         gauge(c, 2, if (s.chilled) "Warm" else "Dry", s.dry, if (s.chilled) 0xFF56768A.toInt() else 0xFF66716A.toInt(), t)
         gauge(c, 3, "Nerve", s.nerve, 0xFF645473.toInt(), t)
-        if (s.belly < 70 && s.slots.any { it.item.food > 0 && it.item.heal >= 0 && it.item.boon == null }) { button(c, "Eat", inset + 187, 49f, 34f, "eat", Ink.RUST, 21f) }
-        hit(inset, 37f, inset + 166, 61f, "eat")
-        var x = inset; var y = 117f
+        if (s.belly < 70 && s.slots.any { it.item.food > 0 && it.item.heal >= 0 && it.item.boon == null }) { button(c, "Eat", inset + if (tall) 170 else 187, top + 49, 34f, "eat", Ink.RUST, 21f) }
+        hit(inset, top + 37, inset + if (tall) 150 else 166, top + 61, "eat")
+        val boss = s.world.mobs.firstOrNull { it.beast.boss && hypot(it.x - s.x, it.y - s.y) < 640f }
+        var x = inset; var y = top + if (!tall) 117f else if (boss == null) 142f else 154f
         if (s.drowning) x = chip(c, "Soaking", x, y, 0xFF7A3A2E.toInt())
         else if (s.chilled) x = chip(c, "Chilled", x, y, 0xFF4C6472.toInt())
         if (s.nerve < 35f) x = chip(c, "Dread", x, y, 0xFF4A3859.toInt())
@@ -166,31 +182,32 @@ class Hud(private val scene: Scene, private val face: Typeface) {
 
         tideChart(c, s)
         val urgent = s.belly < 20 || s.tide > .3f && !s.world.cave && !s.litAt(s.x, s.y) || s.gust > .3f && !s.sheltered
-        val boss = s.world.mobs.firstOrNull { it.beast.boss && hypot(it.x - s.x, it.y - s.y) < 640f }
-        if (boss == null && (ui.hints || urgent)) text(c, s.goal(), w / 2, 77f, 17f, if (urgent) 0xFFE0A184.toInt() else Ink.BONE, Paint.Align.CENTER, w - 2 * inset - 356, Ink.LINE)
-        var my = 88f
+        val under = top + if (tall) 131f else 77f
+        if (boss == null && (ui.hints || urgent)) text(c, s.goal(), w / 2, under, 17f, if (urgent) 0xFFE0A184.toInt() else Ink.BONE, Paint.Align.CENTER, w - 2 * inset - if (tall) 0 else 356, Ink.LINE)
+        var my = if (tall) top + 212 else 88f
         boss?.let { b ->
-            text(c, b.beast.title, w / 2, 77f, 18f, Ink.BONE, Paint.Align.CENTER, halo = Ink.LINE)
-            p.color = Ink.LINE; c.drawRect(w / 2 - 122, 82f, w / 2 + 122, 94f, p); p.color = Ink.EMBER; c.drawRect(w / 2 - 120, 84f, w / 2 - 120 + 240 * (b.hp / b.beast.hp).coerceIn(0f, 1f), 92f, p)
-            my = 100f
+            text(c, b.beast.title, w / 2, under, 18f, Ink.BONE, Paint.Align.CENTER, halo = Ink.LINE)
+            p.color = Ink.LINE; c.drawRect(w / 2 - 122, under + 5, w / 2 + 122, under + 17, p); p.color = Ink.EMBER; c.drawRect(w / 2 - 120, under + 7, w / 2 - 120 + 240 * (b.hp / b.beast.hp).coerceIn(0f, 1f), under + 15, p)
+            if (!tall) my = 100f
         }
         if (s.messageAge < 2.8f) {
             txt.textSize = 18f
-            val half = txt.measureText(s.message) / 2 + 14
+            val half = min(txt.measureText(s.message) / 2 + 14, w / 2 - 8)
             card(c, w / 2 - half, my, w / 2 + half, my + 26, Ink.PAPER, 1.5f, 5)
-            text(c, s.message, w / 2, my + 19, 18f, Ink.LINE, Paint.Align.CENTER)
+            text(c, s.message, w / 2, my + 19, 18f, Ink.LINE, Paint.Align.CENTER, 2 * half - 16)
         }
         if (s.bannerAge < 4f) {
             val a = (255 * min(1f, min(s.bannerAge * 3, 4 - s.bannerAge))).toInt().coerceIn(0, 255) shl 24
-            text(c, s.banner, w / 2, h * .42f, 44f, a or (Ink.BONE and 0xFFFFFF), Paint.Align.CENTER, w - 260, a or 0x17120F)
-            text(c, s.bannerSub, w / 2, h * .42f + 27, 20f, a or (Ink.PAPER and 0xFFFFFF), Paint.Align.CENTER, w - 220, a or 0x17120F)
+            val by = h * if (tall) .32f else .42f
+            text(c, s.banner, w / 2, by, 44f, a or (Ink.BONE and 0xFFFFFF), Paint.Align.CENTER, w - if (tall) 30 else 260, a or 0x17120F)
+            text(c, s.bannerSub, w / 2, by + 27, 20f, a or (Ink.PAPER and 0xFFFFFF), Paint.Align.CENTER, w - if (tall) 20 else 220, a or 0x17120F)
         }
-        button(c, "II", w - inset - 17, 34f, 34f, "pause", Ink.PAPER, 40f)
-        button(c, "Map", w - inset - 67, 34f, 54f, "map", Ink.PAPER, 40f)
-        button(c, "Craft", w - inset - 137, 34f, 74f, "craft", if (RECIPES.any { it.at != Station.POT && s.canCraft(it) }) Ink.RUST else Ink.PLUM, 40f)
+        button(c, "II", w - inset - 17, top + 34, 34f, "pause", Ink.PAPER, 40f)
+        button(c, "Map", w - inset - 67, top + 34, 54f, "map", Ink.PAPER, 40f)
+        button(c, "Craft", w - inset - 137, top + 34, 74f, "craft", if (RECIPES.any { it.at != Station.POT && s.canCraft(it) }) Ink.RUST else Ink.PLUM, 40f)
         pointers(c, s)
         s.gains.takeLast(4).forEachIndexed { k, g ->
-            val a = (255 * min(1f, (3.5f - g.age) * 2)).toInt().coerceIn(0, 255); val gy = 142f + k * 19
+            val a = (255 * min(1f, (3.5f - g.age) * 2)).toInt().coerceIn(0, 255); val gy = top + (if (tall) 258 else 142) + k * 19
             picture(c, g.item, w - inset - 10, gy - 5, 20f, a)
             text(c, "+${g.count} ${g.item.title}", w - inset - 23, gy, 15.5f, (a shl 24) or (Ink.BONE and 0xFFFFFF), Paint.Align.RIGHT, halo = (a shl 24) or 0x17120F)
         }
@@ -200,7 +217,7 @@ class Hud(private val scene: Scene, private val face: Typeface) {
     }
 
     private fun controls(c: Canvas, s: Sim, ui: Ui, stick: FloatArray?, held: Boolean) {
-        val ax = side(w - inset - 62); val ay = h - 104; val rad = if (held) 46f else 50f; val out = if (lefty) 1 else -1
+        val ax = side(w - inset - 62); val ay = deck - if (tall) 66 else 58; val rad = if (held) 46f else 50f; val out = if (lefty) 1 else -1
         val put = ui.placing
         if (put != null) {
             val fits = s.spot(put.places!!).third
@@ -248,7 +265,7 @@ class Hud(private val scene: Scene, private val face: Typeface) {
                 button(c, "Stoke", ax + 12 * -out, sy, 74f, "stoke", Ink.EMBER, 25f)
             }
         }
-        val bx = stick?.get(0) ?: side(inset + 84f); val by = stick?.get(1) ?: (h - 104)
+        val bx = stick?.get(0) ?: side(inset + 84f); val by = stick?.get(1) ?: (deck - if (tall) 66 else 58)
         p.color = Color.argb(if (stick == null) 80 else 120, 15, 11, 8); c.drawCircle(bx, by, 48f, p)
         p.color = Color.argb(if (stick == null) 110 else 215, 198, 184, 146)
         c.drawCircle(bx + (stick?.get(2) ?: 0f) * 34, by + (stick?.get(3) ?: 0f) * 34, 20f, p)
@@ -286,7 +303,7 @@ class Hud(private val scene: Scene, private val face: Typeface) {
     /** Meters are tide gauges: a marked ruler with the level printed along it. */
     private fun gauge(c: Canvas, i: Int, name: String, v: Float, color: Int, t: Float) {
         val low = v < 25 && sin(t * 9) > 0
-        val x = inset; val y = 14f + i * 25; val len = 116f; val full = (len - 4) * (v / 100).coerceIn(0f, 1f)
+        val x = inset; val y = top + 14 + i * 25; val len = if (tall) 100f else 116f; val full = (len - 4) * (v / 100).coerceIn(0f, 1f)
         card(c, x, y, x + len + 50, y + 20, if (low) 0xFFB0654A.toInt() else Ink.PAPER, 1.4f, i)
         text(c, name, x + 5, y + 15, 14.5f, Ink.LINE)
         p.color = Ink.LINE; c.drawRect(x + 47, y + 4, x + 47 + len, y + 16, p)
@@ -297,8 +314,8 @@ class Hud(private val scene: Scene, private val face: Typeface) {
 
     /** The day as a tide table, with a little boat riding along it. */
     private fun tideChart(c: Canvas, s: Sim) {
-        val half = 104f; val x0 = w / 2 - half; val y0 = 12f; val y1 = 54f
-        card(c, x0 - 8, y0 - 3, w / 2 + half + 8, y1 + 4, if (s.kingTide) 0xFFA98773.toInt() else Ink.PAPER, 1.7f, 9)
+        val half = if (tall) 96f else 104f; val x0 = if (tall) w - inset - 8 - 2 * half else w / 2 - half; val y0 = top + if (tall) 67 else 12; val y1 = y0 + 42
+        card(c, x0 - 8, y0 - 3, x0 + 2 * half + 8, y1 + 4, if (s.kingTide) 0xFFA98773.toInt() else Ink.PAPER, 1.7f, 9)
         fun sea(q: Float) = y1 - 5 - Sim.tideAt(q) * 14
         val path = Path().apply { moveTo(x0, y1); for (k in 0..52) lineTo(x0 + 2 * half * k / 52, sea(k / 52f)); lineTo(x0 + 2 * half, y1); close() }
         p.color = if (s.kingTide) 0xFF4A211B.toInt() else 0xFF40463F.toInt(); c.drawPath(path, p)
@@ -327,7 +344,17 @@ class Hud(private val scene: Scene, private val face: Typeface) {
     }
 
     private fun pack(c: Canvas, s: Sim, ui: Ui) {
-        val size = min(37f, (w - 2 * inset - 46) / Sim.SLOTS); val x0 = w / 2 - Sim.SLOTS * size / 2 - 18; val y = h - 46
+        if (tall) { // two rows, with Sort where the second one ends
+            val size = min(44f, (w - 2 * inset + 10) / 9); val x0 = w / 2 - 4.5f * size
+            for (i in 0 until Sim.SLOTS) {
+                val it = s.slots.getOrNull(i); val x = x0 + i % 9 * size; val y = deck + i / 9 * 43
+                slot(c, it, x, y, size, 40f, 20 + i, it != null && (i == ui.selected || it.item == ui.placing))
+                if (it != null) hit(x, y - if (i < 9) 5 else 1, x + size, y + if (i < 9) 42 else 50, "slot$i")
+            }
+            button(c, "Sort", x0 + 8 * size, deck + 63, 2 * size - 8, "sort", Ink.PLUM, 34f)
+            return
+        }
+        val size = min(37f, (w - 2 * inset - 46) / Sim.SLOTS); val x0 = w / 2 - Sim.SLOTS * size / 2 - 18; val y = deck
         for (i in 0 until Sim.SLOTS) {
             val it = s.slots.getOrNull(i)
             slot(c, it, x0 + i * size, y, size, 36f, 20 + i, it != null && (i == ui.selected || it.item == ui.placing))
@@ -339,7 +366,13 @@ class Hud(private val scene: Scene, private val face: Typeface) {
     /** The card for whatever a finger was held on. */
     private fun info(c: Canvas, s: Sim, ui: Ui) {
         val it = s.slots.getOrNull(ui.selected) ?: return
-        val i = it.item; val x = w / 2 - 206; val y = h - 116
+        val k = min(1f, (w - 12) / 412)
+        // Upright it goes above the thumbs, not under them.
+        moved(c, w / 2 - 206 * k, if (tall) deck - 262 else h - 116, k) { about(c, s, ui, it) }
+    }
+
+    private fun about(c: Canvas, s: Sim, ui: Ui, it: Slot) {
+        val i = it.item; val x = 0f; val y = 0f
         card(c, x, y, x + 412, y + 64, Ink.PAPER, 1.8f, 40); hit(x, y, x + 412, y + 64, "none")
         picture(c, i, x + 28, y + 32, 46f)
         text(c, i.title, x + 56, y + 19, 18f, Ink.LINE); prose(c, s.inspect(i), x + 56, y + 34, 13.5f, Ink.SEPIA, 178f)
@@ -358,16 +391,16 @@ class Hud(private val scene: Scene, private val face: Typeface) {
 
     /** Small compasses for the places worth getting back to. */
     private fun pointers(c: Canvas, s: Sim) {
-        var x = w - inset - 22
+        var x = w - inset - 22; val y = top + if (tall) 165 else 82
         fun point(name: String, tx: Float, ty: Float, far: Float, color: Int = Ink.RUST) {
             val dx = tx - s.x; val dy = (ty - s.y) * Scene.TILT
             if (hypot(dx, dy) < far) return
-            c.save(); c.translate(x, 82f)
+            c.save(); c.translate(x, y)
             p.color = Ink.LINE; c.drawCircle(1f, 2f, 18f, p); p.color = Ink.PAPER; c.drawCircle(0f, 0f, 16.5f, p)
             c.rotate(Math.toDegrees(atan2(dy, dx).toDouble()).toFloat())
             p.color = color; c.drawPath(Path().apply { moveTo(13f, 0f); lineTo(-6f, -8f); lineTo(-2f, 0f); lineTo(-6f, 8f); close() }, p)
             c.restore()
-            text(c, name, x, 114f, 13.5f, Ink.BONE, Paint.Align.CENTER, halo = Ink.LINE)
+            text(c, name, x, y + 32, 13.5f, Ink.BONE, Paint.Align.CENTER, halo = Ink.LINE)
             x -= 48
         }
         if (s.hasGrave && s.graveCave == s.world.cave) point("Your things", s.graveX, s.graveY, 80f, 0xFFC0452A.toInt())
@@ -382,59 +415,61 @@ class Hud(private val scene: Scene, private val face: Typeface) {
     /** What the crafting sheet shows for a tab. */
     fun recipes(s: Sim, tab: Int) = if (tab == 0) RECIPES.filter { s.canCraft(it) } else RECIPES.filter { it.makes.group == Group.entries[tab - 1] }
 
-    fun craft(c: Canvas, s: Sim, ui: Ui) = sheet(c, 640f, 384f, "close") {
+    fun craft(c: Canvas, s: Sim, ui: Ui) = sheet(c, if (tall) 380f else 640f, if (tall) 748f else 384f, "close") {
         val names = listOf("Ready") + Group.entries.map { it.title }
         names.forEachIndexed { k, n ->
-            val x = 10f + k * 68; val on = ui.tab == k
-            card(c, x, 8f, x + 65, 38f, if (on) Ink.PAPER else 0xFF5A4A39.toInt(), if (on) 1.9f else 1.2f, 200 + k)
-            text(c, n, x + 32.5f, 29f, 17f, if (on) Ink.LINE else Ink.PAPER, Paint.Align.CENTER, 57f)
-            if (k > 0 && recipes(s, k).any { s.canCraft(it) }) { p.color = Ink.LINE; c.drawCircle(x + 60, 11f, 5f, p); p.color = Ink.FLAME; c.drawCircle(x + 60, 11f, 3.5f, p) }
-            hit(x - 1, 0f, x + 66, 42f, "tab$k")
+            val step = if (tall) 73f else 68f; val row = if (tall) 4 else 8
+            val x = 10f + k % row * step; val y = k / row * 36f; val on = ui.tab == k
+            card(c, x, y + 8, x + step - 3, y + 38, if (on) Ink.PAPER else 0xFF5A4A39.toInt(), if (on) 1.9f else 1.2f, 200 + k)
+            text(c, n, x + step / 2 - 1.5f, y + 29, 17f, if (on) Ink.LINE else Ink.PAPER, Paint.Align.CENTER, step - 11)
+            if (k > 0 && recipes(s, k).any { s.canCraft(it) }) { p.color = Ink.LINE; c.drawCircle(x + step - 8, y + 11, 5f, p); p.color = Ink.FLAME; c.drawCircle(x + step - 8, y + 11, 3.5f, p) }
+            hit(x - 1, if (y == 0f) 0f else y + 5, x + step - 2, y + if (tall) 40 else 42, "tab$k")
         }
-        button(c, "Close", 595f, 23f, 68f, "close", Ink.PAPER, 30f)
+        button(c, "Close", if (tall) 340f else 595f, 23f, if (tall) 62f else 68f, "close", Ink.PAPER, 30f)
         val all = recipes(s, ui.tab)
         val shown = all.drop(ui.page * 20).take(20)
         if (all.isEmpty()) prose(c, "Nothing yet. Pick a tab above to see what each thing needs, and tap Pin to keep it on screen while you gather.", 34f, 130f, 18f, Ink.PAPER, 290f)
         shown.forEachIndexed { k, r ->
-            val x = 12f + k % 5 * 68; val y = 48f + k / 5 * 82; val can = s.canCraft(r); val known = s.knows(r)
-            card(c, x, y, x + 64, y + 77, if (ui.recipe == r.makes) Ink.BONE else if (can) Ink.PAPER else 0xFF7C7059.toInt(), if (ui.recipe == r.makes) 2.6f else 1.3f, 70 + k)
-            if (known) picture(c, r.makes, x + 32, y + 32, 48f, if (can) 255 else 165) else { picture(c, r.makes, x + 32, y + 32, 48f, 34); text(c, "?", x + 32, y + 46, 38f, Ink.LINE, Paint.Align.CENTER) }
-            text(c, if (known) r.makes.title else "Unknown", x + 32, y + 71, 13f, Ink.LINE, Paint.Align.CENTER, 58f)
+            val step = if (tall) 71.5f else 68f; val half = step / 2 - 2
+            val x = 12f + k % 5 * step; val y = (if (tall) 84f else 48f) + k / 5 * 82; val can = s.canCraft(r); val known = s.knows(r)
+            card(c, x, y, x + step - 4, y + 77, if (ui.recipe == r.makes) Ink.BONE else if (can) Ink.PAPER else 0xFF7C7059.toInt(), if (ui.recipe == r.makes) 2.6f else 1.3f, 70 + k)
+            if (known) picture(c, r.makes, x + half, y + 32, 48f, if (can) 255 else 165) else { picture(c, r.makes, x + half, y + 32, 48f, 34); text(c, "?", x + half, y + 46, 38f, Ink.LINE, Paint.Align.CENTER) }
+            text(c, if (known) r.makes.title else "Unknown", x + half, y + 71, 13f, Ink.LINE, Paint.Align.CENTER, step - 10)
             if (can) { p.color = Ink.EMBER; c.drawCircle(x + 57, y + 8, 3.6f, p) }
             else if (known && !s.near(r.at)) {
                 val badge = when (r.at) { Station.BENCH -> "B"; Station.KILN -> "K"; Station.POT -> "P"; else -> "" }
                 if (badge.isNotEmpty()) { p.color = 0xFF5A4A39.toInt(); c.drawCircle(x + 55, y + 10, 7f, p); text(c, badge, x + 55, y + 14, 10.5f, Ink.PAPER, Paint.Align.CENTER) }
             }
             if (s.pinned == r.makes) text(c, "Pin", x + 6, y + 14, 12f, Ink.RUST)
-            hit(x, y, x + 67, y + 80, "pick${r.makes.name}")
+            hit(x, y, x + step - 1, y + 80, "pick${r.makes.name}")
         }
-        if (all.size > 20) button(c, "More", 595f, 60f, 68f, "more", Ink.PLUM, 26f)
-        detail(c, s, ui)
+        if (all.size > 20) button(c, "More", if (tall) 340f else 595f, if (tall) 59f else 60f, if (tall) 62f else 68f, "more", Ink.PLUM, 26f)
+        if (tall) moved(c, 0f, 368f) { detail(c, s, ui, 18f, 364f) } else detail(c, s, ui, 364f, 622f)
     }
 
-    private fun detail(c: Canvas, s: Sim, ui: Ui) {
+    private fun detail(c: Canvas, s: Sim, ui: Ui, x: Float, right: Float) {
         val r = ui.recipe?.let { recipeFor(it) } ?: return
-        val x = 364f
-        card(c, x - 8, 48f, 630f, 374f, Ink.PAPER, 1.8f, 300)
+        val span = right - x; val mid = x + span / 2 + 1
+        card(c, x - 8, 48f, right + 8, 374f, Ink.PAPER, 1.8f, 300)
         if (!s.knows(r)) {
-            text(c, "?", x + 130, 150f, 90f, Ink.SEPIA, Paint.Align.CENTER)
-            prose(c, "Somebody wrote this down once. Look for logbook pages in old satchels, wrecks and buried chests.", x + 130, 190f, 17f, Ink.LINE, 220f, Paint.Align.CENTER)
-            if (ui.recipeBack.isNotEmpty()) button(c, "Back", x + 130, 345f, 100f, "recipeback", Ink.PLUM, 38f)
+            text(c, "?", mid, 150f, 90f, Ink.SEPIA, Paint.Align.CENTER)
+            prose(c, "Somebody wrote this down once. Look for logbook pages in old satchels, wrecks and buried chests.", mid, 190f, 17f, Ink.LINE, 220f, Paint.Align.CENTER)
+            if (ui.recipeBack.isNotEmpty()) button(c, "Back", mid, 345f, 100f, "recipeback", Ink.PLUM, 38f)
             return
         }
         picture(c, r.makes, x + 32, 86f, 66f)
-        text(c, r.makes.title + if (r.count > 1) " x${r.count}" else "", x + 70, 74f, 22f, Ink.LINE, max = if (ui.recipeBack.isNotEmpty()) 136f else 186f)
-        if (ui.recipeBack.isNotEmpty()) button(c, "< Back", x + 230, 68f, 52f, "recipeback", Ink.PLUM, 22f)
-        prose(c, r.makes.blurb, x + 70, 91f, 15f, Ink.SEPIA, 186f)
+        text(c, r.makes.title + if (r.count > 1) " x${r.count}" else "", x + 70, 74f, 22f, Ink.LINE, max = span - if (ui.recipeBack.isNotEmpty()) 122 else 72)
+        if (ui.recipeBack.isNotEmpty()) button(c, "< Back", right - 28, 68f, 52f, "recipeback", Ink.PLUM, 22f)
+        prose(c, r.makes.blurb, x + 70, 91f, 15f, Ink.SEPIA, span - 72)
         val here = s.near(r.at)
         text(c, if (r.at == Station.HAND) "Made by hand, anywhere" else if (here) "Made at the ${r.at.title.lowercase()}" else "Stand by a ${r.at.title.lowercase()} to make this", x + 2, 142f, 15f, if (here) Ink.LINE else 0xFF7A2415.toInt())
         r.needs.forEachIndexed { k, (i, n) ->
             val y = 152f + k * 34; val have = s.stock(i)
-            card(c, x, y, 622f, y + 31, if (have >= n) 0xFFB3A67F.toInt() else 0xFFAD8E74.toInt(), 1.1f, 310 + k)
-            picture(c, i, x + 18, y + 15, 30f); text(c, i.title, x + 38, y + 20, 17f, Ink.LINE, max = 118f)
-            text(c, "$have of $n", x + 206, y + 20, 16f, if (have >= n) Ink.LINE else 0xFF6E1F12.toInt(), Paint.Align.RIGHT)
-            text(c, if (recipeFor(i) != null) "How?" else "Where?", x + 250, y + 20, 13f, Ink.SEPIA, Paint.Align.RIGHT)
-            hit(x, y, 622f, y + 33, "need${i.name}")
+            card(c, x, y, right, y + 31, if (have >= n) 0xFFB3A67F.toInt() else 0xFFAD8E74.toInt(), 1.1f, 310 + k)
+            picture(c, i, x + 18, y + 15, 30f); text(c, i.title, x + 38, y + 20, 17f, Ink.LINE, max = span - 140)
+            text(c, "$have of $n", right - 52, y + 20, 16f, if (have >= n) Ink.LINE else 0xFF6E1F12.toInt(), Paint.Align.RIGHT)
+            text(c, if (recipeFor(i) != null) "How?" else "Where?", right - 8, y + 20, 13f, Ink.SEPIA, Paint.Align.RIGHT)
+            hit(x, y, right, y + 33, "need${i.name}")
         }
         val statsY = 158f + r.needs.size * 34f
         var sx = x + 2f
@@ -442,16 +477,16 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         for (st in stats) {
             txt.textSize = 12f
             val cw = txt.measureText(st) + 14
-            if (sx + cw > 622f) break
+            if (sx + cw > right) break
             sx = chip(c, st, sx, statsY, 0xFF5A4A39.toInt(), 12f)
         }
         val hintY = if (stats.isNotEmpty()) statsY + 28f else statsY + 4f
-        if (ui.hint.isNotEmpty()) prose(c, ui.hint, x + 4, hintY, 14f, Ink.RUST, 246f)
+        if (ui.hint.isNotEmpty()) prose(c, ui.hint, x + 4, hintY, 14f, Ink.RUST, span - 12)
         val can = s.canCraft(r)
         val many = if (can && r.makes.stack > 1) r.needs.minOf { (i, n) -> s.stock(i) / n }.coerceAtMost(10) else 1
-        button(c, if (r.at == Station.POT) "Cook" else "Make", x + if (many > 1) 48f else 82f, 345f, if (many > 1) 92f else 162f, "make", if (can) Ink.RUST else 0xFF6E6250.toInt(), 42f)
-        if (many > 1) button(c, "Make $many", x + 132, 345f, 66f, "many$many", Ink.RUST, 42f)
-        button(c, if (s.pinned == r.makes) "Unpin" else "Pin", x + 214, 345f, 74f, "pin", Ink.PLUM, 42f)
+        button(c, if (r.at == Station.POT) "Cook" else "Make", x + 2 + if (many > 1) (span - 74) / 4 else (span - 96) / 2, 345f, if (many > 1) (span - 74) / 2 else span - 96, "make", if (can) Ink.RUST else 0xFF6E6250.toInt(), 42f)
+        if (many > 1) button(c, "Make $many", x + 2 + (span - 74) / 2 + 8 + (span - 126) / 4, 345f, (span - 126) / 2, "many$many", Ink.RUST, 42f)
+        button(c, if (s.pinned == r.makes) "Unpin" else "Pin", right - 44, 345f, 74f, "pin", Ink.PLUM, 42f)
     }
 
     private fun itemStats(i: Item): List<String> = buildList {
@@ -477,8 +512,15 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         else if (i.durability > 0) add("${i.durability} uses")
     }
 
-    fun chest(c: Canvas, s: Sim, ui: Ui) = sheet(c, 640f, 330f, "close") {
+    fun chest(c: Canvas, s: Sim, ui: Ui) = sheet(c, if (tall) 380f else 640f, if (tall) 584f else 330f, "close") {
         val store = ui.chest?.store ?: return@sheet
+        if (tall) {
+            text(c, "Sea chest", 18f, 32f, 25f, Ink.BONE); text(c, "Tap a thing to move it across", 18f, 54f, 15f, Ink.PAPER); button(c, "Close", 328f, 28f, 80f, "close", Ink.PAPER, 34f)
+            for (k in 0 until Sim.CHEST_ROOM) { val x = 14f + k % 4 * 88; val y = 64f + k / 4 * 58; slot(c, store.getOrNull(k), x, y, 88f, 54f, 400 + k); if (k < store.size) hit(x, y, x + 88, y + 56, "out$k") }
+            text(c, "Your pack", 18f, 324f, 20f, Ink.BONE); button(c, "Stash matching", 303f, 317f, 130f, "alike", Ink.RUST, 32f)
+            for (k in 0 until Sim.SLOTS) { val x = 14f + k % 4 * 88; val y = 342f + k / 4 * 58; slot(c, s.slots.getOrNull(k), x, y, 88f, 54f, 420 + k); if (k < s.slots.size) hit(x, y, x + 88, y + 56, "in$k") }
+            return@sheet
+        }
         text(c, "Sea chest", 18f, 32f, 25f, Ink.BONE); text(c, "Tap a thing to move it across", 130f, 31f, 15f, Ink.PAPER)
         button(c, "Stash matching", 470f, 24f, 116f, "alike", Ink.RUST, 32f); button(c, "Close", 588f, 24f, 74f, "close", Ink.PAPER, 32f)
         for (k in 0 until Sim.CHEST_ROOM) { val x = 14f + k % 8 * 76.5f; val y = 48f + k / 8 * 58; slot(c, store.getOrNull(k), x, y, 76f, 54f, 400 + k); if (k < store.size) hit(x, y, x + 76, y + 56, "out$k") }
@@ -511,8 +553,8 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         }, size, size, Bitmap.Config.ARGB_8888)
     }
 
-    fun map(c: Canvas, s: Sim) = sheet(c, 640f, 384f, "close") {
-        val x0 = 12f; val y0 = 12f; val size = 360f; val per = size / (World.SIZE * World.CELL)
+    fun map(c: Canvas, s: Sim) = sheet(c, if (tall) 380f else 640f, if (tall) 744f else 384f, "close") {
+        val x0 = 12f; val y0 = 12f; val size = if (tall) 356f else 360f; val per = size / (World.SIZE * World.CELL)
         card(c, x0, y0, x0 + size, y0 + size, Ink.PAPER, 2f, 500)
         c.save(); c.clipRect(x0 + 3, y0 + 3, x0 + size - 3, y0 + size - 3)
         p.isFilterBitmap = true; p.color = Color.WHITE; p.alpha = 235
@@ -535,82 +577,106 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         val px = x0 + s.x * per; val py = y0 + s.y * per
         p.color = Ink.LINE; c.drawCircle(px, py, 8f, p); p.color = Ink.FLAME; c.drawCircle(px, py, 6f, p); p.color = Ink.LINE; c.drawCircle(px + s.faceX * 3, py + s.faceY * 3, 1.8f, p)
         c.restore()
-        button(c, "Close", 595f, 28f, 68f, "close", Ink.PAPER, 32f)
-        text(c, if (s.world.cave) "The trench caves" else "The seabed", 388f, 38f, 24f, Ink.BONE, max = 160f)
+        if (tall) moved(c, 0f, 362f) { tidings(c, s, 14f, 368f) } else tidings(c, s, 388f, 628f)
+    }
+
+    /** What the map knows besides where things are. */
+    private fun tidings(c: Canvas, s: Sim, x: Float, right: Float) {
+        button(c, "Close", right - 33, 28f, 68f, "close", Ink.PAPER, 32f)
+        text(c, if (s.world.cave) "The trench caves" else "The seabed", x, 38f, 24f, Ink.BONE, max = right - x - 80)
         val left = Sim.SEASON - (s.day - 1) % Sim.SEASON
-        text(c, "Seasons", 388f, 74f, 18f, Ink.PAPER)
+        text(c, "Seasons", x, 74f, 18f, Ink.PAPER)
         Season.entries.forEachIndexed { k, q ->
             val y = 82f + k * 27; val now = q == s.season
-            card(c, 386f, y, 628f, y + 24, if (now) Ink.FLAME else 0xFF5A4A39.toInt(), 1.2f, 510 + k)
-            text(c, q.title, 394f, y + 17, 16f, if (now) Ink.LINE else Ink.PAPER)
-            if (now) text(c, if (left == 1) "ends tonight" else "$left days left", 620f, y + 17, 14f, Ink.LINE, Paint.Align.RIGHT)
+            card(c, x - 2, y, right, y + 24, if (now) Ink.FLAME else 0xFF5A4A39.toInt(), 1.2f, 510 + k)
+            text(c, q.title, x + 6, y + 17, 16f, if (now) Ink.LINE else Ink.PAPER)
+            if (now) text(c, if (left == 1) "ends tonight" else "$left days left", right - 8, y + 17, 14f, Ink.LINE, Paint.Align.RIGHT)
         }
-        var y = prose(c, s.season.blurb, 388f, 236f, 15.5f, Ink.PAPER, 238f) + 8
+        var y = prose(c, s.season.blurb, x, 236f, 15.5f, Ink.PAPER, right - x - 2) + 8
         val king = 5 - s.day % 5
-        text(c, if (s.kingTide) "King tide tonight" else if (king == 1) "King tide tomorrow night" else "King tide in $king nights", 388f, y, 16f, Ink.BONE); y += 22
-        if (s.day < 10) { text(c, "Something big wakes on day 10", 388f, y, 16f, Ink.BONE); y += 22 }
-        if (!s.won) prose(c, "Repair ${s.stage + 1} of ${REPAIRS.size}: ${REPAIRS[s.stage].title}", 388f, y, 16f, Ink.BONE, 238f)
+        text(c, if (s.kingTide) "King tide tonight" else if (king == 1) "King tide tomorrow night" else "King tide in $king nights", x, y, 16f, Ink.BONE); y += 22
+        if (s.day < 10) { text(c, "Something big wakes on day 10", x, y, 16f, Ink.BONE); y += 22 }
+        if (!s.won) prose(c, "Repair ${s.stage + 1} of ${REPAIRS.size}: ${REPAIRS[s.stage].title}", x, y, 16f, Ink.BONE, right - x - 2)
     }
 
     // ---- the journal ----
 
-    fun journal(c: Canvas, j: Journal, ui: Ui) = sheet(c, 640f, 384f, "back") {
+    fun journal(c: Canvas, j: Journal, ui: Ui) = sheet(c, if (tall) 380f else 640f, if (tall) 664f else 384f, "back") {
         listOf("Things", "Beasts", "People", "Records").forEachIndexed { k, n ->
-            val on = ui.journalTab == k; val x = 12f + k * 104
-            card(c, x, 8f, x + 98, 38f, if (on) Ink.PAPER else 0xFF5A4A39.toInt(), if (on) 1.9f else 1.2f, 600 + k); text(c, n, x + 49, 29f, 18f, if (on) Ink.LINE else Ink.PAPER, Paint.Align.CENTER)
-            hit(x, 0f, x + 102, 42f, "page$k")
+            val on = ui.journalTab == k; val step = if (tall) 74 else 104; val x = 12f + k * step
+            card(c, x, 8f, x + step - 6, 38f, if (on) Ink.PAPER else 0xFF5A4A39.toInt(), if (on) 1.9f else 1.2f, 600 + k); text(c, n, x + step / 2 - 3, 29f, 18f, if (on) Ink.LINE else Ink.PAPER, Paint.Align.CENTER, step - 12f)
+            hit(x, 0f, x + step - 2, 42f, "page$k")
         }
-        button(c, "Close", 588f, 23f, 74f, "back", Ink.PAPER, 30f)
+        button(c, "Close", if (tall) 341f else 588f, 23f, if (tall) 58f else 74f, "back", Ink.PAPER, 30f)
         when (ui.journalTab) {
             0 -> {
-                val per = 15; val size = 41f
+                val per = if (tall) 8 else 15; val size = if (tall) 44.6f else 41f
                 Item.entries.forEachIndexed { k, i ->
                     val x = 12f + k % per * size; val y = 46f + k / per * 46; val known = i in j.found || i in j.made
                     card(c, x, y, x + size - 3, y + 43, if (ui.entry == k) Ink.BONE else if (known) Ink.PAPER else 0xFF5F533F.toInt(), if (ui.entry == k) 2.2f else 1f, 610 + k)
-                    picture(c, i, x + 19, y + 21, 34f, if (known) 255 else 28)
-                    if (i in j.made) { p.color = Ink.EMBER; c.drawCircle(x + 32, y + 6, 3f, p) }
+                    picture(c, i, x + size / 2 - 1.5f, y + 21, 34f, if (known) 255 else 28)
+                    if (i in j.made) { p.color = Ink.EMBER; c.drawCircle(x + size - 9, y + 6, 3f, p) }
                     hit(x, y, x + size, y + 46, "entry$k")
                 }
                 val i = Item.entries.getOrNull(ui.entry)
                 val known = i != null && (i in j.found || i in j.made)
-                text(c, if (i == null) "Tap a thing to read about it. A dot means you have made it." else if (!known) "You haven't come across this yet." else "${i.title}. ${i.blurb}", 16f, 346f, 17f, Ink.BONE, max = 606f)
-                if (known && i!!.from.isNotEmpty()) text(c, i.from, 16f, 367f, 15f, Ink.PAPER, max = 606f)
+                val says = if (i == null) "Tap a thing to read about it. A dot means you have made it." else if (!known) "You haven't come across this yet." else "${i.title}. ${i.blurb}"
+                val from = if (known) i!!.from else ""
+                if (tall) { val y = prose(c, says, 16f, 72f + (Item.entries.size + per - 1) / per * 46, 16f, Ink.BONE, 350f); if (from.isNotEmpty()) prose(c, from, 16f, y, 14f, Ink.PAPER, 350f) }
+                else { text(c, says, 16f, 346f, 17f, Ink.BONE, max = 606f); if (from.isNotEmpty()) text(c, from, 16f, 367f, 15f, Ink.PAPER, max = 606f) }
             }
             1 -> {
                 Beast.entries.forEachIndexed { k, b ->
-                    val x = 12f + k % 6 * 103; val y = 48f + k / 6 * 136; val met = b in j.met || (j.slain[b] ?: 0) > 0
-                    card(c, x, y, x + 99, y + 130, if (ui.entry == k) Ink.BONE else if (met) Ink.PAPER else 0xFF5F533F.toInt(), if (ui.entry == k) 2.2f else 1.2f, 700 + k)
-                    val q = scene.blocks.beast(b, b == Beast.MIMIC); val z = min(88f / q.w, 88f / q.h)
-                    c.save(); c.translate(x + 49.5f - (q.left + q.w / 2) * z, y + 50 - (q.top + q.h / 2) * z); c.scale(z, z); scene.put(c, q, 0f, 0f, if (met) 255 else 26); c.restore()
-                    text(c, if (met) b.title else "?", x + 49.5f, y + 109, 14.5f, Ink.LINE, Paint.Align.CENTER, 92f)
-                    if (met) text(c, "Beaten ${j.slain[b] ?: 0}", x + 49.5f, y + 124, 12f, Ink.SEPIA, Paint.Align.CENTER)
-                    hit(x, y, x + 102, y + 134, "entry$k")
+                    val row = if (tall) 4 else 6; val step = if (tall) 89.5f else 103f; val half = (step - 4) / 2
+                    val x = 12f + k % row * step; val y = 48f + k / row * 136; val met = b in j.met || (j.slain[b] ?: 0) > 0
+                    card(c, x, y, x + step - 4, y + 130, if (ui.entry == k) Ink.BONE else if (met) Ink.PAPER else 0xFF5F533F.toInt(), if (ui.entry == k) 2.2f else 1.2f, 700 + k)
+                    val q = scene.blocks.beast(b, b == Beast.MIMIC); val z = min((step - 15) / q.w, 88f / q.h)
+                    c.save(); c.translate(x + half - (q.left + q.w / 2) * z, y + 50 - (q.top + q.h / 2) * z); c.scale(z, z); scene.put(c, q, 0f, 0f, if (met) 255 else 26); c.restore()
+                    text(c, if (met) b.title else "?", x + half, y + 109, 14.5f, Ink.LINE, Paint.Align.CENTER, step - 11)
+                    if (met) text(c, "Beaten ${j.slain[b] ?: 0}", x + half, y + 124, 12f, Ink.SEPIA, Paint.Align.CENTER)
+                    hit(x, y, x + step - 1, y + 134, "entry$k")
                 }
                 val b = Beast.entries.getOrNull(ui.entry)
-                prose(c, if (b == null) "Tap a beast to read what you know of it." else if (b in j.met || (j.slain[b] ?: 0) > 0) b.blurb else "You haven't met this one. Lucky.", 16f, 344f, 17f, Ink.BONE, 606f)
+                prose(c, if (b == null) "Tap a beast to read what you know of it." else if (b in j.met || (j.slain[b] ?: 0) > 0) b.blurb else "You haven't met this one. Lucky.", 16f, if (tall) 482f else 344f, 17f, Ink.BONE, if (tall) 350f else 606f)
             }
-            2 -> Hero.entries.forEachIndexed { k, q -> person(c, q, j, 12f + k * 124, 50f, 119f, 322f, false) }
+            2 -> Hero.entries.forEachIndexed { k, q -> if (tall) lying(c, q, j, 10f, 50f + k * 107, 360f, false) else person(c, q, j, 12f + k * 124, 50f, 119f, 322f, false) }
             else -> {
                 val rows = listOf(
                     "Longest life" to if (j.bestDay == 0) "none yet" else "${j.bestDay} days", "Games started" to "${j.games}", "Lamps relit" to "${j.lampsLit}",
                     "Things made" to "${RECIPES.count { it.makes in j.made }} of ${RECIPES.size}", "Things found" to "${j.found.size} of ${Item.entries.size}",
                     "Beasts met" to "${j.met.size} of ${Beast.entries.size}", "Seasons lived through" to "${j.seasons.size} of ${Season.entries.size}", "Been down a trench cave" to if (j.caved) "yes" else "not yet",
                 )
-                rows.forEachIndexed { k, (a, b) -> card(c, 60f, 52f + k * 39, 580f, 86f + k * 39, if (k % 2 == 0) Ink.PAPER else 0xFFB3A67F.toInt(), 1.2f, 720 + k); text(c, a, 76f, 76f + k * 39, 20f, Ink.LINE); text(c, b, 564f, 76f + k * 39, 20f, Ink.RUST, Paint.Align.RIGHT) }
+                val x = if (tall) 10f else 60f; val right = if (tall) 370f else 580f
+                rows.forEachIndexed { k, (a, b) -> card(c, x, 52f + k * 39, right, 86f + k * 39, if (k % 2 == 0) Ink.PAPER else 0xFFB3A67F.toInt(), 1.2f, 720 + k); text(c, a, x + 16, 76f + k * 39, 20f, Ink.LINE); text(c, b, right - 16, 76f + k * 39, 20f, Ink.RUST, Paint.Align.RIGHT) }
             }
         }
+    }
+
+    /** One of them, feet at ([x], [y]). */
+    private fun stand(c: Canvas, q: Hero, x: Float, y: Float, size: Float, open: Boolean) {
+        c.save(); c.translate(x, y); val z = if (q.bare) size * .66f / .76f else size; c.scale(z, z)
+        val a = if (open) 255 else 60
+        for (s in listOf(-6f, 6f)) scene.put(c, scene.blocks.leg, s, -36f, a)
+        scene.put(c, scene.blocks.coat(q), 0f, -32f, a); scene.put(c, scene.blocks.helmet(q), 0f, -66f, a)
+        if (open && !q.bare) { p.color = Ink.BONE; c.drawCircle(1.5f, -95f, 4.2f, p); c.drawCircle(13f, -94.4f, 3.5f, p); p.color = Ink.LINE; c.drawCircle(2.6f, -94.6f, 1.3f, p); c.drawCircle(13.8f, -94f, 1.2f, p) }
+        c.restore()
+    }
+
+    /** The same card on its side, for a list. */
+    private fun lying(c: Canvas, q: Hero, j: Journal, x: Float, y: Float, wide: Float, picked: Boolean) {
+        val open = j.unlocked(q); val at = x + 94; val room = wide - 104
+        card(c, x, y, x + wide, y + 102, if (picked) Ink.BONE else if (open) Ink.PAPER else 0xFF6B5F4B.toInt(), if (picked) 3f else 1.4f, 740 + q.ordinal)
+        stand(c, q, x + 46, y + 95, .56f, open)
+        text(c, q.title, at, y + 26, 24f, Ink.LINE); text(c, q.trade, x + wide - 12, y + 25, 15f, Ink.SEPIA, Paint.Align.RIGHT)
+        if (open) prose(c, q.bad, at, prose(c, q.good, at, y + 46, 15f, Ink.LINE, room) + 2, 15f, 0xFF7A2415.toInt(), room)
+        else text(c, j.progress(q), at, prose(c, "To unlock: " + q.unlock.replaceFirstChar { it.lowercase() }, at, y + 48, 15f, Ink.LINE, room) + 3, 15f, Ink.RUST)
     }
 
     /** Someone who might go out there. */
     private fun person(c: Canvas, q: Hero, j: Journal, x: Float, y: Float, wide: Float, high: Float, picked: Boolean) {
         val open = j.unlocked(q); val mid = x + wide / 2
         card(c, x, y, x + wide, y + high, if (picked) Ink.BONE else if (open) Ink.PAPER else 0xFF6B5F4B.toInt(), if (picked) 3f else 1.4f, 740 + q.ordinal)
-        c.save(); c.translate(mid, y + 124); val z = if (q.bare) .66f else .76f; c.scale(z, z)
-        val a = if (open) 255 else 60
-        for (s in listOf(-6f, 6f)) scene.put(c, scene.blocks.leg, s, -36f, a)
-        scene.put(c, scene.blocks.coat(q), 0f, -32f, a); scene.put(c, scene.blocks.helmet(q), 0f, -66f, a)
-        if (open && !q.bare) { p.color = Ink.BONE; c.drawCircle(1.5f, -95f, 4.2f, p); c.drawCircle(13f, -94.4f, 3.5f, p); p.color = Ink.LINE; c.drawCircle(2.6f, -94.6f, 1.3f, p); c.drawCircle(13.8f, -94f, 1.2f, p) }
-        c.restore()
+        stand(c, q, mid, y + 124, .76f, open)
         text(c, q.title, mid, y + 144, 24f, Ink.LINE, Paint.Align.CENTER); text(c, q.trade, mid, y + 160, 14.5f, Ink.SEPIA, Paint.Align.CENTER)
         if (open) { val at = prose(c, q.good, mid, y + 180, 14.5f, Ink.LINE, wide - 16, Paint.Align.CENTER); prose(c, q.bad, mid, at + 3, 14.5f, 0xFF7A2415.toInt(), wide - 16, Paint.Align.CENTER) }
         else { val at = prose(c, "To unlock: " + q.unlock.replaceFirstChar { it.lowercase() }, mid, y + 182, 15f, Ink.LINE, wide - 16, Paint.Align.CENTER); text(c, j.progress(q), mid, at + 3, 15f, Ink.RUST, Paint.Align.CENTER) }
@@ -621,10 +687,11 @@ class Hud(private val scene: Scene, private val face: Typeface) {
     fun shade(c: Canvas, a: Int = 150) { p.color = Color.argb(a, 10, 7, 5); c.drawRect(-60f, -10f, w + 60, h + 10, p) }
 
     fun title(c: Canvas, ui: Ui, canContinue: Boolean) {
-        val x = inset + 170; val y = (h - 400) / 2
+        val x = if (tall) w / 2 else inset + 170; var y = if (tall) top + 20 else (h - 400) / 2
         text(c, "The Long", x - 6, y + 92, 58f, Ink.BONE, Paint.Align.CENTER, halo = Ink.LINE)
         c.save(); c.rotate(-3f, x, y + 174); text(c, "Ebb", x, y + 188, 134f, Ink.BONE, Paint.Align.CENTER, halo = Ink.LINE); c.restore()
         text(c, "The sea walked out. It only visits at night.", x, y + 220, 18f, Ink.BONE, Paint.Align.CENTER, halo = Ink.LINE)
+        if (tall) y = h - 424 // the name above the fire, the buttons below it
         button(c, if (canContinue) "Continue" else "Start", x, y + 262, 200f, if (canContinue) "continue" else "new")
         if (canContinue && ui.saved.isNotEmpty()) text(c, ui.saved, x, y + 299, 15f, Ink.PAPER, Paint.Align.CENTER, halo = Ink.LINE)
         val row = y + if (canContinue) 326f else 318f
@@ -632,51 +699,72 @@ class Hud(private val scene: Scene, private val face: Typeface) {
         else { button(c, "How to play", x - 52, row, 98f, "help", Ink.PAPER, 36f); button(c, "Settings", x + 52, row, 98f, "settings", Ink.PAPER, 36f); button(c, "Journal", x, row + 42, 98f, "journal", Ink.PAPER, 36f) }
     }
 
-    fun fresh(c: Canvas, j: Journal, ui: Ui, replaces: Boolean) = sheet(c, 795f, 390f, "none") {
+    fun fresh(c: Canvas, j: Journal, ui: Ui, replaces: Boolean) = sheet(c, if (tall) 380f else 795f, if (tall) 712f else 390f, "none") {
         text(c, "Who goes out?", 18f, 34f, 27f, Ink.BONE)
-        if (replaces) text(c, "This replaces your saved game", 777f, 32f, 16f, 0xFFE0A184.toInt(), Paint.Align.RIGHT)
-        Hero.entries.forEachIndexed { k, q -> val x = 12f + k * 155; person(c, q, j, x, 44f, 150f, 252f, ui.hero == q); hit(x, 44f, x + 152, 298f, "hero$k") }
+        if (replaces) text(c, "This replaces your saved game", if (tall) 366f else 777f, 32f, if (tall) 14f else 16f, 0xFFE0A184.toInt(), Paint.Align.RIGHT)
+        if (tall) Hero.entries.forEachIndexed { k, q -> val y = 46f + k * 106; lying(c, q, j, 10f, y, 360f, ui.hero == q); hit(8f, y - 2, 372f, y + 104, "hero$k") }
+        else Hero.entries.forEachIndexed { k, q -> val x = 12f + k * 155; person(c, q, j, x, 44f, 150f, 252f, ui.hero == q); hit(x, 44f, x + 152, 298f, "hero$k") }
+        if (tall) moved(c, 0f, 276f) { stakes(c, ui) } else stakes(c, ui)
+    }
+
+    /** How hard, and off you go. */
+    private fun stakes(c: Canvas, ui: Ui) {
         for ((k, g) in listOf(true to ("Gentle tide" to "Fall, and wake at the lamp"), false to ("Hard tide" to "One life. That is all")).withIndex()) {
             val x = 12f + k * 178; val on = ui.gentle == g.first
             card(c, x, 306f, x + 172, 352f, if (on) Ink.FLAME else 0xFF5A4A39.toInt(), if (on) 2.2f else 1.2f, 760 + k)
             text(c, g.second.first, x + 10, 325f, 18f, if (on) Ink.LINE else Ink.PAPER); text(c, g.second.second, x + 10, 343f, 14f, if (on) Ink.SEPIA else Ink.PAPER, max = 154f)
             hit(x, 302f, x + 174, 356f, if (g.first) "gentle" else "hard")
         }
-        button(c, "Back", 573f, 329f, 84f, "back", Ink.PAPER, 46f); button(c, "Begin", 701f, 329f, 158f, "begin", Ink.RUST, 46f)
-        text(c, if (ui.gentle) "Your pack stays where you fell, for you to fetch." else "Your game is deleted when you die.", 14f, 374f, 15f, Ink.PAPER)
+        if (tall) { button(c, "Back", 66f, 382f, 108f, "back", Ink.PAPER, 46f); button(c, "Begin", 248f, 382f, 236f, "begin", Ink.RUST, 46f) }
+        else { button(c, "Back", 573f, 329f, 84f, "back", Ink.PAPER, 46f); button(c, "Begin", 701f, 329f, 158f, "begin", Ink.RUST, 46f) }
+        text(c, if (ui.gentle) "Your pack stays where you fell, for you to fetch." else "Your game is deleted when you die.", 14f, if (tall) 426f else 374f, 15f, Ink.PAPER)
     }
 
-    fun settings(c: Canvas, ui: Ui) = sheet(c, 520f, 374f, "none") {
-        text(c, "Settings", 22f, 38f, 30f, Ink.BONE)
+    private class Choice(val id: String, val title: String, val on: Boolean, val note: String, val says: String = if (on) "On" else "Off")
+
+    fun settings(c: Canvas, ui: Ui) = sheet(c, if (tall) 380f else 520f, if (tall) 520f else 384f, "none") {
+        text(c, "Settings", 22f, 36f, 30f, Ink.BONE)
+        val step = if (tall) 59 else 41; val right = if (tall) 370f else 502f; val left = if (tall) 10f else 18f
         listOf(
-            Triple("sound", "Sound", ui.sound) to "Surf, wind, music box and knocks", Triple("buzz", "Vibration", ui.buzz) to "A nudge when something hurts you",
-            Triple("autolight", "Light lamps for me", ui.autoLight) to "Uses what you carry when it gets dark", Triple("lefty", "Left-handed", ui.lefty) to "Swaps the stick and the buttons",
-            Triple("hints", "Show what to do next", ui.hints) to "The line under the tide table",
-            Triple("ink", "Living ink", ui.ink) to "Firelight, water, limbs and a restless page. Off runs lighter",
-        ).forEachIndexed { k, (a, note) ->
-            val y = 54f + k * 43
-            card(c, 18f, y, 502f, y + 39, Ink.PAPER, 1.3f, 780 + k)
-            text(c, a.second, 32f, y + 18, 19f, Ink.LINE); text(c, note, 32f, y + 33, 13.5f, Ink.SEPIA)
-            card(c, 420f, y + 6, 490f, y + 33, if (a.third) Ink.RUST else 0xFF7C7059.toInt(), 1.5f, 790 + k); text(c, if (a.third) "On" else "Off", 455f, y + 26, 18f, Ink.BONE, Paint.Align.CENTER)
-            hit(18f, y, 502f, y + 42, a.first)
+            Choice("sound", "Sound", ui.sound, "Surf, wind, music box and knocks"), Choice("buzz", "Vibration", ui.buzz, "A nudge when something hurts you"),
+            Choice("autolight", "Light lamps for me", ui.autoLight, "Uses what you carry when it gets dark"), Choice("lefty", "Left-handed", ui.lefty, "Swaps the stick and the buttons"),
+            Choice("hints", "Show what to do next", ui.hints, "The line under the tide table"),
+            Choice("ink", "Living ink", ui.ink, "Firelight, water, limbs and a restless page. Off runs lighter"),
+            Choice("turn", "Screen", ui.turn != Turn.AUTO, "Auto turns with your phone. Wide and Tall stay put", ui.turn.title),
+        ).forEachIndexed { k, q ->
+            val y = 48f + k * step
+            card(c, left, y, right, y + step - 4, Ink.PAPER, 1.3f, 780 + k)
+            text(c, q.title, left + 14, y + 17, 19f, Ink.LINE)
+            if (tall) prose(c, q.note, left + 14, y + 32, 13.5f, Ink.SEPIA, 262f) else text(c, q.note, left + 14, y + 31, 13.5f, Ink.SEPIA)
+            val mid = y + step / 2 - 2
+            card(c, right - 76, mid - 13, right - 8, mid + 13, if (q.on) Ink.RUST else 0xFF7C7059.toInt(), 1.5f, 790 + k); text(c, q.says, right - 42, mid + 6, 18f, Ink.BONE, Paint.Align.CENTER)
+            hit(left, y, right, y + step - 1, q.id)
         }
-        button(c, "Done", 260f, 342f, 140f, "back", Ink.RUST, 40f)
+        button(c, "Done", if (tall) 190f else 260f, if (tall) 488f else 358f, 140f, "back", Ink.RUST, 40f)
     }
 
-    fun help(c: Canvas, ui: Ui) = sheet(c, 580f, 370f, "none") {
+    fun help(c: Canvas, ui: Ui) = sheet(c, if (tall) 380f else 580f, if (tall) 560f else 370f, "none") {
+        val (head, lines) = HELP[ui.helpPage]; val last = ui.helpPage == HELP.size - 1
+        if (tall) {
+            card(c, 8f, 8f, 372f, 552f, Ink.PAPER, 1.8f, 80)
+            text(c, head, 190f, 50f, 30f, Ink.LINE, Paint.Align.CENTER)
+            lines.forEachIndexed { i, (pic, l) -> val y = 72f + i * 69; picture(c, pic, 42f, y + 24, 40f); prose(c, l, 74f, y + 14, 17f, if (i % 2 == 0) Ink.LINE else Ink.SEPIA, 284f) }
+            text(c, "${ui.helpPage + 1} of ${HELP.size}", 26f, 530f, 15f, Ink.SEPIA)
+            if (!last) { button(c, "Next", 190f, 524f, 130f, "next", Ink.RUST, 38f); button(c, "Close", 314f, 524f, 90f, "back", Ink.PLUM, 34f) } else button(c, "Got it", 190f, 524f, 130f, "back", Ink.RUST, 38f)
+            return@sheet
+        }
         card(c, 8f, 8f, 572f, 362f, Ink.PAPER, 1.8f, 80)
-        val (head, lines) = HELP[ui.helpPage]
         text(c, head, 290f, 48f, 30f, Ink.LINE, Paint.Align.CENTER)
         lines.forEachIndexed { i, (pic, l) -> val y = 66f + i * 40; picture(c, pic, 44f, y + 16, 36f); text(c, l, 74f, y + 21, 18f, if (i % 2 == 0) Ink.LINE else Ink.SEPIA, max = 480f) }
         text(c, "${ui.helpPage + 1} of ${HELP.size}", 40f, 344f, 15f, Ink.SEPIA)
-        if (ui.helpPage < HELP.size - 1) { button(c, "Next", 290f, 336f, 130f, "next", Ink.RUST, 38f); button(c, "Close", 510f, 336f, 90f, "back", Ink.PLUM, 34f) } else button(c, "Got it", 290f, 336f, 130f, "back", Ink.RUST, 38f)
+        if (!last) { button(c, "Next", 290f, 336f, 130f, "next", Ink.RUST, 38f); button(c, "Close", 510f, 336f, 90f, "back", Ink.PLUM, 34f) } else button(c, "Got it", 290f, 336f, 130f, "back", Ink.RUST, 38f)
     }
 
     fun paused(c: Canvas, s: Sim) {
         shade(c)
         val y = (h - 400) / 2
         text(c, "Paused", w / 2, y + 92, 52f, Ink.PAPER, Paint.Align.CENTER)
-        text(c, "Day ${s.day}, ${s.season.title}. ${s.hero.title} the ${s.hero.trade.lowercase()}", w / 2, y + 118, 18f, Ink.PAPER, Paint.Align.CENTER)
+        text(c, "Day ${s.day}, ${s.season.title}. ${s.hero.title} the ${s.hero.trade.lowercase()}", w / 2, y + 118, 18f, Ink.PAPER, Paint.Align.CENTER, w - 24)
         button(c, "Keep going", w / 2, y + 158, 210f, "resume")
         button(c, "Journal", w / 2 - 54, y + 212, 102f, "journal", Ink.PAPER); button(c, "Settings", w / 2 + 54, y + 212, 102f, "settings", Ink.PAPER)
         button(c, "How to play", w / 2, y + 264, 210f, "help", Ink.PAPER)
@@ -686,17 +774,17 @@ class Hud(private val scene: Scene, private val face: Typeface) {
     fun over(c: Canvas, s: Sim) {
         shade(c, 185)
         val y = (h - 400) / 2
-        text(c, "The tide took ${s.hero.title}", w / 2, y + 140, 54f, Ink.BONE, Paint.Align.CENTER, w - 60)
+        text(c, "The tide took ${s.hero.title}", w / 2, y + 140, 54f, Ink.BONE, Paint.Align.CENTER, w - if (tall) 30 else 60)
         text(c, if (s.day == 1) "Before the first morning" else "After ${s.day - 1} night" + if (s.day == 2) "" else "s", w / 2, y + 176, 23f, Ink.PAPER, Paint.Align.CENTER)
-        text(c, "Your journal remembers everything you found and made.", w / 2, y + 200, 17f, Ink.PAPER, Paint.Align.CENTER)
+        text(c, "Your journal remembers everything you found and made.", w / 2, y + 200, 17f, Ink.PAPER, Paint.Align.CENTER, w - 24)
         button(c, "Try again", w / 2, y + 244, 180f, "new"); button(c, "Journal", w / 2 - 47, y + 298, 86f, "journal", Ink.PAPER); button(c, "Title", w / 2 + 47, y + 298, 86f, "title", Ink.PAPER)
     }
 
     fun victory(c: Canvas, s: Sim) {
         shade(c, 165)
         val y = (h - 400) / 2
-        text(c, "The sea came home", w / 2, y + 130, 58f, Ink.FLAME, Paint.Align.CENTER, w - 60)
-        text(c, "On day ${s.day} the Dead Lamp burned again, and the tide turned gentle.", w / 2, y + 168, 20f, Ink.PAPER, Paint.Align.CENTER, min(w - 40, 700f))
+        text(c, "The sea came home", w / 2, y + 130, 58f, Ink.FLAME, Paint.Align.CENTER, w - if (tall) 30 else 60)
+        prose(c, "On day ${s.day} the Dead Lamp burned again, and the tide turned gentle.", w / 2, y + 168, 20f, Ink.PAPER, min(w - 40, 700f), Paint.Align.CENTER)
         button(c, "Stay a while", w / 2, y + 226, 190f, "resume"); button(c, "Title", w / 2, y + 280, 190f, "title", Ink.PAPER)
     }
 

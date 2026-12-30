@@ -2,6 +2,7 @@ package com.longebb
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.MotionEvent
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import com.longebb.game.*
@@ -24,16 +25,21 @@ abstract class Studio {
     protected val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     protected fun view(wide: Int = 1600, high: Int = 720) = GameView(ctx, ctx.resources.getFont(R.font.im_fell_pica), null).apply {
+        turn(wide, high)
+        clock = 2f
+    }
+
+    /** What the phone does to the view when it is turned over. */
+    protected fun GameView.turn(wide: Int, high: Int) {
         measure(View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(high, View.MeasureSpec.EXACTLY))
         layout(0, 0, wide, high)
-        clock = 2f
     }
 
     protected fun shoot(v: GameView, name: String, dir: String = "screenshots"): Bitmap {
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
         v.render(Canvas(b))
         write(b, "$dir/$name.jpg")
-        assertTrue("blank frame", (0 until v.width step 40).map { b.getPixel(it, 300) }.toSet().size > 5)
+        assertTrue("blank frame", (0 until 60).map { b.getPixel(v.width * it / 60, v.height * it / 60) }.toSet().size > 5)
         return b
     }
 
@@ -79,4 +85,24 @@ abstract class Studio {
     }
 
     protected fun below(seed: Long = 5) = Sim(seed).apply { kit(); clear(200f); put(Kind.CAVE_MOUTH, 50f, 0f); time = 60f; acting = true; repeat(4) { step(.05f) }; acting = false; cues.clear() }
+
+    // ---- touch ----
+
+    protected fun touch(v: GameView, a: Int, x: Float, y: Float) {
+        val u = minOf(minOf(v.width, v.height) / 400f, maxOf(v.width, v.height) / 640f)
+        val e = MotionEvent.obtain(0, 0, a, x * u, y * u, 0)
+        v.onTouchEvent(e); e.recycle()
+    }
+
+    protected fun draw(v: GameView) = v.render(Canvas(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)))
+
+    protected fun tap(v: GameView, x: Float, y: Float) { draw(v); touch(v, MotionEvent.ACTION_DOWN, x, y); touch(v, MotionEvent.ACTION_UP, x, y) }
+
+    /** Taps the middle of a button by name, and fails if it isn't on screen. */
+    protected fun tap(v: GameView, id: String) {
+        draw(v)
+        val h = v.buttons().lastOrNull { it.id == id } ?: throw AssertionError("no $id among ${v.buttons().map { it.id }}")
+        assertEquals("$id is covered", id, v.buttons().last { it.box.contains(h.box.centerX(), h.box.centerY()) }.id)
+        tap(v, h.box.centerX(), h.box.centerY())
+    }
 }

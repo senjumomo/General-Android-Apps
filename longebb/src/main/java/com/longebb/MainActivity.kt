@@ -1,12 +1,14 @@
 package com.longebb
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import com.longebb.audio.Sound
 import com.longebb.ui.GameView
+import com.longebb.ui.Turn
 
 class MainActivity : Activity() {
     private val sound = Sound()
@@ -16,12 +18,25 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         game = GameView(this, resources.getFont(R.font.im_fell_pica), sound)
+        game.onTurn = ::turn
+        turn(game.ui.turn)
         setContentView(game)
         if (Build.VERSION.SDK_INT >= 28) game.setOnApplyWindowInsetsListener { _, insets ->
             game.cutout = insets.displayCutout?.let { maxOf(it.safeInsetLeft, it.safeInsetRight).toFloat() } ?: 0f
+            game.cutoutTop = insets.displayCutout?.safeInsetTop?.toFloat() ?: 0f
             insets
         }
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { if (!game.back()) finish() }
+    }
+
+    /** Auto goes by the phone, and by its rotation lock. The other two hold still however it is turned.
+     *  None of them go upside down, which would put the camera over the pack. */
+    private fun turn(to: Turn) {
+        requestedOrientation = when (to) {
+            Turn.AUTO -> ActivityInfo.SCREEN_ORIENTATION_USER
+            Turn.WIDE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            Turn.TALL -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
     }
 
     @Deprecated("Still how back arrives before Android 13")

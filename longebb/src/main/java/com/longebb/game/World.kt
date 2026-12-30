@@ -269,11 +269,11 @@ class World(val seed: Long, val cave: Boolean = false) {
         return null
     }
 
-    fun spawnMobs(r: Random, tries: Int, avoidX: Float = MID, avoidY: Float = MID) {
+    fun spawnMobs(r: Random, tries: Int, avoidX: Float = MID, avoidY: Float = MID, apart: Float = 650f) {
         repeat(tries) {
             val x = r.nextFloat() * SIZE * CELL
             val y = r.nextFloat() * SIZE * CELL
-            if (hypot(x - avoidX, y - avoidY) < 650f || !free(x, y, 40f)) return@repeat
+            if (hypot(x - avoidX, y - avoidY) < apart || !free(x, y, 40f)) return@repeat
             val roll = r.nextFloat()
             val beast = when (biomeAt(x, y)) {
                 Biome.KELP -> if (roll < .6f) Beast.JELLY else Beast.SKITTER

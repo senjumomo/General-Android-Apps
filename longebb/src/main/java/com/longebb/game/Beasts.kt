@@ -44,7 +44,7 @@ internal class Beasts(private val s: Sim) {
             }
         }
         // Nothing is drawn or felt for a fight that is off the screen.
-        val seen = abs(m.x - s.x) < 760f && abs(m.y - s.y) < 640f
+        val seen = abs(m.x - s.x) < 760f && abs(m.y - s.y) < 1100f
         if (seen) {
             s.burst(if (m.beast == Beast.JELLY) FxKind.SPLASH else FxKind.INK, m.x, m.y, 5, 110f, 24f, 3.8f)
             s.pop("-${kotlin.math.round(amount).toInt()}", m.x, m.y, 0xFFD9A44E.toInt())
@@ -82,7 +82,8 @@ internal class Beasts(private val s: Sim) {
     // ---- arriving ----
 
     private fun arrive(b: Beast, d: Float, n: Int = 1, inLight: Boolean = false): Boolean {
-        val a = rng.nextFloat() * World.TAU
+        // Nothing should appear out of thin air. An upright screen can see this far up and down, so there they come from the sides.
+        val a = if (!s.upright) rng.nextFloat() * World.TAU else (rng.nextFloat() - .5f) * 1.6f + if (rng.nextBoolean()) World.TAU / 2 else 0f
         val px = s.x + cos(a) * d; val py = s.y + sin(a) * d
         if (world.biomeAt(px, py) == Biome.TRENCH || !inLight && s.litAt(px, py)) return false
         repeat(n) { world.mobs += Mob(b, px + it * 17f % 60, py + it * 29f % 50) }

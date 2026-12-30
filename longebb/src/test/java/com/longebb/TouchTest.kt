@@ -36,24 +36,6 @@ class TouchTest : Studio() {
 
     // ---- touch ----
 
-    private fun touch(v: GameView, a: Int, x: Float, y: Float) {
-        val u = minOf(v.height / 400f, v.width / 640f)
-        val e = MotionEvent.obtain(0, 0, a, x * u, y * u, 0)
-        v.onTouchEvent(e); e.recycle()
-    }
-
-    private fun draw(v: GameView) = v.render(Canvas(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)))
-
-    private fun tap(v: GameView, x: Float, y: Float) { draw(v); touch(v, MotionEvent.ACTION_DOWN, x, y); touch(v, MotionEvent.ACTION_UP, x, y) }
-
-    /** Taps the middle of a button by name, and fails if it isn't on screen. */
-    private fun tap(v: GameView, id: String) {
-        draw(v)
-        val h = v.buttons().lastOrNull { it.id == id } ?: throw AssertionError("no $id among ${v.buttons().map { it.id }}")
-        assertEquals("$id is covered", id, v.buttons().last { it.box.contains(h.box.centerX(), h.box.centerY()) }.id)
-        tap(v, h.box.centerX(), h.box.centerY())
-    }
-
     @Test fun aWholeSessionByTouch() {
         val v = view()
         tap(v, "new"); assertEquals(Mode.NEW, v.mode)

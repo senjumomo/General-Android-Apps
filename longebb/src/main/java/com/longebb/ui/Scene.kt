@@ -70,7 +70,7 @@ class Scene(private val scale: Float, face: android.graphics.Typeface, res: andr
     fun draw(c: Canvas, s: Sim, vw: Float, vh: Float, t: Float) {
         val left = s.x - vw / 2
         // Look up when standing by the Dead Lamp, so its top is in view.
-        val top = s.y * TILT - vh * (0.56f + 0.2f * lookUp(s))
+        val top = s.y * TILT - vh * feet(s, vw, vh)
         val sx = if (s.shake > .1f) sin(t * 73f) * s.shake else 0f
         val sy = if (s.shake > .1f) sin(t * 97f + 1.3f) * s.shake * .7f else 0f
         val tide = s.tide
@@ -466,7 +466,7 @@ class Scene(private val scale: Float, face: android.graphics.Typeface, res: andr
         when (s.season) {
             Season.CALM -> Unit
             Season.FOG -> {
-                c.save(); c.translate(s.x, s.y * TILT - 30); c.scale(vw * .62f, vw * .62f)
+                c.save(); c.translate(s.x, s.y * TILT - 30); c.scale(maxOf(vw, vh) * .62f, maxOf(vw, vh) * .62f)
                 c.drawRect(-2f, -2f, 2f, 2f, fog); c.restore()
                 for (i in 0 until 9) {
                     val span = vw + 700; val x = left - 350 + (((World.hash(i, 1, 41) * span + t * (7 + i) - left) % span) + span) % span
@@ -633,7 +633,7 @@ class Scene(private val scale: Float, face: android.graphics.Typeface, res: andr
 
     /** Subtle progress and fuel rings drawn flat on the seabed underneath stations. */
     private fun groundRings(c: Canvas, s: Sim) {
-        for (b in s.world.built) if (abs(b.x - s.x) < 700 && abs(b.y - s.y) < 700) held(c, b.x, b.y) {
+        for (b in s.world.built) if (abs(b.x - s.x) < 760 && abs(b.y - s.y) < 1100) held(c, b.x, b.y) {
             val prog = when (b.kind) {
                 Kind.RACK -> if (b.count > 0 && b.regrow > 0) (1f - b.regrow / 100f).coerceIn(0f, 1f) else -1f
                 Kind.BARREL -> if (b.count > 0 && b.regrow > 0) (1f - b.regrow / 150f).coerceIn(0f, 1f) else -1f
@@ -665,7 +665,7 @@ class Scene(private val scale: Float, face: android.graphics.Typeface, res: andr
             val y = g.y * TILT
             for (a in floatArrayOf(20f, 110f, 200f, 290f)) { box.set(g.x - r, y - r * TILT, g.x + r, y + r * TILT); c.drawArc(box, a, 50f, false, line) }
         } }
-        for (b in s.world.built) if (abs(b.x - s.x) < 700 && abs(b.y - s.y) < 700) held(c, b.x, b.y) {
+        for (b in s.world.built) if (abs(b.x - s.x) < 760 && abs(b.y - s.y) < 1100) held(c, b.x, b.y) {
             val done = when (b.kind) { Kind.RACK, Kind.BARREL, Kind.KELP_BED -> b.count > 0 && b.regrow <= 0; Kind.TRAP -> b.regrow <= 0; else -> false }
             val high = when (b.kind) { Kind.RACK -> 104f; Kind.BARREL -> 84f; Kind.TRAP -> 60f; else -> 74f }
             if (done) { val y = b.y * TILT - high + sin(t * 3 + b.x) * 3; p.color = Ink.LINE; c.drawCircle(b.x, y, 8f, p); p.color = Ink.FLAME; c.drawCircle(b.x, y, 5.6f, p) }
@@ -677,10 +677,12 @@ class Scene(private val scale: Float, face: android.graphics.Typeface, res: andr
 
     /** Turns a point on the screen, in world units from its corner, into a spot on the seabed. */
     fun spotAt(s: Sim, vx: Float, vy: Float, vw: Float, vh: Float): Pair<Float, Float> {
-        val byLamp = lookUp(s)
-        val (x, y) = bend.undo(vx + s.x - vw / 2, vy + s.y * TILT - vh * (0.56f + 0.2f * byLamp))
+        val (x, y) = bend.undo(vx + s.x - vw / 2, vy + s.y * TILT - vh * feet(s, vw, vh))
         return x to y / TILT
     }
+
+    /** How far down the screen the player stands. An upright screen has room for the whole lamp already. */
+    private fun feet(s: Sim, vw: Float, vh: Float) = if (vh > vw) .5f else .56f + .2f * lookUp(s)
 
     private fun lookUp(s: Sim): Float {
         if (s.world.cave) return 0f

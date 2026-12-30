@@ -13,6 +13,9 @@ import java.io.File
 import java.io.IOException
 import kotlin.math.hypot
 
+/** Which way up the game is held. */
+enum class Turn(val title: String) { AUTO("Auto"), WIDE("Wide"), TALL("Tall") }
+
 enum class Mode { TITLE, PLAY, CRAFT, CHEST, MAP, PAUSE, JOURNAL, SETTINGS, HELP, NEW, OVER, WON }
 
 @SuppressLint("ViewConstructor")
@@ -33,7 +36,14 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
     val journal = try { Journal.read(notes.readText()) } catch (_: IOException) { Journal() }
     private var people = Hero.entries.filter { journal.unlocked(it) }.toSet()
     var sim = Sim(7).also { dress(it) }
+    /** How far a camera reaches in from the sides, and from the top. */
     var cutout = 0f
+    var cutoutTop = 0f
+    var onTurn: ((Turn) -> Unit)? = null
+    private var sketched = 0f
+    private val tall get() = height > width
+    /** Pixels to a world unit. */
+    private val zoom get() = if (tall) width / TALL else height / VIEW
 
     private var stickId = -1
     private var actId = -1
@@ -49,6 +59,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
     init {
         ui.sound = prefs.getBoolean("sound", true); ui.buzz = prefs.getBoolean("buzz", true); ui.autoLight = prefs.getBoolean("autolight", true)
         ui.lefty = prefs.getBoolean("lefty", false); ui.hints = prefs.getBoolean("hints", true); ui.ink = prefs.getBoolean("ink", true)
+        ui.turn = Turn.entries.getOrElse(prefs.getInt("turn", 0)) { Turn.AUTO }
         ui.gentle = prefs.getBoolean("gentle", true); ui.saved = prefs.getString("saved", "") ?: ""
         ui.hero = Hero.entries.getOrNull(prefs.getInt("hero", 0))?.takeIf { journal.unlocked(it) } ?: Hero.PIM
         sound?.on = ui.sound
@@ -67,9 +78,11 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         if (w == 0 || h == 0) return
-        unit = minOf(h / 400f, w / 640f)
-        scene = Scene(h / VIEW, typeface, resources)
-        hud = Hud(scene, typeface)
+        letGo()
+        unit = minOf(minOf(w, h) / 400f, maxOf(w, h) / 640f)
+        // Turning the phone over keeps the drawings: they are as fine as the short side needs, and that hasn't changed.
+        val fine = minOf(w, h) / VIEW
+        if (fine != sketched) { sketched = fine; warming = false; scene = Scene(fine, typeface, resources); hud = Hud(scene, typeface) }
         if (mode == Mode.MAP) hud.survey(sim.world)
     }
 
@@ -106,6 +119,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
         sim.moveX = if (still) 0f else stick[2]; sim.moveY = if (still) 0f else stick[3]
         sim.acting = actId >= 0 && ui.placing == null
         sim.striking = strikeId >= 0
+        sim.upright = tall
         sim.step(dt)
         if (ui.placing?.let { !sim.has(it) } == true) ui.placing = null
         sinceSave += dt
@@ -140,15 +154,15 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
     fun render(c: Canvas) {
         hud.hits.clear()
         hud.w = width / unit; hud.h = height / unit
-        hud.inset = 16f + cutout / unit
-        val z = height / VIEW
+        hud.inset = 16f + cutout / unit; hud.top = if (tall) cutoutTop / unit else 0f
+        val z = zoom
         c.save(); c.scale(z, z)
-        // On the title the scene slides right, to leave room for the name.
-        val shift = if (sceneIsTitle()) width / z * 0.2f else 0f
+        // On the title the scene slides right, to leave room for the name. Upright, the name goes above it.
+        val shift = if (sceneIsTitle() && !tall) width / z * 0.2f else 0f
         scene.placing = if (mode == Mode.PLAY) ui.placing?.places else null
         scene.showMarks = !sceneIsTitle()
         scene.living = ui.ink
-        scene.draw(c, sim, width / z + shift * 2, VIEW, clock)
+        scene.draw(c, sim, width / z + shift * 2, height / z, clock)
         c.restore()
         c.save(); c.scale(unit, unit)
         when (mode) {
@@ -238,6 +252,7 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
             id == "autolight" -> { ui.autoLight = !ui.autoLight; sim.autoLight = ui.autoLight; keep("autolight", ui.autoLight) }
             id == "lefty" -> { ui.lefty = !ui.lefty; keep("lefty", ui.lefty) }
             id == "ink" -> { ui.ink = !ui.ink; keep("ink", ui.ink) }
+            id == "turn" -> { ui.turn = Turn.entries[(ui.turn.ordinal + 1) % Turn.entries.size]; prefs.edit().putInt("turn", ui.turn.ordinal).apply(); onTurn?.invoke(ui.turn) }
             id == "hints" -> { ui.hints = !ui.hints; keep("hints", ui.hints) }
             id == "back" -> if (backTo == Mode.OVER) { mode = Mode.OVER } else go(backTo)
             id == "pause" -> { go(Mode.PAUSE); save() }
@@ -355,8 +370,8 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
 
     /** A tap on the world: go there, or go and deal with what is there. */
     private fun touchGround(x: Float, y: Float) {
-        val z = height / VIEW
-        val (wx, wy) = scene.spotAt(sim, x * unit / z, y * unit / z, width / z, VIEW)
+        val z = zoom
+        val (wx, wy) = scene.spotAt(sim, x * unit / z, y * unit / z, width / z, height / z)
         if (ui.placing == null) { sim.tapAt(wx, wy); return }
         val d = hypot(wx - sim.x, wy - sim.y).coerceAtLeast(1f)
         sim.faceX = (wx - sim.x) / d; sim.faceY = (wy - sim.y) / d
@@ -378,8 +393,9 @@ class GameView(context: Context, face: Typeface, private val sound: Sound?) : Vi
     }
 
     companion object {
-        /** World units from top to bottom of the screen. */
+        /** World units from top to bottom of the screen, and from side to side when it is upright. */
         const val VIEW = 600f
+        const val TALL = 640f
         /** Sheets that open over a game in progress. */
         private val PANELS = setOf(Mode.CRAFT, Mode.CHEST, Mode.MAP)
         /** Sheets that can open over the title as well. */
