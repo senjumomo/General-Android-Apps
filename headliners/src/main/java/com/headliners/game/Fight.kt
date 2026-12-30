@@ -251,7 +251,7 @@ class Fight(a: Who, b: Who, val seed: Int = 1, val training: Boolean = false) {
     private fun release(p: Fighter, foe: Fighter, m: Move) {
         val k = p.t - m.startup
         when (m.shot) {
-            ShotKind.SPLASH -> if (k == 0) { shots += Shot(ShotKind.SPLASH, p.index, p.x + p.face * 80, 190f, p.face * 15f, 5.5f, p.face, m.dmg, 90); say(Sfx.SPLASH, p.x + p.face * 80, 190f) }
+            ShotKind.SPLASH -> if (k == 0) { shots += Shot(ShotKind.SPLASH, p.index, p.x + p.face * 90, 225f, p.face * 15f, 5.5f, p.face, m.dmg, 90); say(Sfx.SPLASH, p.x + p.face * 80, 190f) }
             ShotKind.WAVE -> if (k == 0) { shots += Shot(ShotKind.WAVE, p.index, p.x + p.face * 70, 0f, p.face * 12.5f, 0f, p.face, m.dmg, 62); say(Sfx.BOOM, p.x + p.face * 50, 0f, 1f) }
             ShotKind.BEAM -> if (k == 0) { shots += Shot(ShotKind.BEAM, p.index, p.x + p.face * 70, 0f, 0f, 0f, p.face, m.dmg, m.active); say(Sfx.BEAM, p.x, 150f, 1f) }
             ShotKind.BUCKET -> if (k == 0) shots += Shot(ShotKind.BUCKET, p.index, foe.x, 720f, 0f, -4f, p.face, m.dmg, 200, delay = 12)
@@ -283,7 +283,7 @@ class Fight(a: Who, b: Who, val seed: Int = 1, val training: Boolean = false) {
             p.hitsLeft = 0; p.landed = true; p.holding = v; p.holdT = 0; v.set(Act.HELD); v.vx = 0f; v.vy = 0f
             return say(Sfx.GRAB, v.x, 180f)
         }
-        if (hit(p, v, m, p.face, (p.x + p.face * m.x1 * r * .85f).let { if (p.face > 0) minOf(it, v.x + 10) else maxOf(it, v.x - 10) }, (p.y + (m.y0 + m.y1) / 2).coerceIn(v.y + 25, v.y + v.height - 25))) {
+        if (hit(p, v, m, p.face, (p.x + p.face * m.x1 * r * .85f).let { if (p.face > 0) minOf(it, v.x + 10) else maxOf(it, v.x - 10) }, (p.y + m.y0 + (m.y1 - m.y0) * .72f).coerceIn(v.y + 25, v.y + v.height - 25))) {
             p.hitsLeft--; p.hitCool = m.every; p.landed = true
         }
     }

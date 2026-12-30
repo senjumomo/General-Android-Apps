@@ -72,13 +72,13 @@ static void body(Scene&s,int who,const F*v,F puff){
  auto W=[&](F x,F y,F z){F dx=x-hx,dy=y-hy;return V(hx+dx*cosf(sp)+dy*sinf(sp),hy+dy*cosf(sp)-dx*sinf(sp),z);}; // clockwise spin about the hips
  auto D=[&](V a){return V(a.x*cosf(sp)+a.y*sinf(sp),a.y*cosf(sp)-a.x*sinf(sp),a.z);};
  auto lx=[&](F x,F u){return hx+x*cosf(th)+u*sinf(th);};auto ly=[&](F x,F u){return hy+u*cosf(th)-x*sinf(th);};
- F yaw=.70f;Fr t;t.o=W(hx,hy,0);t.y=D(V(sinf(th),cosf(th),0));V fw=D(V(cosf(th),-sinf(th),0));t.z=norm(fw*sinf(yaw)+V(0,0,1)*cosf(yaw));t.x=norm(cross(t.y,t.z));s.torso=t; // x: his left, away from us
- Fr pel=t;{F tp=th*.35f;pel.y=D(V(sinf(tp),cosf(tp),0));V f2=D(V(cosf(tp),-sinf(tp),0));pel.z=norm(f2*sinf(yaw)+V(0,0,1)*cosf(yaw));pel.x=norm(cross(pel.y,pel.z));}
+ F yaw=v[15]*M_PI/180;Fr t;t.o=W(hx,hy,0);t.y=D(V(sinf(th),cosf(th),0));V fw=D(V(cosf(th),-sinf(th),0));t.z=norm(fw*sinf(yaw)+V(0,0,1)*cosf(yaw));t.x=norm(cross(t.y,t.z));s.torso=t; // x: his left, away from us
+ Fr pel=t;{F tp=th*.35f;pel.y=D(V(sinf(tp),cosf(tp),0));V f2=D(V(cosf(tp),-sinf(tp),0));F py=mixf(.70f,yaw,.55f);pel.z=norm(f2*sinf(py)+V(0,0,1)*cosf(py));pel.x=norm(cross(pel.y,pel.z));}
  // ---- limbs, placed exactly where the game thinks they are
  F cx=lx(0,80),cy=ly(0,80);struct L{V s,e,h;}A[2];
- for(int i=0;i<2;i++){F sx=lx(i?23:-27,i?78:76),sy=ly(i?23:-27,i?78:76),x=cx+v[i?6:4],y=cy+v[i?7:5];F l=hypotf(x-sx,y-sy);if(l>103){x=sx+(x-sx)/l*103;y=sy+(y-sy)/l*103;}
+ for(int i=0;i<2;i++){F so=i?30.5f*cosf(yaw):-35*cosf(yaw),sx=lx(so,i?78:76),sy=ly(so,i?78:76),x=cx+v[i?6:4],y=cy+v[i?7:5];F l=hypotf(x-sx,y-sy);if(l>103){x=sx+(x-sx)/l*103;y=sy+(y-sy)/l*103;}
   F ex,ey;joint(sx,-sy,x,-y,52,52,1,ex,ey);ey=-ey;F c=cosf(th),q=sinf(th);F rx=(x-hx)*c-(y-hy)*q,ru=(x-hx)*q+(y-hy)*c;F ov=expf(-powf((rx+2)/46,2))*ss(-20,10,ru)*(1-ss(82,112,ru));
-  F hz=i?-16-10*ov:22+(who==1?34:26)*ov;F erx=(ex-hx)*c-(ey-hy)*q;F eo=expf(-powf(erx/40,2));F eu=(ex-hx)*q+(ey-hy)*c;F hiE=ss(86,100,eu)*ss(44,30,fabsf(erx-8)),hiH=ss(92,108,ru)*ss(48,34,fabsf(rx-8));if(!i){hz=mixf(hz,0,hiH);s.raised=hiH>.35f||hiE>.35f;}F ez=mixf(32+13*eo,0,hiE);A[i].s=W(sx,sy,i?-20:20);A[i].e=W(ex,ey,i?-30:ez);A[i].h=W(x,y,hz);}
+  F hz=i?-16-10*ov:22+(who==1?34:26)*ov;F erx=(ex-hx)*c-(ey-hy)*q;F eo=expf(-powf(erx/40,2));F eu=(ex-hx)*q+(ey-hy)*c;F hiE=ss(86,100,eu)*ss(44,30,fabsf(erx-8)),hiH=ss(92,108,ru)*ss(48,34,fabsf(rx-8));if(!i){hz=mixf(hz,0,hiH);s.raised=hiH>.35f||hiE>.35f;}F ez=mixf(32+13*eo,0,hiE);A[i].s=W(sx,sy,i?-31*sinf(yaw):31*sinf(yaw));A[i].e=W(ex,ey,i?-30:ez);A[i].h=W(x,y,hz);}
  L B[2];for(int i=0;i<2;i++){F sx=hx+(i?9:-10),sy=hy-2,x=v[i?10:8],y=v[i?11:9]+16;F l=hypotf(x-sx,y-sy);if(l>137){x=sx+(x-sx)/l*137;y=sy+(y-sy)/l*137;}F ex,ey;joint(sx,-sy,x,-y,70,68.5,-1,ex,ey);ey=-ey;
   B[i].s=W(sx,sy,i?-11:11);B[i].e=W(ex,ey,i?-17:19);B[i].h=W(x,y,i?-17:15);}
  V up(0,0,1);
@@ -181,27 +181,27 @@ static V env(V r){ // A dim hall with a bright bank of lights behind and a softb
 
 struct Img{int w,h;vector<F> c;};
 static bool isHeadBefore(const Scene&s,V p){if(!s.headR)return false;V l=s.headF.in(V(p.x,p.y,0));return fabsf(l.x)<34&&l.y>-46&&l.y<44&&p.z>12;}
-static void render(Scene&s,F x0,F y0,F x1,F y1,F scale,Img&im,Img*front){
- s.done();im.w=ceilf((x1-x0)*scale);im.h=ceilf((y1-y0)*scale);im.c.assign(im.w*im.h*4,0);if(front){front->w=im.w;front->h=im.h;front->c.assign(im.w*im.h*4,0);}
+// One picture for each set of clothes in ds: the shape, and so nearly all of the work, is the same.
+static void render(Scene&s,F x0,F y0,F x1,F y1,F scale,const vector<Dress>&ds,Img*out,Img*front){
+ s.done();Img&im=out[0];const int nd=ds.size();for(int d=0;d<nd;d++)for(Img*o:{out+d,front?front+d:nullptr})if(o){o->w=ceilf((x1-x0)*scale);o->h=ceilf((y1-y0)*scale);o->c.assign(o->w*o->h*4,0);}
  vector<int> all;for(size_t i=0;i<s.g.size();i++)all.push_back(i);
  V K=norm(V(-.42f,.66f,.78f)),R1=norm(V(-.85f,.5f,-.62f)),R2=norm(V(.8f,.45f,-.6f)),Fl=norm(V(.7f,.1f,.7f));const int A=2;
  for(int j=0;j<im.h;j++){F wy=y1-(j+.5f)/scale;vector<int> row;for(int i:all)if(fabsf(wy-s.g[i].c.y)<s.g[i].br+1)row.push_back(i);if(row.empty())continue;
- for(int i=0;i<im.w;i++){F ac[4]={0,0,0,0},fc[4]={0,0,0,0};
+ for(int i=0;i<im.w;i++){F ac[2][4]={},fc[2][4]={};
   for(int sub=0;sub<A*A;sub++){F px=x0+(i+(sub%A+.5f)/A)/scale,py=y1-(j+(sub/A+.5f)/A)/scale;vector<int> set;set.reserve(16);F zt=-1e9;for(int q:row){const G&g=s.g[q];F a=px-g.c.x,b=py-g.c.y,r2=g.br*g.br-a*a-b*b;if(r2>0){set.push_back(q);zt=max(zt,g.c.z+sqrtf(r2));}}
    if(set.empty())continue;V p(px,py,zt+1);int id=-1;bool hit=false;for(int k=0;k<110&&p.z>-120;k++){F d=s.map(p,set,&id);if(d<.06f){hit=true;break;}p.z-=max(.05f,d*.72f);}
    if(!hit)continue;s.map(p,set,&id);if(id<0)continue;const F e=.22f;auto N=[&](V a){return s.map(a,set);};V n=norm(V(N(p+V(e,0,0))-N(p-V(e,0,0)),N(p+V(0,e,0))-N(p-V(0,e,0)),N(p+V(0,0,e))-N(p-V(0,0,e))));
-   V col,bn;F ro,sp,bu=0,sh,ss_,me;sha(s,s.g[id],p,n,col,ro,sp,bu,sh,ss_,me,bn);
    F ao=0,wt=1;for(int k=1;k<=5;k++){F d=k*k*.9f+.8f;ao+=wt*max(0.f,d-s.map(p+n*d,all))/d;wt*=.72f;}ao=cl(1-ao*.42f);ao=ao*(.55f+.45f*cl(.5f+.5f*n.y+.35f));
    auto shadow=[&](V L,F mx){F r=1,t=2.2f;V o=p+n*.6f;for(int k=0;k<34&&t<mx;k++){V q=o+L*t;F d=s.map(q,all);if(s.headR){V l=s.headF.in(q);V u(l.x/25,l.y/34,(l.z-2)/27);F hd=(len(u)-1)*25;d=min(d,hd);}r=min(r,7*d/t);if(r<.01f)return 0.f;t+=cl(d,1.2f,14);}return cl(r);};
-   F shk=shadow(K,150);V v(0,0,1);
+   F shk=shadow(K,150);V v(0,0,1);for(int dd=0;dd<nd;dd++){s.d=ds[dd];V col,bn;F ro,sp,bu=0,sh,ss_,me;sha(s,s.g[id],p,n,col,ro,sp,bu,sh,ss_,me,bn);
    auto lit=[&](V L,V c,F vis,F wrap){F nl=dot(bn,L);F df=cl((nl+wrap)/(1+wrap))*vis;V hv=norm(L+v);F nh=max(0.f,dot(bn,hv)),a=max(.03f,ro*ro),a2=a*a,dn=nh*nh*(a2-1)+1;F D=a2/(M_PI*dn*dn);F fr=sp+(1-sp)*powf(1-max(0.f,dot(v,hv)),5);F g=1/(4*mixf(max(.08f,cl(nl))*1.f,1,.35f));F S=D*fr*g*cl(nl*4)*vis;V o=col*c*(df*(1-me))+(me>0?col:V(1,1,1))*c*min(S,6.f)*.8f;return o;};
    V o=lit(K,V(2.35f,2.2f,2.02f),shk,.12f+.25f*ss_);if(ss_>.5f)o=o+col*V(.15f,.05f,.03f)*cl(dot(bn,K)+.5f)*(1-cl(dot(bn,K)))*mixf(.5f,1,shk);
    o=o+lit(Fl,V(.34f,.4f,.55f),ao,.4f);o=o+lit(R1,V(2.2f,2.7f,3.6f),ao,0)+lit(R2,V(2.4f,2.3f,2.6f),ao,0);
    F fz=powf(1-cl(dot(bn,v)),3);o=o+(V(.6f,.72f,1.f)*(fz*.42f*ao*cl(.6f+n.y*.5f)));o=o+mixv(col,V(1,1,1),.35f)*sh*powf(1-cl(dot(bn,v)),2)*.28f*ao;
    o=o+col*(V(.30f,.33f,.42f)*(.5f+.5f*bn.y)+V(.13f,.1f,.1f)*(.5f-.5f*bn.y))*ao*(1-me);V rf=bn*(2*bn.z)-v;F fr=sp+(1-sp)*powf(1-cl(bn.z),5);o=o+env(rf)*(me>0?col:V(1,1,1))*fr*(1-ro)*(1-ro)*(me>0?1.2f:.9f)*ao;
    auto tone=[](F x){x*=.60f;return powf(cl(x*(2.51f*x+.03f)/(x*(2.43f*x+.59f)+.14f)),1/2.2f);};F c3[3]={tone(o.x),tone(o.y),tone(o.z)};F al=s.g[id].m==WATER?cl(.34f+fr*3+.45f*(1-bn.z)+.3f*cl(o.x-.6f)):1;
-   for(int k=0;k<3;k++)ac[k]+=c3[k]*al;ac[3]+=al;const G&g=s.g[id];bool f=(g.tag&2)&&!s.raised&&(isHeadBefore(s,p)||(s.who==2&&(g.tag&4)));if(f){for(int k=0;k<3;k++)fc[k]+=c3[k];fc[3]+=1;}}
-  F*q=&im.c[(j*im.w+i)*4];for(int k=0;k<4;k++)q[k]=ac[k]/(A*A);if(front){q=&front->c[(j*im.w+i)*4];for(int k=0;k<4;k++)q[k]=fc[k]/(A*A);}}}
+   for(int k=0;k<3;k++)ac[dd][k]+=c3[k]*al;ac[dd][3]+=al;const G&g=s.g[id];bool f=(g.tag&2)&&!s.raised&&(isHeadBefore(s,p)||(s.who==2&&(g.tag&4)));if(f){for(int k=0;k<3;k++)fc[dd][k]+=c3[k];fc[dd][3]+=1;}}}
+  for(int d=0;d<nd;d++){F*q=&out[d].c[(j*im.w+i)*4];for(int k=0;k<4;k++)q[k]=ac[d][k]/(A*A);if(front){q=&front[d].c[(j*im.w+i)*4];for(int k=0;k<4;k++)q[k]=fc[d][k]/(A*A);}}}}
 }
 static void save(const string&n,const Img&im){FILE*f=fopen(n.c_str(),"wb");fwrite(&im.w,4,1,f);fwrite(&im.h,4,1,f);vector<unsigned char> b(im.w*im.h*4);for(int i=0;i<im.w*im.h;i++){F a=im.c[i*4+3];for(int k=0;k<3;k++)b[i*4+k]=a>0?cl(im.c[i*4+k]/a)*255+.5f:0;b[i*4+3]=cl(a)*255+.5f;}fwrite(b.data(),1,b.size(),f);fclose(f);}
 
@@ -228,8 +228,8 @@ static void head(Scene&s,int who){F y=who==2?.42f:.3f;Fr f;f.o=V(0,0,0);f.y=V(0,
  Fr g=turn(f,V(0,who==2?-4:3,25.5f),0,0,0);for(int i=-1;i<2;i+=2){Fr e=turn(g,V(i*10.2f,0,-1),0,i*.22f,0);G&l=s.add(LENS,1);l.f=e;l.p.push_back(bx(e,V(0,0,0),V(8.4f,6.6f,1.5f),1.4f));G&r=s.add(LEATHER,1);r.f=e;r.p.push_back(bx(e,V(0,5.8f,.2f),V(9.2f,1.7f,1.9f),1));r.p.push_back(rc(e.out(V(i*8.5f,4.5f,0)),f.out(V(i*22.5f,who==2?1:4,-4)),1.5f,1.4f));}
  G&r=s.add(LEATHER,1);r.f=g;r.p.push_back(rc(g.out(V(-3,3,0)),g.out(V(3,3,0)),1.4f,1.4f));}
 
-int main(int c,char**a){ifstream in(a[1]);string line;while(getline(in,line)){istringstream q(line);string out;int who,dr;F scale,puff,v[15];q>>out>>who>>dr>>scale>>puff;for(int i=0;i<15;i++)q>>v[i];Scene s;Img im,fr;
- if(who<3){s.d=dress(who,dr);body(s,who,v,puff);render(s,v[0]-215,v[1]-175,v[0]+215,v[1]+215,scale,im,&fr);save(out+".f",fr);}
- else if(who<20){s.d=dress(2,dr);F x0,y0,x1,y1;prop(s,who-10,x0,y0,x1,y1);render(s,x0,y0,x1,y1,scale,im,nullptr);}
- else{s.d=dress(who-20,0);head(s,who-20);render(s,-34,-46,34,50,scale,im,nullptr);}
- save(out,im);}}
+int main(int c,char**a){ifstream in(a[1]);string line;while(getline(in,line)){istringstream q(line);string out;int who,dr;F scale,puff,v[16];q>>out>>who>>dr>>scale>>puff;for(int i=0;i<16;i++)q>>v[i];Scene s;Img im[2],fr[2];
+ if(who<3){vector<Dress> ds;if(dr==2)ds={dress(who,0),dress(who,1)};else ds={dress(who,dr)};s.d=ds[0];body(s,who,v,puff);render(s,v[0]-215,v[1]-175,v[0]+215,v[1]+215,scale,ds,im,fr);save(out+".f",fr[0]);if(dr==2){save(out+".b",im[1]);save(out+".b.f",fr[1]);}}
+ else if(who<20){s.d=dress(2,dr);F x0,y0,x1,y1;prop(s,who-10,x0,y0,x1,y1);render(s,x0,y0,x1,y1,scale,{s.d},im,nullptr);}
+ else{s.d=dress(who-20,0);head(s,who-20);render(s,-34,-46,34,50,scale,{s.d},im,nullptr);}
+ save(out,im[0]);}}

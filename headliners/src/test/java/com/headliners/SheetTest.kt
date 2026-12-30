@@ -33,7 +33,7 @@ class SheetTest {
         val rig = rig()
         for (w in Who.entries) for (dress in 0..1) {
             val b = Bitmap.createBitmap(1960, 1360, Bitmap.Config.ARGB_8888); b.eraseColor(0xFF39415A.toInt()); val c = Canvas(b); val reel = rig.reel(w, dress); var n = 0
-            fun put(name: String, set: Fighter.() -> Unit) { val f = Fighter(0, w); f.set(); val v = Poses.target(f, 1f).first.v.copyOf(16); if (f.move?.id == "puff") v[15] = .9f
+            fun put(name: String, set: Fighter.() -> Unit) { val f = Fighter(0, w); f.set(); val v = Poses.target(f, 1f).first.v.copyOf(); if (f.move?.id == "puff") v[Pose.PUFF] = .9f
                 val q = reel.pick(v, null); assertTrue("$w $dress $name ${Pose.gap(q.v, v)}", Pose.gap(q.v, v) < 16f)
                 c.save(); c.translate(130f + n % 7 * 280, 330f + n / 7 * 335); c.scale(1.05f, 1.05f); rig.draw(c, w, q, dress); c.restore(); n++ }
             for (m in Moves.all(w)) put(m.id) { begin(m); t = m.startup }

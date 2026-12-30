@@ -1,9 +1,9 @@
 package com.headliners.game
 
 enum class Who(val title: String, val style: String, val hp: Int, val walk: Float, val power: Float, val reach: Float, val line: String) {
-    FLAG("Flagman", "All-rounder", 1040, 5.5f, 1.05f, 1.08f, "Front row. Every time."),
-    BASS("Bassline", "Powerhouse", 1060, 4.3f, 1.08f, 1f, "Did you feel that drop?"),
-    RED("Red Bucket", "Speedster", 1000, 6.3f, 1f, 1.04f, "Stay hydrated."),
+    FLAG("Flagman", "Kickboxer", 1040, 5.5f, 1.05f, 1.08f, "Front row. Every time."),
+    BASS("Bassline", "Heavyweight", 1060, 4.3f, 1.08f, 1f, "Did you feel that drop?"),
+    RED("Red Bucket", "Showman", 1000, 6.3f, 1f, 1.04f, "Stay hydrated."),
 }
 
 /** How a blow has to be blocked. */
@@ -26,12 +26,12 @@ class Move(
 
 object Moves {
     private val normals = listOf(
-        Move("jab", "Jab", 4, 3, 8, 34, 20f, 132f, 160f, 255f, stun = 14, push = 4f, chain = "cross"),
-        Move("cross", "Cross", 5, 3, 11, 44, 20f, 145f, 155f, 250f, stun = 17, push = 4.5f, chain = "hook"),
-        Move("hook", "Hook", 7, 4, 17, 64, 10f, 140f, 150f, 265f, stun = 21, push = 9f),
-        Move("kick", "Roundhouse", 9, 4, 16, 78, 20f, 172f, 130f, 265f, stun = 19, push = 9f),
-        Move("axe", "Axe Kick", 17, 4, 17, 84, 10f, 160f, 60f, 270f, guard = Guard.HIGH, stun = 22, push = 6f, lunge = 3f),
-        Move("upper", "Uppercut", 6, 5, 21, 68, 0f, 120f, 110f, 310f, stun = 20, push = 3f, pop = 13.5f),
+        Move("jab", "Jab", 4, 3, 8, 34, 20f, 132f, 160f, 290f, stun = 14, push = 4f, chain = "cross"),
+        Move("cross", "Cross", 5, 3, 11, 44, 20f, 145f, 155f, 290f, stun = 17, push = 4.5f, chain = "hook"),
+        Move("hook", "Hook", 7, 4, 17, 64, 10f, 140f, 150f, 290f, stun = 21, push = 9f),
+        Move("kick", "Roundhouse", 9, 4, 16, 78, 20f, 172f, 130f, 295f, stun = 19, push = 9f),
+        Move("axe", "Axe Kick", 17, 4, 17, 84, 10f, 160f, 60f, 290f, guard = Guard.HIGH, stun = 22, push = 6f, lunge = 3f),
+        Move("upper", "Uppercut", 6, 5, 21, 68, 0f, 120f, 110f, 335f, stun = 20, push = 3f, pop = 13.5f),
         Move("sweep", "Sweep", 8, 4, 19, 58, 10f, 168f, 0f, 70f, guard = Guard.LOW, down = true, push = 5f),
         Move("airpunch", "Air Punch", 5, 40, 0, 52, 0f, 115f, -20f, 150f, guard = Guard.HIGH, stun = 19, push = 5f, air = true),
         Move("airkick", "Flying Kick", 7, 40, 0, 70, 10f, 140f, -30f, 120f, guard = Guard.HIGH, stun = 21, push = 7f, air = true),

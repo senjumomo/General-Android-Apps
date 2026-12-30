@@ -61,6 +61,17 @@ class ScreenTest {
         shoot("tablet_select", 1280, 960, keep = false) { press("play:VERSUS") }
     }
 
+    /** Two computer players for a few seconds, frame by frame, to watch how it moves: FILM=1, then ffmpeg over build/film. */
+    @Test fun film() {
+        org.junit.Assume.assumeTrue(System.getenv("FILM") != null)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2); val dir = File("build/film").also { it.deleteRecursively(); it.mkdirs() }; var n = 0
+        for ((a, b, at) in listOf(Triple(Who.FLAG, Who.RED, Place.MAIN), Triple(Who.BASS, Who.FLAG, Place.SUNSET), Triple(Who.RED, Who.BASS, Place.LATE))) {
+            val v = view(1280, 576, true); v.play = Play.VERSUS; v.picks = arrayOf(a, b); v.place = at; v.start(); v.demo = Brain(0, 4, 3); v.run(20)
+            repeat(95 + 270) { v.run(1); val p = Bitmap.createBitmap(1280, 576, Bitmap.Config.ARGB_8888); v.render(Canvas(p)); val f = File(dir, "%05d.jpg".format(n++)); if (n % 8 == 0) pool.submit {}.get(); pool.submit { f.outputStream().use { p.compress(Bitmap.CompressFormat.JPEG, 90, it) }; p.recycle() } }
+        }
+        pool.shutdown(); pool.awaitTermination(1, java.util.concurrent.TimeUnit.MINUTES)
+    }
+
     private fun GameView.touch(a: Int, x: Float, y: Float) { val e = MotionEvent.obtain(0, 0, a, x * height / 720, y * height / 720, 0); onTouchEvent(e); e.recycle() }
     private fun GameView.tap(id: String) { render(Canvas(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888))); val b = buttons().last { it.id == id }.box; touch(MotionEvent.ACTION_DOWN, b.centerX(), b.centerY()); touch(MotionEvent.ACTION_UP, b.centerX(), b.centerY()) }
 

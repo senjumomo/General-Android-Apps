@@ -55,6 +55,8 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
     private var from = Mode.TITLE
     private var page = Who.FLAG
     private var brain: Brain? = null
+    /** Plays the first side as well, so a match can be watched. */
+    internal var demo: Brain? = null
     private val poses = Array(2) { Poses.guard.getValue(Who.FLAG).copy() }
     private val ghosts = List(2) { ArrayList<Ghost>() }
     private val puffs = FloatArray(2)
@@ -104,24 +106,24 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
         while (spare >= 1f) { spare -= 1f; tick(g); if (mode != Mode.FIGHT) return }
     }
 
-    private val want = FloatArray(16)
+    private val want = FloatArray(Pose.SIZE)
     /** Both sides may pick the same person, so the second one changes clothes. */
     private fun dress(i: Int) = if (i == 1 && picks[0] == picks[1]) 1 else 0
     private val loaded get() = (0..1).all { rig.ready(picks[it], dress(it)) }
 
     fun tick(g: Fight) {
-        feed(g); brain?.step(g)
+        feed(g); brain?.step(g); demo?.step(g)
         g.step()
         for (e in g.events) { magic.on(e); sound?.play(e); buzz(e) }
         g.events.clear()
         if (g.showT == 0) for (p in g.f) {
             val i = p.index
-            if (g.freeze == 0) { val (to, k) = Poses.target(p, clock); poses[i].towards(to, k); magic.trail(p) }
+            if (g.freeze == 0) { val (to, k) = Poses.target(p, clock); poses[i].towards(to, k); magic.trail(p); if (sound != null) ahead(i, to, k) }
             val full = if (p.move?.id == "puff" && p.phase == 1) (if (p.countered) 1.35f else .9f) else 0f
             puffs[i] += (full - puffs[i]) * .35f
             val hp = p.hp.toFloat() / p.who.hp; if (p.act !in Fight.STUNNED || hp > shown[i]) shown[i] += (hp - shown[i]) * .09f
             val trail = p.act == Act.DASH || (p.move?.let { it.rank == 1 && it.shot == null && p.phase == 1 } == true)
-            poses[i].v.copyInto(want); want[15] = puffs[i]; frames[i] = rig.reel(p.who, dress(i)).pick(want, frames[i])
+            poses[i].v.copyInto(want); want[Pose.PUFF] = puffs[i]; frames[i] = rig.reel(p.who, dress(i)).pick(want, frames[i])
             if (trail && g.ticks % 3 == 0) ghosts[i] += Ghost(frames[i]!!, p.x, p.y, p.face)
             if (ghosts[i].size > 3 || (!trail && g.ticks % 3 == 0 && ghosts[i].isNotEmpty())) ghosts[i].removeAt(0)
             if (p.combo > 1) { comboShown[i] = p.combo; comboAge[i] = 0f } else comboAge[i] += 1 / 60f
@@ -134,6 +136,13 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
         val half = wide / 2 / zoom; cam = if (half * 2 >= Fight.WIDE) Fight.WIDE / 2 else cam.coerceIn(half, Fight.WIDE - half)
         sound?.hot = g.f.any { it.hp < it.who.hp * .3f }
         if (g.stage == Stage.OVER && g.clock > 60) { go(Mode.OVER) }
+    }
+
+    private val next = Pose(*FloatArray(Pose.SIZE))
+    /** Has the frames a fighter will pass through next opened before they are needed. */
+    private fun ahead(i: Int, to: Pose, k: Float) {
+        val reel = rig.reel(picks[i], dress(i)); poses[i].v.copyInto(next.v); next.v[Pose.PUFF] = puffs[i]
+        for (n in 1..5) { next.towards(to, k); if (n != 1 && n != 4) rig.soon(reel.pick(next.v, frames[i])) }
     }
 
     private fun buzz(e: Event) {
@@ -306,8 +315,8 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
     private fun wash(c: Canvas, l: Float, t: Float, r: Float, b: Float, x0: Float, y0: Float, x1: Float, y1: Float, a: Int, z: Int) { pen.fill.color = -1; pen.fill.shader = LinearGradient(x0, y0, x1, y1, a, z, Shader.TileMode.CLAMP); c.drawRect(l, t, r, b, pen.fill); pen.fill.shader = null }
 
     /** A fighter waiting in a menu, breathing. */
-    private fun body(c: Canvas, w: Who, x: Float, y: Float, z: Float, face: Int, alt: Boolean = false, i: Int = w.ordinal) {
-        glow.dark(c, x - 4 * z * face, y - 2 * z, 112f * z, 15f * z, .95f); val b = sin(clock * 2.5f + i * 1.7f) * .0045f
+    private fun body(c: Canvas, w: Who, x: Float, y: Float, size: Float, face: Int, alt: Boolean = false, i: Int = w.ordinal) {
+        val z = size * .93f; glow.dark(c, x - 4 * z * face, y - 2 * z, 112f * z, 15f * z, .95f); val b = sin(clock * 2.5f + i * 1.7f) * .0045f
         c.save(); c.translate(x, y); c.scale(z * face * (1 - b * .5f), z * (1 + b)); val d = if (alt) 1 else 0; rig.draw(c, w, rig.still(w, d), d, clock + i); c.restore()
     }
     private fun face(c: Canvas, w: Who, x: Float, y: Float, z: Float, dir: Int) { c.save(); c.translate(x, y); c.scale(z * dir, z); rig.head(c, w); c.restore() }
@@ -363,8 +372,8 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
         c.save(); c.scale(bz, bz); c.translate(0f, -Arena.FLOOR); stage().draw(c, cam, wide / bz, clock, hype, zoom / bz); c.restore()
         if (g.showing >= 0) { pen.rect(c, -wide, -1200f, wide, 400f, fade(0xFF05060C.toInt(), .66f)) }
         c.scale(zoom, zoom); c.translate(-cam, 34f)
-        val now = Array(2) { i -> frames[i] ?: rig.reel(picks[i], dress(i)).let { r -> poses[i].v.copyInto(want); want[15] = 0f; r.pick(want, null) } }
-        if (place.gloss > 0) for (p in g.f) { c.save(); c.translate(p.x, p.y + 3); c.scale(p.face.toFloat(), -1f); rig.draw(c, p.who, now[p.index], dress(p.index), clock, p.vx * p.face, place.gloss * (1 - p.y / 500).coerceIn(.2f, 1f), prop = false); c.restore() }
+        val now = Array(2) { i -> frames[i] ?: rig.reel(picks[i], dress(i)).let { r -> poses[i].v.copyInto(want); want[Pose.PUFF] = 0f; r.pick(want, null) } }
+        if (place.gloss > 0) for (p in g.f) { c.save(); c.translate(p.x, p.y + 3); c.scale(p.face.toFloat(), -1f); rig.draw(c, p.who, now[p.index], dress(p.index), clock, p.vx * p.face, place.gloss * (1 - p.y / 500).coerceIn(.2f, 1f), prop = false, pose = poses[p.index].v); c.restore() }
         for (p in g.f) { val k = (1 - p.y / 900).coerceIn(.2f, 1f); val x = p.x + now[p.index].v[0] * p.face * .6f; glow.dark(c, x, 1f, 128f * k, 19f * k, .85f); glow.dark(c, x, 1f, 70f * k, 9f * k, .7f) }
         val order = if (g.f[0].act == Act.ATTACK || g.f[1].act in Fight.STUNNED) intArrayOf(1, 0) else intArrayOf(0, 1)
         for (s in g.shots) if (s.kind == ShotKind.BUCKET) magic.shot(c, s, rig, dress(s.owner), clock)
@@ -373,7 +382,7 @@ class GameView(ctx: Context, private val sound: Sound?, photographs: Boolean = t
             ghosts[i].forEachIndexed { n, q -> c.save(); c.translate(q.x, -q.y); c.scale(q.face.toFloat(), 1f); rig.draw(c, p.who, q.frame, d, clock, 0f, .12f + n * .08f, false); c.restore() }
             val jolt = if (g.freeze > 0 && p.act in Fight.STUNNED) sin(clock * 160f) * 5f else 0f
             c.save(); c.translate(p.x + jolt, -p.y); c.scale(p.face.toFloat(), 1f)
-            rig.draw(c, p.who, now[i], d, clock, p.vx * p.face, if (p.invulnerable > 0 && p.act == Act.RISE && g.ticks % 6 < 3) .5f else 1f, prop = !(p.move?.id == "toss" && p.phase == 1))
+            rig.draw(c, p.who, now[i], d, clock, p.vx * p.face, if (p.invulnerable > 0 && p.act == Act.RISE && g.ticks % 6 < 3) .5f else 1f, prop = !(p.move?.id == "toss" && p.phase == 1), pose = poses[i].v)
             if (p.move?.id == "whip" && p.phase >= 1 && p.t < 30) { val k = minOf(1f, (p.t - 12) / 2f) * (if (p.phase == 2) maxOf(0f, 1 - (p.t - 19) / 11f) else 1f); val h = rig.grip(now[i]); rig.ribbon(c, h[0], h[1], maxOf(h[0], 122f) + 205f * k, -178f + 14 * sin(clock * 20), 74f, clock * 2, 1.1f) }
             c.restore()
         }
