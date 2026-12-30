@@ -1,6 +1,6 @@
 # General Android Apps
 
-Two Android apps (Kotlin + Jetpack Compose) and a game, each its own module.
+Two Android apps (Kotlin + Jetpack Compose) and two games, each its own module.
 
 ## Bestiary — a field guide to the strange (`:bestiary`)
 
@@ -36,14 +36,27 @@ The sea walked out and never came back. You are a small lamplighter in a copper 
 
 Screenshots are in `longebb/screenshots/` and are redrawn by the tests.
 
+## Headliners — a festival fighting game (`:headliners`)
+
+Three fighters, three stages, best of three rounds.
+
+- **Fighters:** Flagman (all-rounder), Bassline (powerhouse) and Red Bucket (speedster), each with three specials and a super. They can be renamed in the game.
+- **Modes:** a four-fight arcade run, versus the computer at three levels, two players on one phone, and training.
+- **Fighting:** three-hit chains that run on into specials and supers, launchers, sweeps, overheads, throws, dashes, and high and low blocking. Touch, controller or keyboard.
+- **Faces:** if `headliners/src/main/assets/heads/{flag,bass,red}.webp` exist they are used as the fighters' heads. They come from a real photograph, so they are not in the repository, and drawn faces are used without them.
+- **Made in code:** `game/` is plain Kotlin rules in fixed ticks, `ui/` draws them on a `View`, and all sound and music is synthesised. No runtime dependencies.
+
+Screenshots are in `headliners/screenshots/`, with the drawn faces, and are redrawn by the tests.
+
 ## Build
 
 ```
 ./gradlew :bestiary:assembleDebug          # Bestiary APK
 ./gradlew :app:assembleDebug               # Lumen APK
 ./gradlew :longebb:assembleRelease          # The Long Ebb APK
+./gradlew :headliners:assembleRelease       # Headliners APK
 ./gradlew testDebugUnitTest                # physics/astronomy tests + screenshot tests
 ./gradlew :bestiary:recordRoborazziDebug   # re-render screenshots (Robolectric)
 ```
 
-Fonts: Fraunces, Manrope and IM Fell DW Pica, SIL Open Font License.
+Fonts: Fraunces, Manrope, IM Fell DW Pica, Anton and Barlow Condensed, SIL Open Font License.
