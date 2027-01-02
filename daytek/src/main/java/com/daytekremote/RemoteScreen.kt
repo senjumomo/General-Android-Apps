@@ -32,7 +32,6 @@ import androidx.compose.material3.ripple
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,7 +46,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -61,7 +59,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 
 private class Palette(val body: Color, val key: Color, val pressed: Color, val ink: Color, val dim: Color, val onPressed: Color)
@@ -93,10 +90,9 @@ private val KeyText = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Se
 private val LcdText = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, color = LcdInk)
 
 @Composable
-fun RemoteScreen(remote: Remote, dark: Boolean = isSystemInDarkTheme()) =
+fun RemoteScreen(remote: Remote, dark: Boolean = isSystemInDarkTheme(), onReport: () -> Unit = {}) =
     CompositionLocalProvider(LocalPalette provides if (dark) Dark else Day, LocalIndication provides ripple()) {
         LaunchedEffect(remote) { while (true) { remote.tick(); delay(15_000) } }
-        var fixOpen by rememberSaveable { mutableStateOf(false) }
         var timerOpen by rememberSaveable { mutableStateOf(false) }
         BoxWithConstraints(Modifier.fillMaxSize().background(LocalPalette.current.body).statusBarsPadding().navigationBarsPadding()) {
             val ring = (maxHeight - 526.dp).coerceIn(216.dp, 290.dp)
@@ -114,12 +110,9 @@ fun RemoteScreen(remote: Remote, dark: Boolean = isSystemInDarkTheme()) =
                 Spacer(Modifier.height(10.dp))
                 Extras(remote) { timerOpen = true }
                 Spacer(Modifier.height(8.dp))
-                Row {
-                    Push(remote.fix?.let { "°C fix is on (${it.id})" } ?: "AC shows °F? Fix it", true) { fixOpen = true }
-                }
+                Row { Push("Share what was sent", true, onReport) }
             }
         }
-        if (fixOpen) FixDialog(remote) { fixOpen = false }
         if (timerOpen) TimerDialog(remote) { timerOpen = false }
     }
 
@@ -292,8 +285,8 @@ private fun RowScope.Push(label: String, enabled: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
-private fun RowScope.KeyBox(label: String, color: Color, ink: Color, height: Dp = 48.dp, action: () -> Modifier) = Box(
-    Modifier.weight(1f).height(height).clip(RoundedCornerShape(14.dp)).background(color).then(action()),
+private fun RowScope.KeyBox(label: String, color: Color, ink: Color, action: () -> Modifier) = Box(
+    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(color).then(action()),
     contentAlignment = Alignment.Center,
 ) { Text(label, style = KeyText, color = ink) }
 
@@ -316,72 +309,10 @@ private fun TimerDialog(remote: Remote, close: () -> Unit) = Dialog(close) {
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             if (running > 0) Push("Cancel timer", true) { remote.timer(0); close() } else Push("Close", true, close)
-            Primary("Set timer") { remote.timer(hours); close() }
+            val set = tap { remote.timer(hours); close() }
+            KeyBox("Set timer", Amber, OnAmber) { Modifier.clickable(role = Role.Button, onClick = set) }
         }
     }
-}
-
-/**
- * Sends the whole search while the user watches the AC. When they see °C, the last few
- * trials are checked one at a time, newest first, to find the one that did it.
- */
-@Composable
-private fun FixDialog(remote: Remote, close: () -> Unit) = Dialog({ remote.stopSearch(); close() }, DialogProperties(dismissOnClickOutside = false)) {
-    val p = LocalPalette.current
-    val all = Fix.SEARCH
-    // Where the user saw °C, and how many trials before it have been ruled out; -1 while searching.
-    var seenAt by rememberSaveable { mutableIntStateOf(-1) }
-    var ruledOut by rememberSaveable { mutableIntStateOf(0) }
-    // A function, because a tap needs the list for the position it has just set.
-    fun suspects() = if (seenAt < 0) emptyList() else (seenAt downTo maxOf(0, seenAt - 9)).map { all[it] }
-    val suspects = suspects()
-    val suspect = suspects.getOrNull(ruledOut)
-    val done = remote.searchAt >= all.size
-    fun check(n: Int) { ruledOut = n; suspects().getOrNull(n)?.let(remote::check) }
-    fun search() { seenAt = -1; ruledOut = 0; remote.search() }
-
-    // The screen must stay on: a sleeping phone stops sending.
-    val view = LocalView.current
-    DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
-
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.body).padding(22.dp), Arrangement.spacedBy(14.dp)) {
-        val (title, text) = when {
-            remote.searching -> "Searching: ${remote.searchAt + 1} of ${all.size}" to
-                "Keep the phone pointed at the AC and watch its display. Tap as soon as it shows °C."
-            suspect != null -> "Which one was it? ${ruledOut + 1} of ${suspects.size}" to
-                "The app sends °F first, then one signal from just before you tapped. Wait for the second one. What does the AC show?"
-            seenAt >= 0 -> "Not found" to "None of the last ${suspects.size} signals gave °C again. You can go on with the search."
-            done -> "Nothing found" to "The app tried all ${all.size}. Close this and tell Claude that the whole search failed."
-            else -> "Get °C back" to
-                "The app sends ${all.size} slightly different signals by itself, in about 5 minutes. Prop the phone up so it points at the AC, then watch the AC's display. Its fan, swing or timer may change during the search."
-        }
-        Text(title, style = KeyText.copy(fontSize = 20.sp, lineHeight = 26.sp), color = p.ink)
-        Text(text, style = KeyText.copy(fontWeight = FontWeight.Normal, lineHeight = 21.sp), color = p.ink)
-        when {
-            remote.searching -> {
-                Row { Primary("It shows °C!", 72.dp) { remote.stopSearch(); seenAt = minOf(remote.searchAt, all.lastIndex); check(0) } }
-                Row { Push("Pause", true, remote::stopSearch) }
-            }
-            suspect != null -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Push("Still °F", true) { check(ruledOut + 1) }
-                    Primary("°C") { remote.keepFix(suspect); close() }
-                }
-                Row { Push("Send both again", true) { check(ruledOut) } }
-            }
-            else -> {
-                Row { Primary(if (done) "Search again" else if (remote.searchAt > 0) "Go on from ${remote.searchAt + 1}" else "Start", onClick = ::search) }
-                if (remote.fix != null) Row { Push("Remove the fix", true) { remote.keepFix(null); close() } }
-            }
-        }
-        Row { Push("Close", true) { remote.stopSearch(); close() } }
-    }
-}
-
-@Composable
-private fun RowScope.Primary(label: String, height: Dp = 48.dp, onClick: () -> Unit) {
-    val tap = tap(onClick)
-    KeyBox(label, Amber, OnAmber, height) { Modifier.clickable(role = Role.Button, onClick = tap) }
 }
 
 @Composable

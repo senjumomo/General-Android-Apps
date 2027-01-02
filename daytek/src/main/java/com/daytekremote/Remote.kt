@@ -1,11 +1,9 @@
 package com.daytekremote
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -15,21 +13,22 @@ class Remote(
     private val scope: CoroutineScope,
     initial: AcState = AcState(),
     private val now: () -> Long = System::currentTimeMillis,
-    initialFix: Fix? = null,
-    private val saveFix: (Fix?) -> Unit = {},
     private val save: (AcState) -> Unit = {},
 ) {
     val hasBlaster get() = sender.available
 
     var state by mutableStateOf(initial)
         private set
-    /** What makes the AC show °C, once found. */
-    var fix by mutableStateOf(initialFix)
-        private set
     var sending by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
+
+    /** The latest signals, newest last, to compare with what the AC did. */
+    private val log = ArrayDeque<String>()
+
+    fun report() = "Daytek Remote ${BuildConfig.VERSION_NAME}\nNow: $state\n" +
+        log.joinToString("\n").ifEmpty { "Nothing sent since the app was opened" }
 
     private val queue = ArrayDeque<Pair<Press, IntArray>>()
 
@@ -60,58 +59,6 @@ class Remote(
         it.copy(timerAt = if (hours == 0) 0 else now() + hours.coerceIn(1, MAX_HOURS) * HOUR)
     }
 
-    /** How far the search for the °C setting has come; it can stop and go on. */
-    var searchAt by mutableIntStateOf(0)
-        private set
-    var searching by mutableStateOf(false)
-        private set
-    private var trials: Job? = null
-
-    /** Sends the whole search, from where it stopped, until [stopSearch]. */
-    fun search() {
-        if (searchAt >= Fix.SEARCH.size) searchAt = 0
-        searching = true
-        runTrials {
-            while (searchAt < Fix.SEARCH.size) {
-                transmitOn(Fix.SEARCH[searchAt])
-                delay(SEARCH_GAP_MS)
-                searchAt++
-            }
-            // Some trials set a timer or a fan speed; this puts the AC back.
-            transmitOn(null)
-            searching = false
-        }
-    }
-
-    fun stopSearch() {
-        trials?.cancel()
-        searching = false
-    }
-
-    /** Brings back °F with a plain signal, then sends [trial] alone. */
-    fun check(trial: Fix) = runTrials {
-        transmitOn(null)
-        delay(CHECK_GAP_MS)
-        transmitOn(trial)
-    }
-
-    private fun runTrials(block: suspend () -> Unit) {
-        tick()
-        trials?.cancel()
-        queue.clear()
-        keep(state.copy(on = true, sleep = false, timerAt = 0))
-        trials = scope.launch { block() }
-    }
-
-    private suspend fun transmitOn(trial: Fix?) {
-        error = sender.send(Signal.HZ, Signal.pattern(Signal.bytes(state, Press.Power, 0, trial)))
-    }
-
-    fun keepFix(found: Fix?) {
-        fix = found
-        saveFix(found)
-    }
-
     /** Follows the AC when its timer runs out. */
     fun tick() {
         if (state.timerAt != 0L && now() >= state.timerAt) keep(state.copy(on = !state.on, timerAt = 0))
@@ -121,13 +68,13 @@ class Remote(
     private fun press(press: Press, evenWhenOff: Boolean = press == Press.Power, change: (AcState) -> AcState) {
         tick()
         keep(change(state))
-        if (state.on || evenWhenOff) send(press, fix)
-    }
-
-    private fun send(press: Press, fix: Fix?) {
+        if (!state.on && !evenWhenOff) return
         // Quick taps on one key need only the last result.
         if (queue.lastOrNull()?.first == press) queue.removeLast()
-        queue += press to Signal.pattern(Signal.bytes(state, press, hoursLeft, fix))
+        val bytes = Signal.bytes(state, press, hoursLeft)
+        queue += press to Signal.pattern(bytes)
+        log += "$press: " + bytes.joinToString(" ") { "%02X".format(it) }
+        if (log.size > 40) log.removeFirst()
         if (!sending) {
             sending = true
             scope.launch { drain() }
@@ -155,7 +102,5 @@ class Remote(
         const val HOUR = 3_600_000L
         const val MAX_HOURS = 24
         const val GAP_MS = 120L
-        const val SEARCH_GAP_MS = 300L
-        const val CHECK_GAP_MS = 1_500L
     }
 }

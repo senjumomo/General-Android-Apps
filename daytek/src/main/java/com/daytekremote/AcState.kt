@@ -13,9 +13,14 @@ enum class FanSpeed(val label: String, val bits: Int) {
     Auto("Auto", 0x00), Low("Low", 0xC0), Mid("Mid", 0x80), High("High", 0x40)
 }
 
-/** What was pressed. The AC is told this along with the whole state. */
+/**
+ * What was pressed. The AC is told this along with the whole state.
+ *
+ * The published rules give Temp the code 7C. That may be what switched the real AC's display
+ * to °F, so Temp goes out as 00: with that code the AC takes over the state and stays on.
+ */
 enum class Press(val code: Int) {
-    Power(0x00), Mode(0x01), Temp(0x7C), Fan(0x05), SwingUpDown(0x04), SwingLeftRight(0x07),
+    Power(0x00), Mode(0x01), Temp(0x00), Fan(0x05), SwingUpDown(0x04), SwingLeftRight(0x07),
     Turbo(0x0A), Eco(0x0D), Sleep(0x09), HeatBoost(0x1A), Display(0x0B), Timer(0x7C)
 }
 

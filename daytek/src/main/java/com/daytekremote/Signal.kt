@@ -15,7 +15,7 @@ object Signal {
     private const val CANCEL_TIMER = 0xDF
 
     /** [hours] is what is left on the timer, 0 for none. */
-    fun bytes(s: AcState, press: Press, hours: Int = 0, fix: Fix? = null): IntArray {
+    fun bytes(s: AcState, press: Press, hours: Int = 0): IntArray {
         // The timer byte leads its pair, unlike the rest.
         val timer = when {
             hours == 0 -> if (press == Press.Timer) CANCEL_TIMER else NO_TIMER
@@ -27,10 +27,8 @@ object Signal {
         val air = s.fan.bits or bit(s.swingLeftRight, 0x10) or (if (s.swingUpDown) 0x04 else 0x08) or
             bit(s.on, 0x02) or bit(s.sleep, 0x01)
         val climate = s.mode.bits or (s.temp - AcState.MIN)
-        val out = intArrayOf(timer, timer xor 0xFF) +
+        return intArrayOf(timer, timer xor 0xFF) +
             listOf(options, press.code, air, climate, 0x55).flatMap { listOf(it xor 0xFF, it) }
-        if (fix != null) for (i in listOf(fix.at - 1, fix.at)) out[i] = out[i] xor fix.mask
-        return out
     }
 
     /** Pulse and gap lengths in microseconds, starting and ending on a pulse. */
