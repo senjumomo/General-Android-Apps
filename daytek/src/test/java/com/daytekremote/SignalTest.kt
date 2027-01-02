@@ -23,7 +23,7 @@ class SignalTest {
         assertEquals("ff 00 ff 00 f2 0d f5 0a d7 28 aa 55", hex(cool24, Press.Eco))
         assertEquals("ff 00 f7 08 f5 0a f5 0a d7 28 aa 55", hex(cool24.copy(turbo = true), Press.Turbo))
         assertEquals("ff 00 fe 01 f4 0b f5 0a d7 28 aa 55", hex(cool24.copy(display = true), Press.Display))
-        assertEquals("ff 00 ff 00 f6 09 34 cb d7 28 aa 55", hex(cool24.copy(sleep = true, fan = FanSpeed.Low), Press.Sleep))
+        assertEquals("ff 00 ff 00 f6 09 94 6b d7 28 aa 55", hex(cool24.copy(sleep = true, fan = FanSpeed.Low), Press.Sleep))
         assertEquals("ff 00 ff 00 fb 04 f9 06 d7 28 aa 55", hex(cool24.copy(swingUpDown = true), Press.SwingUpDown))
         assertEquals("ff 00 ff 00 f8 07 e5 1a d7 28 aa 55", hex(cool24.copy(swingLeftRight = true), Press.SwingLeftRight))
         assertEquals("ff 00 df 20 e5 1a f5 0a 7b 84 aa 55", hex(AcState(on = true, mode = Mode.Heat, temp = 20, heatBoost = true), Press.HeatBoost))
@@ -47,6 +47,7 @@ class SignalTest {
         for (mode in Mode.entries) for (fan in mode.fans) for (temp in AcState.MIN..AcState.MAX) for (press in Press.entries) {
             val bytes = Signal.bytes(AcState(true, mode, temp, fan), press)
             assertEquals(12, bytes.size)
+            assertEquals("bit 80 shows °F on the real AC", 0, bytes[7] and 0x80)
             for (i in bytes.indices step 2) assertEquals(0xFF, bytes[i] xor bytes[i + 1])
             val p = Signal.pattern(bytes)
             assertTrue(p.size % 2 == 1 && p.sum() < 2_000_000 && p.all { it > 0 })

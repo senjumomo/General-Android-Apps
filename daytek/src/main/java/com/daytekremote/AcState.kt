@@ -9,15 +9,19 @@ enum class Mode(val label: String, val bits: Int) {
     val hasBoost get() = this == Cool || this == Heat
 }
 
+/**
+ * The codes are from recordings of a Legion LE-F30RH-IN remote, which has the same closing byte.
+ * The published rules give C0, 80 and 40 instead, but on the real AC bit 80 seems to mean °F.
+ */
 enum class FanSpeed(val label: String, val bits: Int) {
-    Auto("Auto", 0x00), Low("Low", 0xC0), Mid("Mid", 0x80), High("High", 0x40)
+    Auto("Auto", 0x00), Low("Low", 0x60), Mid("Mid", 0x40), High("High", 0x20)
 }
 
 /**
  * What was pressed. The AC is told this along with the whole state.
  *
- * The published rules give Temp the code 7C. That may be what switched the real AC's display
- * to °F, so Temp goes out as 00: with that code the AC takes over the state and stays on.
+ * The published rules give Temp the odd code 7C. It goes out as 00 instead: with that code
+ * the AC takes over the whole state and stays on.
  */
 enum class Press(val code: Int) {
     Power(0x00), Mode(0x01), Temp(0x00), Fan(0x05), SwingUpDown(0x04), SwingLeftRight(0x07),
@@ -42,9 +46,11 @@ data class AcState(
     /** When the AC will switch itself off (if on) or on (if off), in epoch ms. 0 for no timer. */
     val timerAt: Long = 0,
 ) {
+    /** The speed in use. Dry has only Low; [fan] is kept for the other modes. */
+    val fanNow get() = if (fan in mode.fans) fan else mode.fans.first()
+
     fun withMode(m: Mode) = copy(
         mode = m,
-        fan = if (fan in m.fans) fan else m.fans.first(),
         turbo = turbo && m.hasBoost, eco = eco && m.hasBoost, heatBoost = heatBoost && m == Mode.Heat,
     )
 

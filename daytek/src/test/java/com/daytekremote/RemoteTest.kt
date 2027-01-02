@@ -53,7 +53,7 @@ class RemoteTest {
         assertEquals("eco bit and key", listOf(0x10, 0x0D), listOf(sent()[3], sent()[5]))
         press("Cooler"); press("Swing up-down"); tap("High")
         assertEquals("eco stays on with later keys", 0x10, sent()[3])
-        assertEquals("high fan, swing, on", 0x40 or 0x04 or 0x02, sent()[7])
+        assertEquals("high fan, swing, on", 0x20 or 0x04 or 0x02, sent()[7])
         assertEquals("cool 23", 0x27, sent()[9])
         shoot("02_cool_eco")
         assertTrue(remote.report(), "Eco: FF 00 EF 10 F2 0D F5 0A D7 28 AA 55\nTemp: FF 00 EF 10 FF 00 F5 0A D8 27 AA 55" in remote.report())
@@ -73,6 +73,18 @@ class RemoteTest {
         compose.onNodeWithText("Eco").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Warmer").assertIsNotEnabled()
         assertEquals(0, sent()[3])
+    }
+
+    /** The round of modes after which the real AC showed °F with version 1.3. */
+    @Test fun dryDoesNotLeaveTheFanOnLow() {
+        show()
+        press("Turn on")
+        val first = sent()
+        fun mode(name: String) { compose.onAllNodes(hasText(name) and hasClickAction())[0].performClick(); settle() }
+        listOf("Cool", "Heat", "Dry").forEach(::mode)
+        assertEquals("dry runs on low", 0x60, sent()[7] and 0xE0)
+        listOf("Fan", "Auto", "Cool").forEach(::mode)
+        assertEquals("as when it was turned on, but for the key", first.filterIndexed { i, _ -> i !in 4..5 }, sent().filterIndexed { i, _ -> i !in 4..5 })
     }
 
     @Test fun timerRunsDown() {

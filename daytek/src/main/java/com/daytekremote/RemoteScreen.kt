@@ -143,8 +143,8 @@ private fun Lcd(remote: Remote) {
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Fan ${s.fan.label.lowercase()}", style = LcdText.copy(color = ink))
-                    FanBars(when (s.fan) { FanSpeed.Auto -> 0; FanSpeed.Low -> 1; FanSpeed.Mid -> 2; FanSpeed.High -> 3 }, ink, Modifier.size(22.dp, 18.dp))
+                    Text("Fan ${s.fanNow.label.lowercase()}", style = LcdText.copy(color = ink))
+                    FanBars(when (s.fanNow) { FanSpeed.Auto -> 0; FanSpeed.Low -> 1; FanSpeed.Mid -> 2; FanSpeed.High -> 3 }, ink, Modifier.size(22.dp, 18.dp))
                 }
                 val swing = when {
                     s.swingUpDown && s.swingLeftRight -> "Swing both ways"
@@ -182,7 +182,7 @@ private fun Modes(remote: Remote) = Row(Modifier.fillMaxWidth(), Arrangement.spa
 private fun Fans(remote: Remote) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Text("Fan", style = KeyText, color = LocalPalette.current.dim, modifier = Modifier.width(36.dp))
     FanSpeed.entries.forEach { f ->
-        Choice(f == remote.state.fan, { remote.fan(f) }, 48.dp, f in remote.state.mode.fans) { ink -> Text(f.label, style = KeyText, color = ink) }
+        Choice(f == remote.state.fanNow, { remote.fan(f) }, 48.dp, f in remote.state.mode.fans) { ink -> Text(f.label, style = KeyText, color = ink) }
     }
 }
 
