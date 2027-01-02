@@ -23,7 +23,9 @@ A test app for phones with an infrared blaster. It sends "on, cool, 24°C" in 22
 
 ## AC Remote (`:daytek`)
 
-A full remote for two air conditioners, for phones with an infrared blaster: a Daytek DY-12H3A-1C and an Alaska that uses the TCL format. Each keeps its own settings. Modes, temperature, fan, both swings, Eco, Turbo, Sleep, Display and timer; Heater on the Daytek, Health on the Alaska. Both formats were found with AC Finder (`mbo-8120` and `TCL112AC`); `Signal.kt` and `TclSignal.kt` describe them and say where each part comes from. The Daytek has been tried on the real unit; for the Alaska only "on, cool, 24°C" has. Screenshots are in `daytek/screenshots/`.
+A full remote for two air conditioners, for phones with an infrared blaster: a Daytek DY-12H3A-1C and an Alaska that uses the TCL format. Each keeps its own settings. Modes, temperature, fan, both swings, Eco, Turbo, Sleep, Display and timer; Heater on the Daytek, Health on the Alaska. Both formats were found with AC Finder (`mbo-8120` and `TCL112AC`); `Signal.kt` and `TclSignal.kt` describe them and say where each part comes from. Both have been tried on the real units.
+
+The top of the screen shows the air the AC is making: snow in Cool, embers in Heat, drying drops in Dry. It moves as fast as the fan blows, bends with the swing and stands still while the AC is off (`Air.kt`). The keys in use take on its colour, and the dial around the ring shows the set temperature from cold to hot. Screenshots are in `daytek/screenshots/`.
 
 ## Build
 

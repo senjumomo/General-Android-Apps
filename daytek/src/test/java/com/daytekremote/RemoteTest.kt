@@ -149,6 +149,20 @@ class RemoteTest {
 
     @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
     fun smallPhone() { show(AcState(on = true, mode = Mode.Auto)); shoot("05_small_phone") }
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h760dp-xxhdpi")
+    fun everythingOnWithLargeText() {
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().resources.configuration.fontScale = 1.3f
+        show(AcState(on = true, mode = Mode.Heat, temp = 29, eco = true, turbo = true, sleep = true, heatBoost = true, swingUpDown = true, swingLeftRight = true, timerAt = clock + 12 * Remote.HOUR))
+        shoot("07_everything_on")
+    }
+
+    @Test fun otherSkies() {
+        show(AcState(on = true, mode = Mode.Dry))
+        shoot("08_dry")
+        compose.onAllNodes(hasText("Fan") and hasClickAction())[0].performClick(); settle()
+        shoot("09_fan")
+    }
 }
 
 class FakeSender(override val available: Boolean = true) : IrSender {
