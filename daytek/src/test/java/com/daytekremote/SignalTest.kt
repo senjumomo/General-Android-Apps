@@ -32,8 +32,11 @@ class SignalTest {
     }
 
     @Test fun aFixFlipsOneBitAndItsComplement() {
-        assertEquals(Fix.ALL.size, Fix.ALL.toSet().size)
-        for (fix in Fix.ALL) {
+        assertEquals(Fix.SEARCH.size, Fix.SEARCH.toSet().size)
+        assertEquals(18, Fix.FAILED.toSet().size)
+        assertEquals(null, Fix.of("5"))
+        for (fix in Fix.SEARCH) {
+            assertEquals(fix, Fix.of(fix.id))
             val plain = Signal.bytes(cool24, Press.Power); val fixed = Signal.bytes(cool24, Press.Power, 0, fix)
             assertEquals(listOf(fix.at - 1, fix.at), plain.indices.filter { plain[it] != fixed[it] })
             for (i in fixed.indices step 2) assertEquals(0xFF, fixed[i] xor fixed[i + 1])

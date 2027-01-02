@@ -32,6 +32,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -59,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 
 private class Palette(val body: Color, val key: Color, val pressed: Color, val ink: Color, val dim: Color, val onPressed: Color)
@@ -289,8 +292,8 @@ private fun RowScope.Push(label: String, enabled: Boolean, onClick: () -> Unit) 
 }
 
 @Composable
-private fun RowScope.KeyBox(label: String, color: Color, ink: Color, action: () -> Modifier) = Box(
-    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(color).then(action()),
+private fun RowScope.KeyBox(label: String, color: Color, ink: Color, height: Dp = 48.dp, action: () -> Modifier) = Box(
+    Modifier.weight(1f).height(height).clip(RoundedCornerShape(14.dp)).background(color).then(action()),
     contentAlignment = Alignment.Center,
 ) { Text(label, style = KeyText, color = ink) }
 
@@ -318,49 +321,67 @@ private fun TimerDialog(remote: Remote, close: () -> Unit) = Dialog(close) {
     }
 }
 
-/** Tries one bit after another until the user sees °C. */
+/**
+ * Sends the whole search while the user watches the AC. When they see °C, the last few
+ * trials are checked one at a time, newest first, to find the one that did it.
+ */
 @Composable
-private fun FixDialog(remote: Remote, close: () -> Unit) = Dialog(close) {
+private fun FixDialog(remote: Remote, close: () -> Unit) = Dialog({ remote.stopSearch(); close() }, DialogProperties(dismissOnClickOutside = false)) {
     val p = LocalPalette.current
-    // -1 explains, ALL.size means nothing worked.
-    var step by rememberSaveable { mutableIntStateOf(-1) }
-    fun go(to: Int) { step = to; Fix.ALL.getOrNull(to)?.let(remote::tryFix) }
-    val body = KeyText.copy(fontWeight = FontWeight.Normal, lineHeight = 21.sp)
+    val all = Fix.SEARCH
+    // Where the user saw °C, and how many trials before it have been ruled out; -1 while searching.
+    var seenAt by rememberSaveable { mutableIntStateOf(-1) }
+    var ruledOut by rememberSaveable { mutableIntStateOf(0) }
+    // A function, because a tap needs the list for the position it has just set.
+    fun suspects() = if (seenAt < 0) emptyList() else (seenAt downTo maxOf(0, seenAt - 9)).map { all[it] }
+    val suspects = suspects()
+    val suspect = suspects.getOrNull(ruledOut)
+    val done = remote.searchAt >= all.size
+    fun check(n: Int) { ruledOut = n; suspects().getOrNull(n)?.let(remote::check) }
+    fun search() { seenAt = -1; ruledOut = 0; remote.search() }
+
+    // The screen must stay on: a sleeping phone stops sending.
+    val view = LocalView.current
+    DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.body).padding(22.dp), Arrangement.spacedBy(14.dp)) {
-        val trial = Fix.ALL.getOrNull(step)
-        Text(
-            if (step < 0) "Get °C back" else if (trial == null) "None of them worked" else "Try ${step + 1} of ${Fix.ALL.size}",
-            style = KeyText.copy(fontSize = 20.sp, lineHeight = 26.sp), color = p.ink,
-        )
-        Text(
-            when {
-                step < 0 -> "The app turns the AC on ${Fix.ALL.size} times, a little differently each time. Point the phone at the AC and watch its display. Stop when it shows °C."
-                trial == null -> "The display should still work as before. Close this and tell Claude that all ${Fix.ALL.size} failed."
-                else -> "What does the AC's display show now? It may not beep every time."
-            },
-            style = body, color = p.ink,
-        )
-        if (step < 0) {
-            Row { Primary("Start") { go(0) } }
-            if (remote.fix != null) Row { Push("Remove the fix", true) { remote.keepFix(null); close() } }
-        } else if (trial != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Push("Still °F", true) { go(step + 1) }
-                Primary("°C now") { remote.keepFix(trial); close() }
+        val (title, text) = when {
+            remote.searching -> "Searching: ${remote.searchAt + 1} of ${all.size}" to
+                "Keep the phone pointed at the AC and watch its display. Tap as soon as it shows °C."
+            suspect != null -> "Which one was it? ${ruledOut + 1} of ${suspects.size}" to
+                "The app sends °F first, then one signal from just before you tapped. Wait for the second one. What does the AC show?"
+            seenAt >= 0 -> "Not found" to "None of the last ${suspects.size} signals gave °C again. You can go on with the search."
+            done -> "Nothing found" to "The app tried all ${all.size}. Close this and tell Claude that the whole search failed."
+            else -> "Get °C back" to
+                "The app sends ${all.size} slightly different signals by itself, in about 5 minutes. Prop the phone up so it points at the AC, then watch the AC's display. Its fan, swing or timer may change during the search."
+        }
+        Text(title, style = KeyText.copy(fontSize = 20.sp, lineHeight = 26.sp), color = p.ink)
+        Text(text, style = KeyText.copy(fontWeight = FontWeight.Normal, lineHeight = 21.sp), color = p.ink)
+        when {
+            remote.searching -> {
+                Row { Primary("It shows °C!", 72.dp) { remote.stopSearch(); seenAt = minOf(remote.searchAt, all.lastIndex); check(0) } }
+                Row { Push("Pause", true, remote::stopSearch) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Push("Back", step > 0) { go(step - 1) }
-                Push("Send again", true) { go(step) }
+            suspect != null -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Push("Still °F", true) { check(ruledOut + 1) }
+                    Primary("°C") { remote.keepFix(suspect); close() }
+                }
+                Row { Push("Send both again", true) { check(ruledOut) } }
+            }
+            else -> {
+                Row { Primary(if (done) "Search again" else if (remote.searchAt > 0) "Go on from ${remote.searchAt + 1}" else "Start", onClick = ::search) }
+                if (remote.fix != null) Row { Push("Remove the fix", true) { remote.keepFix(null); close() } }
             }
         }
-        Row { Push("Close", true, close) }
+        Row { Push("Close", true) { remote.stopSearch(); close() } }
     }
 }
 
 @Composable
-private fun RowScope.Primary(label: String, onClick: () -> Unit) {
+private fun RowScope.Primary(label: String, height: Dp = 48.dp, onClick: () -> Unit) {
     val tap = tap(onClick)
-    KeyBox(label, Amber, OnAmber) { Modifier.clickable(role = Role.Button, onClick = tap) }
+    KeyBox(label, Amber, OnAmber, height) { Modifier.clickable(role = Role.Button, onClick = tap) }
 }
 
 @Composable

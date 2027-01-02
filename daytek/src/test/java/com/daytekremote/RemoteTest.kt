@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +42,8 @@ class RemoteTest {
     /** Lets queued signals go out; they are spaced in time. */
     private fun settle() { compose.mainClock.advanceTimeBy(5 * Remote.GAP_MS); compose.waitForIdle() }
     private fun shoot(name: String) = compose.onRoot().captureRoboImage("screenshots/$name.png")
-    private fun sent() = sender.sent.last().let { p -> (0 until 12).map { b -> (0 until 8).sumOf { i -> (if (p[3 + (b * 8 + i) * 2] > 1000) 1 else 0) shl i } } }
+    private fun sent() = bytesOf(sender.sent.last())
+    private fun bytesOf(p: IntArray) = (0 until 12).map { b -> (0 until 8).sumOf { i -> (if (p[3 + (b * 8 + i) * 2] > 1000) 1 else 0) shl i } }
 
     @Test fun ecoAndTheRest() {
         show()
@@ -103,23 +105,52 @@ class RemoteTest {
         assertEquals(listOf(0x10, 0x23), listOf(sent()[3], sent()[9]))
     }
 
-    @Test fun findsTheCelsiusBit() {
+    /** An AC that shows °C only when the closing byte is 0x9A. */
+    @Test fun searchFindsTheCelsiusSetting() {
         show(AcState(on = true))
-        tap("AC shows °F? Fix it"); tap("Start")
-        assertEquals("first trial, as a power-on", listOf(0x40, 0x00, 0x0A), listOf(sent()[3], sent()[5], sent()[7]))
-        repeat(7) { tap("Still °F") }
-        assertEquals(listOf(0, 0, 0x2A, 0xD5), listOf(sent()[3], sent()[5], sent()[10], sent()[11]))
-        compose.onNode(androidx.compose.ui.test.isDialog()).captureRoboImage("screenshots/06_fix.png")
-        tap("°C now")
-        assertEquals(Fix(11, 0x80), remote.fix)
-        assertEquals(remote.fix, Fix.of(remote.fix!!.id))
+        fun celsius() = sent()[11] == 0x9A
+        tap("AC shows °F? Fix it")
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Start").performClick()
+        // The user reacts 4 signals late.
+        var late = 0
+        while (late < 4) {
+            compose.mainClock.advanceTimeBy(Remote.SEARCH_GAP_MS)
+            if (late > 0 || celsius()) late++
+            assertTrue("the setting was sent", sender.sent.size < 300)
+        }
+        compose.onNode(androidx.compose.ui.test.isDialog()).captureRoboImage("screenshots/06_search.png")
+        compose.mainClock.autoAdvance = true
+        tap("It shows °C!")
+        fun wait() { compose.mainClock.advanceTimeBy(Remote.CHECK_GAP_MS + 100); compose.waitForIdle() }
+        wait()
+        assertEquals("plain signal before each check", 0x55, sender.sent[sender.sent.size - 2].let { last -> bytesOf(last)[11] })
+        var checks = 0
+        while (!celsius()) { tap("Still °F"); wait(); assertTrue(++checks < 10) }
+        compose.onNode(androidx.compose.ui.test.isDialog()).captureRoboImage("screenshots/07_check.png")
+        tap("°C")
+        assertEquals(Fix(11, 0x9A xor 0x55), remote.fix)
         tap("Eco")
-        assertEquals("every later signal has it", listOf(0x10, 0xD5), listOf(sent()[3], sent()[11]))
-        tap("°C fix is on (11-80)"); tap("Start")
-        repeat(Fix.ALL.size) { tap("Still °F") }
-        compose.onNodeWithText("None of them worked").assertExists()
-        tap("Close")
-        assertEquals("the saved fix stays", Fix(11, 0x80), remote.fix)
+        assertEquals("every later signal has it", listOf(0x10, 0x9A), listOf(sent()[3], sent()[11]))
+    }
+
+    @Test fun searchPausesAndEnds() {
+        show(AcState(on = true))
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { remote.search() }
+        compose.mainClock.advanceTimeBy(10 * Remote.SEARCH_GAP_MS + 50)
+        compose.runOnIdle { remote.stopSearch() }
+        val at = remote.searchAt; val count = sender.sent.size
+        assertTrue("$at", at in 9..11)
+        compose.mainClock.advanceTimeBy(2_000)
+        assertEquals("nothing more is sent", count, sender.sent.size)
+        compose.runOnIdle { remote.search() }
+        compose.mainClock.advanceTimeBy((Fix.SEARCH.size + 5) * (Remote.SEARCH_GAP_MS + 20))
+        assertEquals(Fix.SEARCH.size, remote.searchAt)
+        assertFalse(remote.searching)
+        assertEquals("ends on a plain signal", listOf(0xFF, 0, 0xFF, 0, 0xFF, 0, 0xF5, 0x0A, 0xD7, 0x28, 0xAA, 0x55), sent())
+        assertTrue("always on, so the display stays lit", sender.sent.all { bytesOf(it)[7] and 2 != 0 })
+        compose.mainClock.autoAdvance = true
     }
 
     @Test fun phoneWithoutBlaster() {

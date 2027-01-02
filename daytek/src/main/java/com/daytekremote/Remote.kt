@@ -1,9 +1,11 @@
 package com.daytekremote
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -58,11 +60,51 @@ class Remote(
         it.copy(timerAt = if (hours == 0) 0 else now() + hours.coerceIn(1, MAX_HOURS) * HOUR)
     }
 
-    /** Turns the AC on, or leaves it on, with [trial] in the signal. */
-    fun tryFix(trial: Fix) {
+    /** How far the search for the °C setting has come; it can stop and go on. */
+    var searchAt by mutableIntStateOf(0)
+        private set
+    var searching by mutableStateOf(false)
+        private set
+    private var trials: Job? = null
+
+    /** Sends the whole search, from where it stopped, until [stopSearch]. */
+    fun search() {
+        if (searchAt >= Fix.SEARCH.size) searchAt = 0
+        searching = true
+        runTrials {
+            while (searchAt < Fix.SEARCH.size) {
+                transmitOn(Fix.SEARCH[searchAt])
+                delay(SEARCH_GAP_MS)
+                searchAt++
+            }
+            // Some trials set a timer or a fan speed; this puts the AC back.
+            transmitOn(null)
+            searching = false
+        }
+    }
+
+    fun stopSearch() {
+        trials?.cancel()
+        searching = false
+    }
+
+    /** Brings back °F with a plain signal, then sends [trial] alone. */
+    fun check(trial: Fix) = runTrials {
+        transmitOn(null)
+        delay(CHECK_GAP_MS)
+        transmitOn(trial)
+    }
+
+    private fun runTrials(block: suspend () -> Unit) {
         tick()
-        keep(state.copy(on = true, sleep = false, timerAt = if (state.on) state.timerAt else 0))
-        send(Press.Power, trial)
+        trials?.cancel()
+        queue.clear()
+        keep(state.copy(on = true, sleep = false, timerAt = 0))
+        trials = scope.launch { block() }
+    }
+
+    private suspend fun transmitOn(trial: Fix?) {
+        error = sender.send(Signal.HZ, Signal.pattern(Signal.bytes(state, Press.Power, 0, trial)))
     }
 
     fun keepFix(found: Fix?) {
@@ -113,5 +155,7 @@ class Remote(
         const val HOUR = 3_600_000L
         const val MAX_HOURS = 24
         const val GAP_MS = 120L
+        const val SEARCH_GAP_MS = 300L
+        const val CHECK_GAP_MS = 1_500L
     }
 }
