@@ -13,11 +13,16 @@ class Remote(
     private val scope: CoroutineScope,
     initial: AcState = AcState(),
     private val now: () -> Long = System::currentTimeMillis,
+    initialFix: Fix? = null,
+    private val saveFix: (Fix?) -> Unit = {},
     private val save: (AcState) -> Unit = {},
 ) {
     val hasBlaster get() = sender.available
 
     var state by mutableStateOf(initial)
+        private set
+    /** What makes the AC show °C, once found. */
+    var fix by mutableStateOf(initialFix)
         private set
     var sending by mutableStateOf(false)
         private set
@@ -53,6 +58,18 @@ class Remote(
         it.copy(timerAt = if (hours == 0) 0 else now() + hours.coerceIn(1, MAX_HOURS) * HOUR)
     }
 
+    /** Turns the AC on, or leaves it on, with [trial] in the signal. */
+    fun tryFix(trial: Fix) {
+        tick()
+        keep(state.copy(on = true, sleep = false, timerAt = if (state.on) state.timerAt else 0))
+        send(Press.Power, trial)
+    }
+
+    fun keepFix(found: Fix?) {
+        fix = found
+        saveFix(found)
+    }
+
     /** Follows the AC when its timer runs out. */
     fun tick() {
         if (state.timerAt != 0L && now() >= state.timerAt) keep(state.copy(on = !state.on, timerAt = 0))
@@ -62,10 +79,13 @@ class Remote(
     private fun press(press: Press, evenWhenOff: Boolean = press == Press.Power, change: (AcState) -> AcState) {
         tick()
         keep(change(state))
-        if (!state.on && !evenWhenOff) return
+        if (state.on || evenWhenOff) send(press, fix)
+    }
+
+    private fun send(press: Press, fix: Fix?) {
         // Quick taps on one key need only the last result.
         if (queue.lastOrNull()?.first == press) queue.removeLast()
-        queue += press to Signal.pattern(Signal.bytes(state, press, hoursLeft))
+        queue += press to Signal.pattern(Signal.bytes(state, press, hoursLeft, fix))
         if (!sending) {
             sending = true
             scope.launch { drain() }

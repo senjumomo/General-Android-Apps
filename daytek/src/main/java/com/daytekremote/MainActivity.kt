@@ -16,6 +16,8 @@ class MainActivity : ComponentActivity() {
             sender = PhoneIrSender(this),
             scope = lifecycleScope,
             initial = AcState.decode(prefs.getString("state", null)) ?: AcState(),
+            initialFix = Fix.of(prefs.getString("fix", null)),
+            saveFix = { prefs.edit().putString("fix", it?.id).apply() },
             save = { prefs.edit().putString("state", it.encode()).apply() },
         )
         setContent { RemoteScreen(remote) }

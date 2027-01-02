@@ -31,6 +31,15 @@ class SignalTest {
         assertEquals("ff 00 ff 00 83 7c f5 0a d1 2e aa 55", hex(cool24.copy(temp = 30), Press.Temp))
     }
 
+    @Test fun aFixFlipsOneBitAndItsComplement() {
+        assertEquals(Fix.ALL.size, Fix.ALL.toSet().size)
+        for (fix in Fix.ALL) {
+            val plain = Signal.bytes(cool24, Press.Power); val fixed = Signal.bytes(cool24, Press.Power, 0, fix)
+            assertEquals(listOf(fix.at - 1, fix.at), plain.indices.filter { plain[it] != fixed[it] })
+            for (i in fixed.indices step 2) assertEquals(0xFF, fixed[i] xor fixed[i + 1])
+        }
+    }
+
     @Test fun timerBytes() {
         fun first(s: AcState, press: Press, hours: Int) = Signal.bytes(s, press, hours)[0]
         val off = cool24.copy(on = false)

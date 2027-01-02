@@ -103,6 +103,25 @@ class RemoteTest {
         assertEquals(listOf(0x10, 0x23), listOf(sent()[3], sent()[9]))
     }
 
+    @Test fun findsTheCelsiusBit() {
+        show(AcState(on = true))
+        tap("AC shows °F? Fix it"); tap("Start")
+        assertEquals("first trial, as a power-on", listOf(0x40, 0x00, 0x0A), listOf(sent()[3], sent()[5], sent()[7]))
+        repeat(7) { tap("Still °F") }
+        assertEquals(listOf(0, 0, 0x2A, 0xD5), listOf(sent()[3], sent()[5], sent()[10], sent()[11]))
+        compose.onNode(androidx.compose.ui.test.isDialog()).captureRoboImage("screenshots/06_fix.png")
+        tap("°C now")
+        assertEquals(Fix(11, 0x80), remote.fix)
+        assertEquals(remote.fix, Fix.of(remote.fix!!.id))
+        tap("Eco")
+        assertEquals("every later signal has it", listOf(0x10, 0xD5), listOf(sent()[3], sent()[11]))
+        tap("°C fix is on (11-80)"); tap("Start")
+        repeat(Fix.ALL.size) { tap("Still °F") }
+        compose.onNodeWithText("None of them worked").assertExists()
+        tap("Close")
+        assertEquals("the saved fix stays", Fix(11, 0x80), remote.fix)
+    }
+
     @Test fun phoneWithoutBlaster() {
         show(by = FakeSender(available = false))
         compose.onNodeWithText("This phone has no infrared light").assertExists()

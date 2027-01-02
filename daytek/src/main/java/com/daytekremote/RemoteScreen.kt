@@ -93,9 +93,10 @@ private val LcdText = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Se
 fun RemoteScreen(remote: Remote, dark: Boolean = isSystemInDarkTheme()) =
     CompositionLocalProvider(LocalPalette provides if (dark) Dark else Day, LocalIndication provides ripple()) {
         LaunchedEffect(remote) { while (true) { remote.tick(); delay(15_000) } }
+        var fixOpen by rememberSaveable { mutableStateOf(false) }
         var timerOpen by rememberSaveable { mutableStateOf(false) }
         BoxWithConstraints(Modifier.fillMaxSize().background(LocalPalette.current.body).statusBarsPadding().navigationBarsPadding()) {
-            val ring = (maxHeight - 470.dp).coerceIn(216.dp, 290.dp)
+            val ring = (maxHeight - 526.dp).coerceIn(216.dp, 290.dp)
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 18.dp, vertical = 12.dp),
                 Arrangement.SpaceBetween, Alignment.CenterHorizontally,
@@ -109,8 +110,13 @@ fun RemoteScreen(remote: Remote, dark: Boolean = isSystemInDarkTheme()) =
                 Fans(remote)
                 Spacer(Modifier.height(10.dp))
                 Extras(remote) { timerOpen = true }
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    Push(remote.fix?.let { "°C fix is on (${it.id})" } ?: "AC shows °F? Fix it", true) { fixOpen = true }
+                }
             }
         }
+        if (fixOpen) FixDialog(remote) { fixOpen = false }
         if (timerOpen) TimerDialog(remote) { timerOpen = false }
     }
 
@@ -307,10 +313,54 @@ private fun TimerDialog(remote: Remote, close: () -> Unit) = Dialog(close) {
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             if (running > 0) Push("Cancel timer", true) { remote.timer(0); close() } else Push("Close", true, close)
-            val set = tap { remote.timer(hours); close() }
-            KeyBox("Set timer", Amber, OnAmber) { Modifier.clickable(role = Role.Button, onClick = set) }
+            Primary("Set timer") { remote.timer(hours); close() }
         }
     }
+}
+
+/** Tries one bit after another until the user sees °C. */
+@Composable
+private fun FixDialog(remote: Remote, close: () -> Unit) = Dialog(close) {
+    val p = LocalPalette.current
+    // -1 explains, ALL.size means nothing worked.
+    var step by rememberSaveable { mutableIntStateOf(-1) }
+    fun go(to: Int) { step = to; Fix.ALL.getOrNull(to)?.let(remote::tryFix) }
+    val body = KeyText.copy(fontWeight = FontWeight.Normal, lineHeight = 21.sp)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.body).padding(22.dp), Arrangement.spacedBy(14.dp)) {
+        val trial = Fix.ALL.getOrNull(step)
+        Text(
+            if (step < 0) "Get °C back" else if (trial == null) "None of them worked" else "Try ${step + 1} of ${Fix.ALL.size}",
+            style = KeyText.copy(fontSize = 20.sp, lineHeight = 26.sp), color = p.ink,
+        )
+        Text(
+            when {
+                step < 0 -> "The app turns the AC on ${Fix.ALL.size} times, a little differently each time. Point the phone at the AC and watch its display. Stop when it shows °C."
+                trial == null -> "The display should still work as before. Close this and tell Claude that all ${Fix.ALL.size} failed."
+                else -> "What does the AC's display show now? It may not beep every time."
+            },
+            style = body, color = p.ink,
+        )
+        if (step < 0) {
+            Row { Primary("Start") { go(0) } }
+            if (remote.fix != null) Row { Push("Remove the fix", true) { remote.keepFix(null); close() } }
+        } else if (trial != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Push("Still °F", true) { go(step + 1) }
+                Primary("°C now") { remote.keepFix(trial); close() }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Push("Back", step > 0) { go(step - 1) }
+                Push("Send again", true) { go(step) }
+            }
+        }
+        Row { Push("Close", true, close) }
+    }
+}
+
+@Composable
+private fun RowScope.Primary(label: String, onClick: () -> Unit) {
+    val tap = tap(onClick)
+    KeyBox(label, Amber, OnAmber) { Modifier.clickable(role = Role.Button, onClick = tap) }
 }
 
 @Composable
