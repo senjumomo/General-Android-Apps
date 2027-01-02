@@ -16,3 +16,4 @@ rootProject.name = "Lumen"
 include(":app")
 include(":bestiary")
 include(":acfinder")
+include(":daytek")

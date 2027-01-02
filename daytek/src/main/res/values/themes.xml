@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.Daytek" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/body</item>
+    </style>
+</resources>
