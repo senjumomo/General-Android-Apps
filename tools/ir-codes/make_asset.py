@@ -4,6 +4,7 @@
 Round 1 is every format IRremoteESP8266 can produce plus ten recordings of the
 likeliest ones. Round 2 is what round 1 cannot say: formats only
 arduino-heatpumpir knows, and recordings the library does not recognise.
+Round 3 is mbo.py: the variants used by the maker of the Daytek AC.
 
 Usage: make_asset.py <build dir> <IRremoteESP8266> <SmartIR> <Flipper-IRDB> <out.json>
 """
@@ -219,6 +220,16 @@ for c in second:
     c["likely"] = c.pop("sort") < len(LIKELY2)
 codes = [c for c in codes if c["round"] == 1] + second
 
+# ---- Round 3 ----
+lines = subprocess.run([sys.executable, Path(__file__).with_name("mbo.py")], text=True,
+                       capture_output=True, check=True).stdout.splitlines()
+for line in lines:
+    id_, name, hz, on, off = line.split("\t")
+    on, off = ([int(x) for x in s.split(",")] for s in (on, off))
+    seen_on, seen_off = read_back([padded(on), padded(off)])
+    assert seen_on.endswith("/on/Cool/24") and "/off/" in seen_off, (id_, seen_on, seen_off)
+    codes.append(dict(id=id_, name=name, brands=["MBO"], hz=hz, on=on, off=off, round=3, checked=True, likely=True))
+
 result, seen = [], set()
 for c in codes:
     # The silence after the last pulse carries nothing.
@@ -226,7 +237,7 @@ for c in codes:
         if len(c[k]) % 2 == 0:
             c[k].pop()
     exact = (tuple(c["on"]), tuple(c["off"]))
-    signal = exact if c["round"] == 1 else spaces_as_bits(c["on"])
+    signal = exact if c["round"] != 2 else spaces_as_bits(c["on"])
     if signal in seen:
         continue
     seen |= {exact, spaces_as_bits(c["on"])} if c["round"] == 2 else {exact}
@@ -234,10 +245,10 @@ for c in codes:
     result.append(c)
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text("[\n" + ",\n".join(json.dumps(c, ensure_ascii=False, separators=(",", ":")) for c in result) + "\n]\n")
-for r in (1, 2):
+for r in (1, 2, 3):
     print("round", r, sum(c["round"] == r for c in result), "codes,", sum(c["likely"] and c["round"] == r for c in result), "likely")
 print(out.stat().st_size // 1024, "KB")
 for i, c in enumerate(result, 1):
-    if c["round"] == 2 or "-v" in sys.argv:
+    if c["round"] > 1 or "-v" in sys.argv:
         print(i, c["id"], "|", c["name"], "|", "" if c["checked"] else "unread",
               "%d/%d ms" % (sum(c["on"]) / 1000, sum(c["off"]) / 1000), "LIKELY" if c["likely"] else "")

@@ -1,4 +1,4 @@
-The signals in codes.json come from four open-source projects.
+The signals in codes.json come from five open-source projects.
 
 IRremoteESP8266 (LGPL-2.1), https://github.com/crankyoldgit/IRremoteESP8266
 Its output only: no code from the library is included in this app.
@@ -8,6 +8,10 @@ Its output only, ids starting with "hp-": no code from it is included in this ap
 
 Flipper-IRDB (CC0), https://github.com/Lucaslhm/Flipper-IRDB
 Recordings, ids starting with "flipper-".
+
+mi_remote_database (AGPL-3.0), https://github.com/ysard/mi_remote_database
+Format facts only (state bytes and timings), ids starting with "mbo-": none of its
+files are included in this app.
 
 SmartIR (MIT), https://github.com/smartHomeHub/SmartIR
 Recordings from codes/climate, ids starting with "smartir-".

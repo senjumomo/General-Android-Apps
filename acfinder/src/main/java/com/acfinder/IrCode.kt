@@ -17,7 +17,7 @@ class IrCode(
     val off: IntArray,
     /** Among the best guesses for the Daytek remote, so tried first. */
     val likely: Boolean,
-    /** 1 for the first list; 2 for formats added after none of those worked. */
+    /** 1 for the first list, 2 for formats added later, 3 for variants used by the Daytek's maker, MBO. */
     val round: Int,
 )
 

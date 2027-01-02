@@ -18,8 +18,8 @@ android {
         applicationId = "com.acfinder"
         minSdk = minOf(26, readerTarget ?: 26)
         targetSdk = readerTarget ?: 35
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
         manifestPlaceholders["appLabel"] = "@string/app_name"
         if (readerTarget != null) {
             applicationIdSuffix = ".target$readerTarget"

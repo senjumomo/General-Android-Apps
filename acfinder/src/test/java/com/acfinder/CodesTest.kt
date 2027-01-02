@@ -32,6 +32,13 @@ class CodesTest {
         assertTrue("round 2 adds codes", codes.count { it.round == 2 } > 50)
     }
 
+    @Test fun theMakersOwnVariantsComeLast() {
+        assertEquals(3, codes.last().round)
+        assertEquals(7, codes.count { it.round == 3 })
+        val tcl = codes.first { it.id == "mbo-11842" }
+        assertEquals(listOf(0x23, 0xCB, 0x26, 1, 0, 0x24, 3, 7, 0x40, 0, 0, 0, 0, 0x83), tclBytes(tcl.on).toList())
+    }
+
     /** Decodes the TCL signal by hand, independently of the generator. */
     @Test fun tclSignalSaysCool24() {
         val on = tclBytes(codes.first().on)

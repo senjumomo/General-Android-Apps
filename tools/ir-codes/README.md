@@ -13,5 +13,6 @@ git clone https://github.com/Lucaslhm/Flipper-IRDB          # built with 677dcea
 
 - `gen.cpp` runs IRremoteESP8266 on the PC in its unit-test mode, records the pulses each format would send, and has the library's own receiver read them back. `build/gen --decode` reads any signal, one comma-separated line each, which is how to identify a recording shared from the app.
 - `heatpumpir/` does the same for arduino-heatpumpir, which has no receiver.
-- `make_asset.py` builds two rounds. Round 1 is every format IRremoteESP8266 can produce, plus ten recordings. Round 2 is only what the library's receiver does not recognise as a round 1 format, so its signals are unverified. Best guesses come first in each round.
+- `make_asset.py` builds three rounds. Round 1 is every format IRremoteESP8266 can produce, plus ten recordings. Round 2 is only what the library's receiver does not recognise as a round 1 format, so its signals are unverified. Best guesses come first in each round.
+- `mbo.py` writes round 3: seven remotes of MBO, which makes the Daytek AC.
 - `"checked": true` in the JSON means the "on" signal read back as exactly on, cool, 24°C.

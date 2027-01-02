@@ -58,7 +58,7 @@ class ScreenshotTest {
         val signal = codes[0].on
         val sender = FakeSender()
         val reading = Reading(FakeReader(ReadResult.Got(Recording(0, signal))), sender)
-        show(Finder(codes, FakeSender(), startAt = codes.first { it.round == 2 }.id), reading)
+        show(Finder(codes, FakeSender(), startAt = codes.first { it.round == 3 }.id), reading)
         shoot("06_new_codes")
         compose.onNodeWithText("Read remote").performClick()
         shoot("07_read_remote")

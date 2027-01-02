@@ -151,12 +151,14 @@ private fun Search(
     onBeep: () -> Unit,
 ) = Column(Modifier.fillMaxSize()) {
     val code = finder.current
+    val newest = finder.codes.last().round
+    val new = newest > 1 && code.round == newest
     Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(20.dp)) {
         Text(
             "Code ${finder.index + 1} of ${finder.codes.size}" + when {
-                code.likely && code.round == 2 -> ", new and likely"
+                code.likely && new -> ", new and likely"
                 code.likely -> ", a likely match"
-                code.round == 2 -> ", new"
+                new -> ", new"
                 else -> ""
             },
             style = Body, color = if (code.likely) Cold else Dim,
@@ -195,7 +197,7 @@ private fun Search(
             ) {
                 Text("${i + 1}", style = Body, modifier = Modifier.width(36.dp))
                 Text(c.name, style = Label, color = if (here) Cold else Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (c.likely || c.round == 2) Text(if (c.round == 2) "New" else "Likely", style = Body)
+                if (c.likely || newest > 1 && c.round == newest) Text(if (newest > 1 && c.round == newest) "New" else "Likely", style = Body)
             }
         }
     }

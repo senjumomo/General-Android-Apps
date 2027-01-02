@@ -18,10 +18,11 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("finder", Context.MODE_PRIVATE)
         val codes = loadCodes(this)
         val sender = PhoneIrSender(this)
-        // Someone who already went through round 1 starts at the first new code.
-        val newRound = prefs.contains("current") && prefs.getInt("round", 1) < 2
-        if (newRound) prefs.edit().putString("current", codes.first { it.round == 2 }.id).apply()
-        prefs.edit().putInt("round", 2).apply()
+        // Someone who already tried older codes starts at the first new one.
+        val newest = codes.last().round
+        val newRound = prefs.contains("current") && prefs.getInt("round", 1) < newest
+        if (newRound) prefs.edit().putString("current", codes.first { it.round == newest }.id).apply()
+        prefs.edit().putInt("round", newest).apply()
         val finder = Finder(
             codes = codes,
             sender = sender,
