@@ -90,16 +90,30 @@ private val KeyText = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Se
 private val LcdText = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, color = LcdInk)
 
 @Composable
-fun RemoteScreen(remote: Remote, dark: Boolean = isSystemInDarkTheme(), onReport: () -> Unit = {}) =
+fun RemoteScreen(
+    remotes: List<Remote>,
+    start: Int = 0,
+    dark: Boolean = isSystemInDarkTheme(),
+    onPick: (Remote) -> Unit = {},
+    onReport: (Remote) -> Unit = {},
+) =
     CompositionLocalProvider(LocalPalette provides if (dark) Dark else Day, LocalIndication provides ripple()) {
-        LaunchedEffect(remote) { while (true) { remote.tick(); delay(15_000) } }
+        var picked by rememberSaveable { mutableIntStateOf(start) }
+        val remote = remotes[picked]
+        LaunchedEffect(remotes) { while (true) { remotes.forEach(Remote::tick); delay(15_000) } }
         var timerOpen by rememberSaveable { mutableStateOf(false) }
         BoxWithConstraints(Modifier.fillMaxSize().background(LocalPalette.current.body).statusBarsPadding().navigationBarsPadding()) {
-            val ring = (maxHeight - 526.dp).coerceIn(216.dp, 290.dp)
+            val ring = (maxHeight - 566.dp).coerceIn(216.dp, 290.dp)
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 18.dp, vertical = 12.dp),
                 Arrangement.SpaceBetween, Alignment.CenterHorizontally,
             ) {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    remotes.forEachIndexed { i, r ->
+                        Choice(i == picked, { picked = i; onPick(r) }, 44.dp) { ink -> Text(r.ac.label, style = KeyText, color = ink) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Lcd(remote)
                 Spacer(Modifier.height(12.dp))
                 Modes(remote)
@@ -109,8 +123,10 @@ fun RemoteScreen(remote: Remote, dark: Boolean = isSystemInDarkTheme(), onReport
                 Fans(remote)
                 Spacer(Modifier.height(10.dp))
                 Extras(remote) { timerOpen = true }
-                Spacer(Modifier.height(8.dp))
-                Row { Push("Share what was sent", true, onReport) }
+                Text(
+                    "Share what was sent", style = KeyText, color = LocalPalette.current.dim,
+                    modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { onReport(remote) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                )
             }
         }
         if (timerOpen) TimerDialog(remote) { timerOpen = false }
@@ -143,8 +159,8 @@ private fun Lcd(remote: Remote) {
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Fan ${s.fanNow.label.lowercase()}", style = LcdText.copy(color = ink))
-                    FanBars(when (s.fanNow) { FanSpeed.Auto -> 0; FanSpeed.Low -> 1; FanSpeed.Mid -> 2; FanSpeed.High -> 3 }, ink, Modifier.size(22.dp, 18.dp))
+                    Text("Fan ${remote.ac.fanNow(s).label.lowercase()}", style = LcdText.copy(color = ink))
+                    FanBars(when (remote.ac.fanNow(s)) { FanSpeed.Auto -> 0; FanSpeed.Low -> 1; FanSpeed.Mid -> 2; FanSpeed.High -> 3 }, ink, Modifier.size(22.dp, 18.dp))
                 }
                 val swing = when {
                     s.swingUpDown && s.swingLeftRight -> "Swing both ways"
@@ -157,7 +173,7 @@ private fun Lcd(remote: Remote) {
         }
         val hours = remote.hoursLeft
         val notes = listOfNotNull(
-            "Eco".takeIf { s.eco }, "Turbo".takeIf { s.turbo }, "Sleep".takeIf { s.sleep }, "Heater".takeIf { s.heatBoost },
+            "Eco".takeIf { s.eco }, "Turbo".takeIf { s.turbo }, "Sleep".takeIf { s.sleep }, "Heater".takeIf { s.heatBoost }, "Health".takeIf { s.health },
             "${if (s.on) "Off" else "On"} in $hours h".takeIf { hours > 0 },
         )
         Text(
@@ -182,7 +198,7 @@ private fun Modes(remote: Remote) = Row(Modifier.fillMaxWidth(), Arrangement.spa
 private fun Fans(remote: Remote) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Text("Fan", style = KeyText, color = LocalPalette.current.dim, modifier = Modifier.width(36.dp))
     FanSpeed.entries.forEach { f ->
-        Choice(f == remote.state.fanNow, { remote.fan(f) }, 48.dp, f in remote.state.mode.fans) { ink -> Text(f.label, style = KeyText, color = ink) }
+        Choice(f == remote.ac.fanNow(remote.state), { remote.fan(f) }, 48.dp, f in remote.ac.fans(remote.state.mode)) { ink -> Text(f.label, style = KeyText, color = ink) }
     }
 }
 
@@ -209,10 +225,10 @@ private fun Ring(remote: Remote, size: Dp) = Box(Modifier.size(size)) {
     val a = size / 2 * long
     val b = size / 2 * short
     val thick = size / 2 * (1 - INNER)
-    RingKey(Side.Up, "Warmer", false, warm && s.temp < AcState.MAX, Modifier.align(Alignment.TopCenter).size(a, b), thick, { remote.temp(1) }) {
+    RingKey(Side.Up, "Warmer", false, warm && s.temp < remote.ac.temps.last, Modifier.align(Alignment.TopCenter).size(a, b), thick, { remote.temp(1) }) {
         Arrows(listOf(Side.Up), it, Modifier.size(26.dp)); Text("Temp", style = KeyText, color = it)
     }
-    RingKey(Side.Down, "Cooler", false, warm && s.temp > AcState.MIN, Modifier.align(Alignment.BottomCenter).size(a, b), thick, { remote.temp(-1) }) {
+    RingKey(Side.Down, "Cooler", false, warm && s.temp > remote.ac.temps.first, Modifier.align(Alignment.BottomCenter).size(a, b), thick, { remote.temp(-1) }) {
         Text("Temp", style = KeyText, color = it); Arrows(listOf(Side.Down), it, Modifier.size(26.dp))
     }
     RingKey(Side.Left, "Swing left-right", s.swingLeftRight, true, Modifier.align(Alignment.CenterStart).size(b, a), thick, remote::swingLeftRight) {
@@ -264,7 +280,8 @@ private fun Extras(remote: Remote, onTimer: () -> Unit) = Column(verticalArrange
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Toggle("Timer", remote.hoursLeft > 0, true, onTimer)
         Push("Display", s.on, remote::display)
-        Toggle("Heater", s.heatBoost, s.mode == Mode.Heat, remote::heatBoost)
+        if (remote.ac == Ac.Daytek) Toggle("Heater", s.heatBoost, s.mode == Mode.Heat, remote::heatBoost)
+        else Toggle("Health", s.health, true, remote::health)
     }
 }
 

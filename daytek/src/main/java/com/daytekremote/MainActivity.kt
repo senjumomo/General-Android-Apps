@@ -13,13 +13,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("remote", Context.MODE_PRIVATE)
-        val remote = Remote(
-            sender = PhoneIrSender(this),
-            scope = lifecycleScope,
-            initial = AcState.decode(prefs.getString("state2", null)) ?: AcState(),
-            save = { prefs.edit().putString("state2", it.encode()).apply() },
-        )
-        setContent { RemoteScreen(remote, onReport = { share(remote.report()) }) }
+        val remotes = Ac.entries.map { ac ->
+            val key = if (ac == Ac.Daytek) "state2" else "state${ac.name}"
+            Remote(
+                ac = ac,
+                sender = PhoneIrSender(this),
+                scope = lifecycleScope,
+                initial = AcState.decode(prefs.getString(key, null), ac.temps) ?: AcState(),
+                save = { prefs.edit().putString(key, it.encode()).apply() },
+            )
+        }
+        val last = remotes.indexOfFirst { it.ac.name == prefs.getString("ac", null) }.coerceAtLeast(0)
+        setContent {
+            RemoteScreen(remotes, last, onPick = { prefs.edit().putString("ac", it.ac.name).apply() }, onReport = { share(it.report()) })
+        }
     }
 
     private fun share(text: String) {

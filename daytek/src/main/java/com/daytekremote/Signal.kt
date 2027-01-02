@@ -24,9 +24,9 @@ object Signal {
             else -> 0x7F - hours
         }
         val options = bit(s.turbo, 0x08) or bit(s.eco, 0x10) or bit(s.heatBoost, 0x20) or bit(s.display, 0x01)
-        val air = s.fanNow.bits or bit(s.swingLeftRight, 0x10) or (if (s.swingUpDown) 0x04 else 0x08) or
+        val air = Ac.Daytek.fanNow(s).bits or bit(s.swingLeftRight, 0x10) or (if (s.swingUpDown) 0x04 else 0x08) or
             bit(s.on, 0x02) or bit(s.sleep, 0x01)
-        val climate = s.mode.bits or (s.temp - AcState.MIN)
+        val climate = s.mode.bits or (s.temp - Ac.Daytek.temps.first)
         return intArrayOf(timer, timer xor 0xFF) +
             listOf(options, press.code, air, climate, 0x55).flatMap { listOf(it xor 0xFF, it) }
     }

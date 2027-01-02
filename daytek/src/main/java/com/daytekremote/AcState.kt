@@ -5,12 +5,11 @@ enum class Mode(val label: String, val bits: Int) {
     Cool("Cool", 0x20), Heat("Heat", 0x80), Dry("Dry", 0x40), Fan("Fan", 0x60), Auto("Auto", 0x00);
 
     val hasTemp get() = this != Dry && this != Fan
-    val fans get() = if (this == Dry) listOf(FanSpeed.Low) else FanSpeed.entries
     val hasBoost get() = this == Cool || this == Heat
 }
 
 /**
- * The codes are from recordings of a Legion LE-F30RH-IN remote, which has the same closing byte.
+ * The codes are the Daytek's, from recordings of a Legion LE-F30RH-IN remote, which has the same closing byte.
  * The published rules give C0, 80 and 40 instead, but on the real AC bit 80 seems to mean °F.
  */
 enum class FanSpeed(val label: String, val bits: Int) {
@@ -18,14 +17,17 @@ enum class FanSpeed(val label: String, val bits: Int) {
 }
 
 /**
- * What was pressed. The AC is told this along with the whole state.
+ * What was pressed. The Daytek is told this along with the whole state.
  *
  * The published rules give Temp the odd code 7C. It goes out as 00 instead: with that code
  * the AC takes over the whole state and stays on.
  */
 enum class Press(val code: Int) {
     Power(0x00), Mode(0x01), Temp(0x00), Fan(0x05), SwingUpDown(0x04), SwingLeftRight(0x07),
-    Turbo(0x0A), Eco(0x0D), Sleep(0x09), HeatBoost(0x1A), Display(0x0B), Timer(0x7C)
+    Turbo(0x0A), Eco(0x0D), Sleep(0x09), HeatBoost(0x1A), Display(0x0B), Timer(0x7C),
+
+    /** Not on the Daytek. */
+    Health(0x00)
 }
 
 /** Everything the remote remembers. All of it goes out with every press. */
@@ -45,29 +47,25 @@ data class AcState(
     val display: Boolean = false,
     /** When the AC will switch itself off (if on) or on (if off), in epoch ms. 0 for no timer. */
     val timerAt: Long = 0,
+    val health: Boolean = false,
 ) {
-    /** The speed in use. Dry has only Low; [fan] is kept for the other modes. */
-    val fanNow get() = if (fan in mode.fans) fan else mode.fans.first()
-
     fun withMode(m: Mode) = copy(
         mode = m,
         turbo = turbo && m.hasBoost, eco = eco && m.hasBoost, heatBoost = heatBoost && m == Mode.Heat,
     )
 
     fun encode() = listOf(
-        on, mode, temp, fan, swingUpDown, swingLeftRight, turbo, eco, sleep, heatBoost, display, timerAt,
+        on, mode, temp, fan, swingUpDown, swingLeftRight, turbo, eco, sleep, heatBoost, display, timerAt, health,
     ).joinToString(",")
 
     companion object {
-        const val MIN = 16
-        const val MAX = 30
-
-        fun decode(text: String?): AcState? = try {
+        fun decode(text: String?, temps: IntRange = 16..30): AcState? = try {
             text?.split(",")?.let { f ->
                 AcState(
-                    f[0].toBooleanStrict(), Mode.valueOf(f[1]), f[2].toInt().coerceIn(MIN, MAX), FanSpeed.valueOf(f[3]),
+                    f[0].toBooleanStrict(), Mode.valueOf(f[1]), f[2].toInt().coerceIn(temps), FanSpeed.valueOf(f[3]),
                     f[4].toBooleanStrict(), f[5].toBooleanStrict(), f[6].toBooleanStrict(), f[7].toBooleanStrict(),
                     f[8].toBooleanStrict(), f[9].toBooleanStrict(), f[10].toBooleanStrict(), f[11].toLong(),
+                    f.getOrNull(12) == "true",
                 )
             }
         } catch (_: RuntimeException) {

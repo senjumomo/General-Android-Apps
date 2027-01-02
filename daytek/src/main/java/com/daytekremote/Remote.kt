@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 
 /** Keeps the remote's state and sends it after each press. Main thread only. */
 class Remote(
+    val ac: Ac,
     private val sender: IrSender,
     private val scope: CoroutineScope,
     initial: AcState = AcState(),
@@ -27,7 +28,7 @@ class Remote(
     /** The latest signals, newest last, to compare with what the AC did. */
     private val log = ArrayDeque<String>()
 
-    fun report() = "Daytek Remote ${BuildConfig.VERSION_NAME}\nNow: $state\n" +
+    fun report() = "AC Remote ${BuildConfig.VERSION_NAME}, ${ac.label}\nNow: $state\n" +
         log.joinToString("\n").ifEmpty { "Nothing sent since the app was opened" }
 
     private val queue = ArrayDeque<Pair<Press, IntArray>>()
@@ -42,17 +43,25 @@ class Remote(
     fun power() = press(Press.Power) { it.copy(on = !it.on, sleep = false, timerAt = 0) }
     fun mode(m: Mode) = press(Press.Mode) { it.withMode(m) }
     fun temp(by: Int) {
-        val t = (state.temp + by).coerceIn(AcState.MIN, AcState.MAX)
+        val t = (state.temp + by).coerceIn(ac.temps)
         if (state.mode.hasTemp) press(Press.Temp) { it.copy(temp = t) }
     }
-    fun fan(f: FanSpeed) { if (f in state.mode.fans) press(Press.Fan) { it.copy(fan = f) } }
+    fun fan(f: FanSpeed) { if (f in ac.fans(state.mode)) press(Press.Fan) { it.copy(fan = f) } }
     fun swingUpDown() = press(Press.SwingUpDown) { it.copy(swingUpDown = !it.swingUpDown) }
     fun swingLeftRight() = press(Press.SwingLeftRight) { it.copy(swingLeftRight = !it.swingLeftRight) }
-    fun turbo() { if (state.mode.hasBoost) press(Press.Turbo) { it.copy(turbo = !it.turbo) } }
+    fun turbo() { if (state.mode.hasBoost) press(Press.Turbo) { it.copy(turbo = !it.turbo, sleep = it.sleep && (it.turbo || ac == Ac.Daytek)) } }
     fun eco() { if (state.mode.hasBoost) press(Press.Eco) { it.copy(eco = !it.eco) } }
     fun heatBoost() { if (state.mode == Mode.Heat) press(Press.HeatBoost) { it.copy(heatBoost = !it.heatBoost) } }
+    fun health() = press(Press.Health) { it.copy(health = !it.health) }
     fun display() = press(Press.Display) { it.copy(display = !it.display) }
-    fun sleep() = press(Press.Sleep) { it.copy(sleep = !it.sleep, fan = if (it.sleep) it.fan else FanSpeed.Low) }
+    fun sleep() = press(Press.Sleep) {
+        when {
+            it.sleep -> it.copy(sleep = false)
+            ac == Ac.Daytek -> it.copy(sleep = true, fan = FanSpeed.Low)
+            // Sleep is a fan speed of its own here, so Turbo and Sleep exclude each other.
+            else -> it.copy(sleep = true, turbo = false)
+        }
+    }
 
     /** Off in [hours] if the AC is on, on in [hours] if it is off; 0 cancels. */
     fun timer(hours: Int) = press(Press.Timer, evenWhenOff = true) {
@@ -71,8 +80,8 @@ class Remote(
         if (!state.on && !evenWhenOff) return
         // Quick taps on one key need only the last result.
         if (queue.lastOrNull()?.first == press) queue.removeLast()
-        val bytes = Signal.bytes(state, press, hoursLeft)
-        queue += press to Signal.pattern(bytes)
+        val bytes = ac.bytes(state, press, hoursLeft)
+        queue += press to ac.pattern(bytes)
         log += "$press: " + bytes.joinToString(" ") { "%02X".format(it) }
         if (log.size > 40) log.removeFirst()
         if (!sending) {

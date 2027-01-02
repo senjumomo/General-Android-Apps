@@ -44,7 +44,7 @@ class SignalTest {
     }
 
     @Test fun everyStateIsSendable() {
-        for (mode in Mode.entries) for (fan in mode.fans) for (temp in AcState.MIN..AcState.MAX) for (press in Press.entries) {
+        for (mode in Mode.entries) for (fan in Ac.Daytek.fans(mode)) for (temp in Ac.Daytek.temps) for (press in Press.entries) {
             val bytes = Signal.bytes(AcState(true, mode, temp, fan), press)
             assertEquals(12, bytes.size)
             assertEquals("bit 80 shows °F on the real AC", 0, bytes[7] and 0x80)
@@ -55,8 +55,9 @@ class SignalTest {
     }
 
     @Test fun stateSurvivesSaving() {
-        val s = AcState(true, Mode.Heat, 19, FanSpeed.Mid, true, true, true, true, true, true, true, 1_234_567_890_123)
+        val s = AcState(true, Mode.Heat, 19, FanSpeed.Mid, true, true, true, true, true, true, true, 1_234_567_890_123, true)
         assertEquals(s, AcState.decode(s.encode()))
+        assertEquals("saved by 1.4", s.copy(health = false), AcState.decode(s.encode().substringBeforeLast(",")))
         assertEquals(null, AcState.decode("nonsense"))
         assertEquals(null, AcState.decode(null))
     }

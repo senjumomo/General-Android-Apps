@@ -28,12 +28,16 @@ class RemoteTest {
     private val sender = FakeSender()
     private var clock = 1_000_000_000L
     private lateinit var remote: Remote
+    private lateinit var alaska: Remote
 
     private fun show(initial: AcState = AcState(), dark: Boolean = false, by: FakeSender = sender) {
         compose.setContent {
             val scope = androidx.compose.runtime.rememberCoroutineScope()
-            if (!::remote.isInitialized) remote = Remote(by, scope, initial, { clock })
-            RemoteScreen(remote, dark)
+            if (!::remote.isInitialized) {
+                remote = Remote(Ac.Daytek, by, scope, initial, { clock })
+                alaska = Remote(Ac.Alaska, by, scope, now = { clock })
+            }
+            RemoteScreen(listOf(remote, alaska), dark = dark)
         }
         compose.waitForIdle()
     }
@@ -85,6 +89,27 @@ class RemoteTest {
         assertEquals("dry runs on low", 0x60, sent()[7] and 0xE0)
         listOf("Fan", "Auto", "Cool").forEach(::mode)
         assertEquals("as when it was turned on, but for the key", first.filterIndexed { i, _ -> i !in 4..5 }, sent().filterIndexed { i, _ -> i !in 4..5 })
+    }
+
+    @Test fun alaskaHasItsOwnStateAndSignals() {
+        show(AcState(on = true, temp = 20))
+        tap("Alaska")
+        compose.onNodeWithContentDescription("24 degrees").assertExists()
+        press("Turn on")
+        fun tcl() = sender.sent.last().let { p -> (0 until 14).map { b -> (0 until 8).sumOf { i -> (if (p[3 + (b * 8 + i) * 2] > 700) 1 else 0) shl i } } }
+        assertEquals(listOf(0x23, 0xCB, 0x26, 0x01, 0x00, 0x24, 0x03, 0x07, 0x40, 0, 0, 0, 0x80, 0x03), tcl())
+        tap("Eco"); tap("Health"); press("Swing left-right")
+        assertEquals(listOf(0xA4, 0x13, 0x88), listOf(tcl()[5], tcl()[6], tcl()[12]))
+        shoot("06_alaska")
+        tap("Sleep"); tap("Turbo")
+        assertFalse("turbo ends sleep", alaska.state.sleep)
+        tap("Dry")
+        assertEquals("dry has only the automatic fan", 0, tcl()[8])
+        compose.onNodeWithText("Low").assertIsNotEnabled()
+        tap("Daytek")
+        compose.onNodeWithContentDescription("20 degrees").assertExists()
+        press("Warmer")
+        assertEquals("cool 21 to the Daytek", 0x25, sent()[9])
     }
 
     @Test fun timerRunsDown() {
